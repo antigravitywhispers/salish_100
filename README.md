@@ -18,7 +18,7 @@ Open [http://localhost:8000](http://localhost:8000). Press `Ctrl+C` in the termi
 
 - Choose **Absolute** to follow event clock time or **Relative** to align riders at the sync-line crossing.
 - Use **Play**, **Reset**, the race-position slider, and playback-speed control to navigate the race. Pan and zoom the map to inspect the course.
-- Choose **All Days** in the Event menu to stitch every day into one continuous chronological run. Its elapsed-time clock advances through each day, and the map focuses on the active day's racers and follows them during playback.
+- Choose **All Days** in the Event menu to stitch every day into one continuous chronological run. The next day starts after all timed racers finish, each sailor keeps the same color across days, and completed routes and endpoint labels stay on the map as it follows the active day's racers.
 - The map leaderboard starts collapsed. It shows fixed completion-time order in **Absolute** mode and live counterclockwise two-center angle ranking in **Relative** mode, including checked participants; use its top-right button to expand or collapse the list.
 - Expand **Advanced settings** to pin names, show full routes, hold position through detected GPS dropouts, or draw and adjust the relative-time sync line.
 - Select participants in the list to show or hide their tracks. Use **Show all details** to view gear, start and finish times, and timing information for every participant.

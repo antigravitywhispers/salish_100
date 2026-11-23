@@ -101,7 +101,6 @@ let lastFrameAt = null;
 let lastClockSecond = null;
 let lastClockMode = null;
 let lastLeaderboardSignature = null;
-let lastCameraFollowAt = 0;
 let allDaysTimelineEvents = [];
 let triangulationContext = null;
 let syncLine = null;
@@ -583,6 +582,10 @@ async function loadTrackManifest(manifestUrl = trackManifestUrl) {
   return { tracks: definitions, syncLine: parsedSyncLine };
 }
 
+function racerIdFromTrackFile(file) {
+  return file.split("/").pop().replace(/\.[^.]+$/, "");
+}
+
 async function loadAllDaysManifest(catalog) {
   const events = await Promise.all(
     [...catalog.dates]
@@ -598,12 +601,18 @@ async function loadAllDaysManifest(catalog) {
         };
       }),
   );
-  let trackIndex = 0;
+  const racerColors = new Map();
+  for (const event of events) {
+    for (const track of event.tracks) {
+      const racerId = racerIdFromTrackFile(track.file);
+      if (!racerColors.has(racerId)) racerColors.set(racerId, track.color);
+    }
+  }
   const definitions = events.flatMap((event) =>
     event.tracks.map((track) => ({
       ...track,
       name: `${event.label} - ${track.name}`,
-      color: TRACK_COLORS[trackIndex++ % TRACK_COLORS.length],
+      color: racerColors.get(racerIdFromTrackFile(track.file)),
       eventId: event.id,
       eventSyncLine: event.syncLine,
       manifestUrl: event.manifestUrl,
@@ -1335,13 +1344,8 @@ function getTimelineBounds() {
   if (readyTracks.length === 0) return null;
   if (isAllDaysMode()) {
     return {
-      start: Math.min(...readyTracks.map((track) => track.timelineOffset)),
-      end: Math.max(
-        ...readyTracks.map(
-          (track) =>
-            track.timelineOffset + track.points[track.points.length - 1].elapsed,
-        ),
-      ),
+      start: allDaysTimelineEvents[0].timelineStart,
+      end: allDaysTimelineEvents[allDaysTimelineEvents.length - 1].timelineEnd,
     };
   }
   if (mode === "relative") {
@@ -1580,12 +1584,13 @@ function keepVisibleMarkersInView(positionStates, force = false) {
   const point = map.latLngToContainerPoint(center);
   const mapCenter = map.getSize().divideBy(2);
   const followThreshold = Math.min(size.x, size.y) * 0.18;
-  if (Math.hypot(point.x - mapCenter.x, point.y - mapCenter.y) < followThreshold) return;
-
-  const now = performance.now();
-  if (!force && now - lastCameraFollowAt < 500) return;
-  lastCameraFollowAt = now;
-  map.panTo(center, { animate: true, duration: 0.35 });
+  const offset = point.subtract(mapCenter);
+  if (offset.distanceTo([0, 0]) < followThreshold) return;
+  if (force) {
+    map.panTo(center, { animate: true, duration: 0.8 });
+  } else {
+    map.panBy(offset.multiplyBy(0.08), { animate: false });
+  }
 }
 
 function updateMap(force = false) {
@@ -1593,14 +1598,43 @@ function updateMap(force = false) {
   const currentEvent = isAllDaysMode() ? getCurrentAllDaysEvent() : null;
   for (const track of tracks) {
     const currentDay = !isAllDaysMode() || currentEvent?.id === track.eventId;
-    if (!track.visible || !track.timingReady || track.error || !currentDay) {
+    const pastDay =
+      isAllDaysMode() &&
+      currentEvent &&
+      track.timelineEventEnd <= currentTime;
+    if (isAllDaysMode()) {
+      const showTrack =
+        track.visible &&
+        track.timingReady &&
+        !track.error &&
+        (currentDay || pastDay);
+      setLayerVisibility(track.marker, showTrack);
+      setLayerVisibility(track.progressLine, showTrack);
+      setLayerVisibility(track.fullLine, showTrack && ui.showFullTrack.checked);
+    }
+    if (!track.visible || !track.timingReady || track.error) {
       setMarkerVisible(track, false);
       track.progressLine.setLatLngs([]);
+      track.lastIndex = -1;
       if (isAllDaysMode()) setLayerVisibility(track.fullLine, false);
       continue;
     }
-    if (isAllDaysMode()) {
-      setLayerVisibility(track.fullLine, ui.showFullTrack.checked);
+    if (isAllDaysMode() && !currentDay) {
+      if (pastDay) {
+        const lastIndex = track.points.length - 1;
+        const lastPoint = track.points[lastIndex];
+        track.marker.setLatLng([lastPoint.lat, lastPoint.lon]);
+        setMarkerVisible(track, true);
+        if (track.lastIndex !== track.points.length) {
+          track.progressLine.setLatLngs(trackCoordinates(track));
+          track.lastIndex = track.points.length;
+        }
+      } else {
+        setMarkerVisible(track, false);
+        track.progressLine.setLatLngs([]);
+        track.lastIndex = -1;
+      }
+      continue;
     }
     const state = findPosition(track, currentTime);
     if (!state) {
@@ -1830,6 +1864,7 @@ function stitchAllDaysTimeline(events) {
     event.timelineEnd = timelineOffset + eventEnd - eventStart;
     for (const track of eventTracks) {
       track.timelineOffset = timelineOffset + track.absoluteStart - eventStart;
+      track.timelineEventEnd = event.timelineEnd;
     }
     allDaysTimelineEvents.push(event);
     timelineOffset += eventEnd - eventStart;

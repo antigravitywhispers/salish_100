@@ -101,6 +101,8 @@ let lastFrameAt = null;
 let lastClockSecond = null;
 let lastClockMode = null;
 let lastLeaderboardSignature = null;
+let cameraFollowInProgress = false;
+let pendingCameraFollowCenter = null;
 let allDaysTimelineEvents = [];
 let triangulationContext = null;
 let syncLine = null;
@@ -1570,27 +1572,45 @@ function updateLeaderboard(positionStates) {
   animateLeaderboardRows(rows, previousPositions);
 }
 
-function keepVisibleMarkersInView(positionStates, force = false) {
+function followCameraTo(center) {
+  pendingCameraFollowCenter = center;
+  if (cameraFollowInProgress) return;
+
+  const size = map.getSize();
+  const mapCenter = size.divideBy(2);
+  const targetPoint = map.latLngToContainerPoint(pendingCameraFollowCenter);
+  const followThreshold = Math.min(size.x, size.y) * 0.18;
+  if (targetPoint.distanceTo(mapCenter) < followThreshold) {
+    pendingCameraFollowCenter = null;
+    return;
+  }
+
+  const target = pendingCameraFollowCenter;
+  pendingCameraFollowCenter = null;
+  cameraFollowInProgress = true;
+  map.once("moveend", () => {
+    cameraFollowInProgress = false;
+    if (pendingCameraFollowCenter) {
+      requestAnimationFrame(() => {
+        if (!cameraFollowInProgress && pendingCameraFollowCenter) {
+          followCameraTo(pendingCameraFollowCenter);
+        }
+      });
+    }
+  });
+  map.panTo(target, { animate: true, duration: 0.7 });
+}
+
+function keepVisibleMarkersInView(positionStates) {
   const locations = positionStates.map(({ state }) => [
     state.position.lat,
     state.position.lon,
   ]);
   if (locations.length === 0) return;
 
-  const size = map.getSize();
   const bounds = L.latLngBounds(locations);
   if (!bounds.isValid()) return;
-  const center = bounds.getCenter();
-  const point = map.latLngToContainerPoint(center);
-  const mapCenter = map.getSize().divideBy(2);
-  const followThreshold = Math.min(size.x, size.y) * 0.18;
-  const offset = point.subtract(mapCenter);
-  if (offset.distanceTo([0, 0]) < followThreshold) return;
-  if (force) {
-    map.panTo(center, { animate: true, duration: 0.8 });
-  } else {
-    map.panBy(offset.multiplyBy(0.08), { animate: false });
-  }
+  followCameraTo(bounds.getCenter());
 }
 
 function updateMap(force = false) {
@@ -1656,7 +1676,7 @@ function updateMap(force = false) {
     }
   }
   updateLeaderboard(positionStates);
-  if (isAllDaysMode()) keepVisibleMarkersInView(positionStates, force);
+  if (isAllDaysMode()) keepVisibleMarkersInView(positionStates);
 }
 
 function updateClock(force = false) {

@@ -62,6 +62,7 @@ const ui = {
   clock: document.querySelector("#clock"),
   elapsed: document.querySelector("#elapsed"),
   mode: document.querySelector("#time-mode"),
+  modeControl: document.querySelector(".mode-control"),
   play: document.querySelector("#play-toggle"),
   reset: document.querySelector("#reset"),
   showFullTrack: document.querySelector("#show-full-track"),
@@ -100,6 +101,8 @@ let lastFrameAt = null;
 let lastClockSecond = null;
 let lastClockMode = null;
 let lastLeaderboardSignature = null;
+let lastCameraFollowAt = 0;
+let allDaysTimelineEvents = [];
 let triangulationContext = null;
 let syncLine = null;
 let defaultSyncLine = null;
@@ -111,6 +114,23 @@ let pendingSyncLinePoints = [];
 let syncLineStartMarker = null;
 let syncLinePreviewMarker = null;
 let pendingSyncLinePreviewPoint = null;
+
+function isAllDaysMode() {
+  return viewSelection?.kind === "all";
+}
+
+function getCurrentAllDaysEvent() {
+  return allDaysTimelineEvents.find(
+    (event, index) =>
+      currentTime >= event.timelineStart &&
+      (currentTime < event.timelineEnd ||
+        (index === allDaysTimelineEvents.length - 1 && currentTime <= event.timelineEnd)),
+  );
+}
+
+function isTrackInCurrentDay(track) {
+  return !isAllDaysMode() || getCurrentAllDaysEvent()?.id === track.eventId;
+}
 
 function formatDuration(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -289,6 +309,7 @@ function resolveViewSelection(catalog) {
   const dateParam = params.get("date");
   const validRacer = catalog.racers.some((entry) => entry.id === racerParam);
   const validDate = catalog.dates.some((entry) => entry.id === dateParam);
+  const allDaysSelected = dateParam === "all";
 
   if (params.has("racer") && params.has("date")) {
     warnings.push("Only one of date or racer can be used in the URL; using racer.");
@@ -299,6 +320,9 @@ function resolveViewSelection(catalog) {
   if (validRacer) {
     kind = "racer";
     id = racerParam;
+  } else if (allDaysSelected) {
+    kind = "all";
+    id = "all";
   } else if (validDate) {
     kind = "date";
     id = dateParam;
@@ -307,12 +331,17 @@ function resolveViewSelection(catalog) {
     if (dateParam) warnings.push("Ignored invalid date in the URL.");
   }
 
-  urlSpecifiesView = (kind === "racer" && params.has("racer") && validRacer) || (kind === "date" && params.has("date") && validDate);
+  urlSpecifiesView =
+    (kind === "racer" && params.has("racer") && validRacer) ||
+    (kind === "date" && params.has("date") && validDate) ||
+    (kind === "all" && allDaysSelected);
   viewSelection = { kind, id };
   trackManifestUrl =
     kind === "racer"
       ? new URL(`./by-racer/${id}/tracks.json`, document.baseURI)
-      : new URL(`./by-date/${id}/tracks.json`, document.baseURI);
+      : kind === "date"
+        ? new URL(`./by-date/${id}/tracks.json`, document.baseURI)
+        : null;
 
   return { warning: warnings.join(" ") };
 }
@@ -323,6 +352,10 @@ function populateViewControls(catalog) {
   blankEventOption.value = "";
   blankEventOption.textContent = "--";
   ui.eventDate.append(blankEventOption);
+  const allDaysOption = document.createElement("option");
+  allDaysOption.value = "all";
+  allDaysOption.textContent = "All Days";
+  ui.eventDate.append(allDaysOption);
   for (const entry of [...catalog.dates].sort((first, second) => first.id.localeCompare(second.id))) {
     const option = document.createElement("option");
     option.value = entry.id;
@@ -355,8 +388,10 @@ function navigateWithViewParams({ date, racer }) {
   ui.mapArea.classList.remove("map-ready");
   const url = new URL(window.location.origin + window.location.pathname);
   const current = new URLSearchParams(window.location.search);
-  for (const key of ["sync", "participants"]) {
-    if (current.has(key)) url.searchParams.set(key, current.get(key));
+  if (current.has("sync")) url.searchParams.set("sync", current.get("sync"));
+  const switchingAllDays = viewSelection.kind === "all" || date === "all";
+  if (!switchingAllDays && current.has("participants")) {
+    url.searchParams.set("participants", current.get("participants"));
   }
   if (racer) {
     url.searchParams.set("racer", racer);
@@ -370,7 +405,12 @@ function navigateWithViewParams({ date, racer }) {
 function bindViewControls() {
   ui.eventDate.addEventListener("change", () => {
     const selectedDate = ui.eventDate.value;
-    if (!selectedDate || (viewSelection.kind === "date" && selectedDate === viewSelection.id)) return;
+    if (
+      !selectedDate ||
+      (["date", "all"].includes(viewSelection.kind) && selectedDate === viewSelection.id)
+    ) {
+      return;
+    }
     navigateWithViewParams({ date: selectedDate });
   });
   ui.racer.addEventListener("change", () => {
@@ -386,8 +426,8 @@ function bindViewControls() {
   });
 }
 
-async function loadTrackManifest() {
-  const response = await fetch(trackManifestUrl);
+async function loadTrackManifest(manifestUrl = trackManifestUrl) {
+  const response = await fetch(manifestUrl);
   if (!response.ok) throw new Error(`Could not load track manifest (${response.status} ${response.statusText}).`);
 
   const manifest = await response.json();
@@ -543,6 +583,39 @@ async function loadTrackManifest() {
   return { tracks: definitions, syncLine: parsedSyncLine };
 }
 
+async function loadAllDaysManifest(catalog) {
+  const events = await Promise.all(
+    [...catalog.dates]
+      .sort((first, second) => first.id.localeCompare(second.id))
+      .map(async (event) => {
+        const manifestUrl = new URL(`./by-date/${event.id}/tracks.json`, document.baseURI);
+        const manifest = await loadTrackManifest(manifestUrl);
+        return {
+          ...event,
+          manifestUrl,
+          syncLine: manifest.syncLine,
+          tracks: manifest.tracks,
+        };
+      }),
+  );
+  let trackIndex = 0;
+  const definitions = events.flatMap((event) =>
+    event.tracks.map((track) => ({
+      ...track,
+      name: `${event.label} - ${track.name}`,
+      color: TRACK_COLORS[trackIndex++ % TRACK_COLORS.length],
+      eventId: event.id,
+      eventSyncLine: event.syncLine,
+      manifestUrl: event.manifestUrl,
+    })),
+  );
+  return {
+    tracks: definitions,
+    syncLine: events[0].syncLine,
+    events,
+  };
+}
+
 function createTwoCenterContext(points, line) {
   let latitudeTotal = 0;
   let longitudeTotal = 0;
@@ -682,7 +755,9 @@ function updateShareUrl() {
   const params = url.searchParams;
 
   params.delete("mode");
-  if (viewSelection?.kind !== "racer" && mode !== DEFAULT_MODE) params.set("mode", mode);
+  if (!isAllDaysMode() && viewSelection?.kind !== "racer" && mode !== DEFAULT_MODE) {
+    params.set("mode", mode);
+  }
 
   params.delete("sync");
   if (!syncLinesMatch(syncLine, defaultSyncLine)) {
@@ -709,6 +784,7 @@ function updateShareUrl() {
   params.delete("racer");
   if (urlSpecifiesView && viewSelection) {
     if (viewSelection.kind === "date") params.set("date", viewSelection.id);
+    else if (viewSelection.kind === "all") params.set("date", "all");
     else params.set("racer", viewSelection.id);
   }
 
@@ -951,7 +1027,7 @@ function createSyncLineHandle(endpoint) {
 
 function updateSyncLineVisibility() {
   const advancedOpen = ui.advancedSettings.open;
-  const showHandles = advancedOpen && !drawingSyncLine;
+  const showHandles = advancedOpen && !drawingSyncLine && !isAllDaysMode();
   for (const handle of syncLineHandles) {
     if (!showHandles) {
       handle.dragging?.disable();
@@ -964,7 +1040,7 @@ function updateSyncLineVisibility() {
     else handle.dragging?.disable();
   }
   updateSyncLineHandleAppearance();
-  if (syncLineLayer) setLayerVisibility(syncLineLayer, true);
+  if (syncLineLayer) setLayerVisibility(syncLineLayer, !isAllDaysMode());
 }
 
 function setSyncLine(line, resetRelativeTimeline = false) {
@@ -1010,7 +1086,7 @@ function cancelSyncLineDrawing() {
 }
 
 function updateSyncLineControls() {
-  const showControls = mode === "relative";
+  const showControls = mode === "relative" && !isAllDaysMode();
   ui.syncLineControls.hidden = !showControls;
   ui.drawSyncLine.disabled = !syncLineLayer;
   ui.resetSyncLine.disabled = !syncLineLayer || isDefaultSyncLine(syncLine);
@@ -1239,12 +1315,16 @@ function configureGpsSpikeCorrection(track, enabled) {
       : track.durationSeconds / (track.points.length - 1);
   track.gpsHolds = enabled ? detectGpsDropouts(track.points, nominalSampleSeconds) : [];
   track.fullLine.setLatLngs(trackCoordinates(track));
-  setLayerVisibility(track.fullLine, track.visible && ui.showFullTrack.checked);
+  setLayerVisibility(
+    track.fullLine,
+    track.visible && isTrackInCurrentDay(track) && ui.showFullTrack.checked,
+  );
   track.lastIndex = -1;
   if (track.card) setTrackTimes(track);
 }
 
 function pointTime(track, index, activeMode) {
+  if (isAllDaysMode()) return track.timelineOffset + track.points[index].elapsed;
   return activeMode === "absolute"
     ? track.points[index].timestamp
     : track.points[index].elapsed - track.syncElapsed;
@@ -1253,6 +1333,17 @@ function pointTime(track, index, activeMode) {
 function getTimelineBounds() {
   const readyTracks = tracks.filter((track) => track.visible && track.timingReady && !track.error);
   if (readyTracks.length === 0) return null;
+  if (isAllDaysMode()) {
+    return {
+      start: Math.min(...readyTracks.map((track) => track.timelineOffset)),
+      end: Math.max(
+        ...readyTracks.map(
+          (track) =>
+            track.timelineOffset + track.points[track.points.length - 1].elapsed,
+        ),
+      ),
+    };
+  }
   if (mode === "relative") {
     const start = Math.min(
       ...readyTracks.map((track) => track.points[0].elapsed - track.syncElapsed),
@@ -1289,9 +1380,13 @@ function setLayerVisibility(layer, visible) {
 }
 
 function syncTrackVisibility(track) {
-  setLayerVisibility(track.marker, track.visible);
-  setLayerVisibility(track.progressLine, track.visible);
-  setLayerVisibility(track.fullLine, track.visible && ui.showFullTrack.checked);
+  const currentDay = isTrackInCurrentDay(track);
+  setLayerVisibility(track.marker, track.visible && currentDay);
+  setLayerVisibility(track.progressLine, track.visible && currentDay);
+  setLayerVisibility(
+    track.fullLine,
+    track.visible && currentDay && ui.showFullTrack.checked,
+  );
   if (track.visible) updateMap(true);
 }
 
@@ -1393,11 +1488,15 @@ function setLeaderboardCollapsed(collapsed) {
 function updateLeaderboard(positionStates) {
   const entries = positionStates
     .map(({ track, state }) => {
-      const finishTime =
-        mode === "relative"
-          ? track.completionTime - track.absoluteStart - track.syncElapsed
-          : track.completionTime;
-      const raceStartTime = mode === "relative" ? 0 : track.completionStartTime;
+      let finishTime = track.completionTime;
+      let raceStartTime = track.completionStartTime;
+      if (isAllDaysMode()) {
+        finishTime = track.timelineOffset + track.completionTime - track.absoluteStart;
+        raceStartTime = track.timelineOffset;
+      } else if (mode === "relative") {
+        finishTime = track.completionTime - track.absoluteStart - track.syncElapsed;
+        raceStartTime = 0;
+      }
       return {
         track,
         progress:
@@ -1467,13 +1566,41 @@ function updateLeaderboard(positionStates) {
   animateLeaderboardRows(rows, previousPositions);
 }
 
+function keepVisibleMarkersInView(positionStates, force = false) {
+  const locations = positionStates.map(({ state }) => [
+    state.position.lat,
+    state.position.lon,
+  ]);
+  if (locations.length === 0) return;
+
+  const size = map.getSize();
+  const bounds = L.latLngBounds(locations);
+  if (!bounds.isValid()) return;
+  const center = bounds.getCenter();
+  const point = map.latLngToContainerPoint(center);
+  const mapCenter = map.getSize().divideBy(2);
+  const followThreshold = Math.min(size.x, size.y) * 0.18;
+  if (Math.hypot(point.x - mapCenter.x, point.y - mapCenter.y) < followThreshold) return;
+
+  const now = performance.now();
+  if (!force && now - lastCameraFollowAt < 500) return;
+  lastCameraFollowAt = now;
+  map.panTo(center, { animate: true, duration: 0.35 });
+}
+
 function updateMap(force = false) {
   const positionStates = [];
+  const currentEvent = isAllDaysMode() ? getCurrentAllDaysEvent() : null;
   for (const track of tracks) {
-    if (!track.visible || !track.timingReady || track.error) {
+    const currentDay = !isAllDaysMode() || currentEvent?.id === track.eventId;
+    if (!track.visible || !track.timingReady || track.error || !currentDay) {
       setMarkerVisible(track, false);
       track.progressLine.setLatLngs([]);
+      if (isAllDaysMode()) setLayerVisibility(track.fullLine, false);
       continue;
+    }
+    if (isAllDaysMode()) {
+      setLayerVisibility(track.fullLine, ui.showFullTrack.checked);
     }
     const state = findPosition(track, currentTime);
     if (!state) {
@@ -1495,6 +1622,7 @@ function updateMap(force = false) {
     }
   }
   updateLeaderboard(positionStates);
+  if (isAllDaysMode()) keepVisibleMarkersInView(positionStates, force);
 }
 
 function updateClock(force = false) {
@@ -1502,8 +1630,11 @@ function updateClock(force = false) {
   if (!force && second === lastClockSecond && mode === lastClockMode) return;
   lastClockSecond = second;
   lastClockMode = mode;
-  const playbackTime =
-    mode === "absolute" ? formatClock(currentTime) : formatRelativeTime(currentTime);
+  const playbackTime = isAllDaysMode()
+    ? formatDuration(currentTime)
+    : mode === "absolute"
+      ? formatClock(currentTime)
+      : formatRelativeTime(currentTime);
   ui.elapsed.textContent = playbackTime;
   ui.clock.textContent = playbackTime;
   ui.seek.value = String(Math.round(currentTime - rangeStart));
@@ -1651,7 +1782,9 @@ async function loadTrack(definition) {
     keyboard: false,
   }).addTo(map);
   try {
-    const response = await fetch(new URL(definition.file, trackManifestUrl));
+    const response = await fetch(
+      new URL(definition.file, definition.manifestUrl ?? trackManifestUrl),
+    );
     if (!response.ok) throw new Error(`Could not load GPX (${response.status} ${response.statusText}).`);
     const parsed = parseGpx(await response.text());
     track.name = definition.name;
@@ -1680,6 +1813,27 @@ function sortParticipantList() {
     return first.order - second.order;
   });
   ui.trackList.replaceChildren(...sortedTracks.map((track) => track.card));
+}
+
+function stitchAllDaysTimeline(events) {
+  let timelineOffset = 0;
+  allDaysTimelineEvents = [];
+  for (const event of events) {
+    const eventTracks = tracks.filter(
+      (track) => track.eventId === event.id && track.timingReady && !track.error,
+    );
+    if (eventTracks.length === 0) continue;
+
+    const eventStart = Math.min(...eventTracks.map((track) => track.absoluteStart));
+    const eventEnd = Math.max(...eventTracks.map((track) => track.absoluteEnd));
+    event.timelineStart = timelineOffset;
+    event.timelineEnd = timelineOffset + eventEnd - eventStart;
+    for (const track of eventTracks) {
+      track.timelineOffset = timelineOffset + track.absoluteStart - eventStart;
+    }
+    allDaysTimelineEvents.push(event);
+    timelineOffset += eventEnd - eventStart;
+  }
 }
 
 function updateDisciplineFilterButtons() {
@@ -1713,6 +1867,35 @@ function toggleDisciplineVisibility(discipline) {
 }
 
 function fitVisibleTracks() {
+  if (isAllDaysMode()) {
+    const hasVisibleTracks = (event) =>
+      tracks.some(
+        (track) =>
+          track.eventId === event.id && track.visible && track.timingReady && !track.error,
+      );
+    const activeEvent = getCurrentAllDaysEvent();
+    const currentEvent =
+      (activeEvent && hasVisibleTracks(activeEvent) && activeEvent) ||
+      allDaysTimelineEvents.find(hasVisibleTracks);
+    if (!currentEvent) return false;
+    const locations = tracks
+      .filter(
+        (track) =>
+          track.eventId === currentEvent.id &&
+          track.visible &&
+          track.timingReady &&
+          !track.error,
+      )
+      .flatMap((track) => track.points.map((point) => [point.lat, point.lon]));
+    if (locations.length === 0) return false;
+    const bounds = L.latLngBounds(locations);
+    if (!bounds.isValid()) return false;
+    map.fitBounds(bounds.pad(0.08), { maxZoom: 15, animate: false });
+    map.invalidateSize({ pan: false });
+    ui.mapArea.classList.add("map-ready");
+    return true;
+  }
+
   const visiblePoints = tracks
     .filter((track) => track.visible && !track.error)
     .flatMap((track) => track.points || []);
@@ -1755,7 +1938,10 @@ document.addEventListener("keydown", (event) => {
 });
 ui.showFullTrack.addEventListener("change", () => {
   for (const track of tracks) {
-    setLayerVisibility(track.fullLine, track.visible && ui.showFullTrack.checked);
+    setLayerVisibility(
+      track.fullLine,
+      track.visible && isTrackInCurrentDay(track) && ui.showFullTrack.checked,
+    );
   }
 });
 ui.pinNames.addEventListener("change", () => {
@@ -1785,6 +1971,7 @@ ui.seek.addEventListener("input", () => {
 });
 ui.speed.addEventListener("input", setSpeedLabel);
 ui.mode.addEventListener("change", () => {
+  if (isAllDaysMode()) return;
   const progress = rangeEnd > rangeStart ? (currentTime - rangeStart) / (rangeEnd - rangeStart) : 0;
   mode = ui.mode.value;
   updateSyncLineControls();
@@ -1801,17 +1988,24 @@ async function initialize() {
     const viewState = resolveViewSelection(catalog);
     populateViewControls(catalog);
     bindViewControls();
-    const manifest = await loadTrackManifest();
+    const manifest = isAllDaysMode()
+      ? await loadAllDaysManifest(catalog)
+      : await loadTrackManifest();
     const shareState = readShareState(manifest);
     if (viewSelection.kind === "racer") {
       mode = DEFAULT_MODE;
       ui.mode.value = DEFAULT_MODE;
+      ui.mode.disabled = true;
+    } else if (isAllDaysMode()) {
+      mode = "absolute";
+      ui.mode.value = mode;
       ui.mode.disabled = true;
     } else {
       mode = shareState.mode;
       ui.mode.value = mode;
       ui.mode.disabled = false;
     }
+    ui.modeControl.hidden = isAllDaysMode();
     defaultSyncLine = copySyncLine(manifest.syncLine);
     const definitions = manifest.tracks;
     ui.trackCount.textContent = String(definitions.length);
@@ -1822,7 +2016,10 @@ async function initialize() {
     if (coursePoints.length > 0) {
       triangulationContext = createTwoCenterContext(coursePoints, defaultSyncLine);
     }
-    for (const track of tracks) calculateTrackCompletion(track, defaultSyncLine);
+    for (const track of tracks) {
+      calculateTrackCompletion(track, track.eventSyncLine ?? defaultSyncLine);
+    }
+    if (isAllDaysMode()) stitchAllDaysTimeline(manifest.events);
     sortParticipantList();
     ui.toggleTrackDetails.disabled = false;
     if (shareState.participantNames) {

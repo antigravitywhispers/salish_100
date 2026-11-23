@@ -18,6 +18,7 @@ Open [http://localhost:8000](http://localhost:8000). Press `Ctrl+C` in the termi
 
 - Choose **Absolute** to follow event clock time or **Relative** to align riders at the sync-line crossing.
 - Use **Play**, **Reset**, the race-position slider, and playback-speed control to navigate the race. Pan and zoom the map to inspect the course.
+- Choose **All Days** in the Event menu to stitch every day into one continuous chronological run. Its elapsed-time clock advances through each day, and the map focuses on the active day's racers and follows them during playback.
 - The map leaderboard starts collapsed. It shows fixed completion-time order in **Absolute** mode and live counterclockwise two-center angle ranking in **Relative** mode, including checked participants; use its top-right button to expand or collapse the list.
 - Expand **Advanced settings** to pin names, show full routes, hold position through detected GPS dropouts, or draw and adjust the relative-time sync line.
 - Select participants in the list to show or hide their tracks. Use **Show all details** to view gear, start and finish times, and timing information for every participant.
@@ -30,7 +31,7 @@ Completion times are calculated once from the manifest's default sync line: from
 
 Event data lives in `by-date/YYYY-MM-DD/` (`tracks.json` plus one GPX per racer). Cross-event racer views live under `by-racer/<racer_id>/` as generated manifests that reference GPX files in `by-date/` (no duplicate GPX copies).
 
-Use the **Event** dropdown to load one race day (`?date=YYYY-MM-DD` in the URL). Use **Racer** to compare the same person across events (`?racer=Racer_Id`). Only one of those parameters is used at a time; with no parameter, the most recent event loads. Run `python scripts/update_tracks.py` after adding dated folders to refresh `catalog.json` and the `by-racer/` manifests. Generated racer manifests assign unique primary colors from `colors.js`.
+Use the **Event** dropdown to load one race day (`?date=YYYY-MM-DD` in the URL) or select **All Days** (`?date=all`) for a continuous run of every event in chronological order. Use **Racer** to compare the same person across events (`?racer=Racer_Id`). Only one of those parameters is used at a time; with no parameter, the most recent event loads. Run `python scripts/update_tracks.py` after adding dated folders to refresh `catalog.json` and the `by-racer/` manifests. Generated racer manifests assign unique primary colors from `colors.js`.
 
 Each manifest contains participant details, gear, timing estimates, track colors, and the default sync line. Set `color` and optional `secondaryColor` to six-digit hex values in event manifests; secondary colors appear in participant swatches and marker outlines, while routes stay in the primary color. **Timing for untimed tracks is estimated.**
 

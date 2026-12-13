@@ -10,6 +10,13 @@
       "file": "Thomas_M.gpx",
       "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
       "color": "#0576c6"
+    },
+    {
+      "name": "Stewart M",
+      "discipline": "Windsurf",
+      "file": "Stewart_M.gpx",
+      "gear": "Windsurfer LT",
+      "color": "#e4572e"
     }
   ]
 }

@@ -614,6 +614,7 @@ async function loadAllDaysManifest(catalog) {
     event.tracks.map((track) => ({
       ...track,
       name: `${event.label} - ${track.name}`,
+      participantName: track.name,
       color: racerColors.get(racerIdFromTrackFile(track.file)),
       eventId: event.id,
       eventSyncLine: event.syncLine,
@@ -1396,15 +1397,18 @@ function syncTrackVisibility(track) {
   if (track.visible) updateMap(true);
 }
 
-function setTrackNamePinned(track, pinned) {
+function setTrackNamePinned(track, pinned, label = track.tooltipLabel ?? track.name) {
+  if (track.tooltipLabel === label && track.tooltipPinned === pinned) return;
   track.marker.unbindTooltip();
-  track.marker.bindTooltip(track.name, {
+  track.marker.bindTooltip(label, {
     className: "participant-name-tooltip",
     direction: "top",
     offset: [0, -8],
     opacity: 0.95,
     permanent: pinned && !track.error && track.points?.length > 0,
   });
+  track.tooltipLabel = label;
+  track.tooltipPinned = pinned;
 }
 
 function findPosition(track, time) {
@@ -1639,6 +1643,16 @@ function updateMap(force = false) {
       if (isAllDaysMode()) setLayerVisibility(track.fullLine, false);
       continue;
     }
+    const trackFinished =
+      isAllDaysMode() &&
+      currentTime >= pointTime(track, track.points.length - 1, mode);
+    setTrackNamePinned(
+      track,
+      ui.pinNames.checked,
+      isAllDaysMode() && !trackFinished
+        ? track.participantName ?? track.name
+        : track.name,
+    );
     if (isAllDaysMode() && !currentDay) {
       if (pastDay) {
         const lastIndex = track.points.length - 1;

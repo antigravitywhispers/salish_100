@@ -39,6 +39,10 @@ const GPS_SPIKE_RETURN_DISTANCE_METERS = 100;
 const GPS_SPIKE_MIN_EXCURSION_METERS = 500;
 const GPS_SPIKE_LOOKAHEAD_POINTS = 60;
 const MIN_FINISH_AFTER_SYNC_SECONDS = 30 * 60;
+const MIN_PLAYBACK_SPEED = 1;
+const PLAYBACK_SPEED_DEFAULT_STEP = 0.25;
+const PLAYBACK_SPEED_SLIDER_STEPS = 1000;
+const PLAYBACK_SPEED_SLIDER_EASING = 3;
 const clockFormatter = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
@@ -96,6 +100,7 @@ let rangeStart = 0;
 let rangeEnd = 0;
 let currentTime = 0;
 let playing = false;
+let playbackSpeedMax = 5000;
 let frameId = 0;
 let lastFrameAt = null;
 let lastClockSecond = null;
@@ -1764,7 +1769,7 @@ function animate(now) {
   if (!playing) return;
   const deltaSeconds = lastFrameAt === null ? 0 : (now - lastFrameAt) / 1000;
   lastFrameAt = now;
-  currentTime = Math.min(rangeEnd, currentTime + deltaSeconds * Number(ui.speed.value));
+  currentTime = Math.min(rangeEnd, currentTime + deltaSeconds * getPlaybackSpeed());
   updateClock();
   updateMap();
   if (currentTime >= rangeEnd) {
@@ -1787,8 +1792,16 @@ function startPause() {
 }
 
 function setSpeedLabel() {
-  const speed = Number(ui.speed.value);
-  ui.speedValue.textContent = speed === 1 ? "1× · real time" : `${speed}×`;
+  const speed = Number(getPlaybackSpeed().toPrecision(3));
+  const label = speed === MIN_PLAYBACK_SPEED ? "1× · real time" : `${speed}×`;
+  ui.speedValue.textContent = label;
+  ui.speed.setAttribute("aria-valuetext", label);
+}
+
+function getPlaybackSpeed() {
+  const sliderPosition = Number(ui.speed.value) / PLAYBACK_SPEED_SLIDER_STEPS;
+  const logPosition = 1 - (1 - sliderPosition) ** PLAYBACK_SPEED_SLIDER_EASING;
+  return MIN_PLAYBACK_SPEED * (playbackSpeedMax / MIN_PLAYBACK_SPEED) ** logPosition;
 }
 
 function setDefaultPlaybackSpeed() {
@@ -1801,14 +1814,26 @@ function setDefaultPlaybackSpeed() {
   const middle = Math.floor(durations.length / 2);
   const medianDuration =
     durations.length % 2 === 0 ? (durations[middle - 1] + durations[middle]) / 2 : durations[middle];
-  const step = Number(ui.speed.step);
-  const minimum = Number(ui.speed.min);
-  const defaultSpeed = Math.max(minimum, Math.round((medianDuration / 60) / step) * step);
-  const maxSpeed = Math.max(500, Math.ceil((defaultSpeed * 1.5) / step) * step);
+  const defaultSpeed = Math.max(
+    MIN_PLAYBACK_SPEED,
+    Math.round((medianDuration / 60) / PLAYBACK_SPEED_DEFAULT_STEP) *
+      PLAYBACK_SPEED_DEFAULT_STEP,
+  );
+  playbackSpeedMax = Math.max(
+    5000,
+    Math.ceil((defaultSpeed * 1.5) / PLAYBACK_SPEED_DEFAULT_STEP) *
+      PLAYBACK_SPEED_DEFAULT_STEP,
+  );
+  const defaultLogPosition =
+    Math.log(defaultSpeed / MIN_PLAYBACK_SPEED) /
+    Math.log(playbackSpeedMax / MIN_PLAYBACK_SPEED);
+  const defaultSliderPosition =
+    (1 -
+      (1 - defaultLogPosition) ** (1 / PLAYBACK_SPEED_SLIDER_EASING)) *
+    PLAYBACK_SPEED_SLIDER_STEPS;
 
-  ui.speed.max = String(maxSpeed);
-  ui.speed.value = String(defaultSpeed);
-  ui.speedMax.textContent = `${maxSpeed}×`;
+  ui.speed.value = String(Math.round(defaultSliderPosition));
+  ui.speedMax.textContent = `${playbackSpeedMax}×`;
   setSpeedLabel();
 }
 

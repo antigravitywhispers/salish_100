@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <title>Salish 100 Voyage Playback</title>
+    <meta name="description" content="Interactive 7-day GPS track replay of our Salish 100 windsurfing voyage from Olympia to Port Townsend across Puget Sound.">
+    <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+    <link rel="preload" href="./data/catalog.json" as="fetch" crossorigin>
+    <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="./css/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-bar">
+        <div class="brand-wrap">
+          <span class="brand-badge" aria-hidden="true">S100</span>
+          <div class="brand-titles">
+            <h1>Salish 100</h1>
+            <p id="trip-subtitle" class="brand-subtitle">Olympia → Port Townsend</p>
+          </div>
+        </div>
+        <div class="top-controls">
+          <label class="day-select-wrap" for="day-select">
+            <span class="sr-only">Choose voyage leg</span>
+            <select id="day-select" aria-label="Choose voyage leg"></select>
+          </label>
+          <button id="btn-fit" type="button" class="icon-btn" title="Fit route to screen" aria-label="Fit route to screen">Fit</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <section class="stage-column" aria-label="Voyage map and playback">
+          <div class="map-stage">
+            <div id="map" aria-label="Interactive map of Salish 100 windsurfing tracks"></div>
+
+            <div id="leg-banner" class="leg-banner" hidden>
+              <span id="leg-banner-day" class="leg-banner-day"></span>
+              <span id="leg-banner-route" class="leg-banner-route"></span>
+            </div>
+
+            <aside id="voyage-hud" class="voyage-hud" aria-labelledby="hud-heading" hidden>
+              <div class="hud-header">
+                <h2 id="hud-heading">On the Water</h2>
+                <button
+                  id="hud-toggle"
+                  type="button"
+                  class="hud-collapse-btn"
+                  aria-label="Expand live rider status"
+                  aria-expanded="false"
+                  aria-controls="hud-body"
+                >+</button>
+              </div>
+              <div id="hud-body" class="hud-body" hidden>
+                <ol id="hud-list" class="hud-list"></ol>
+                <p id="hud-empty" class="hud-empty" hidden>No riders selected.</p>
+              </div>
+            </aside>
+
+            <div id="status-toast" class="status-toast" role="status" aria-live="polite">Loading voyage tracks…</div>
+          </div>
+
+          <section class="transport-bar" aria-label="Playback controls">
+            <div class="transport-row-top">
+              <div class="transport-buttons">
+                <button id="btn-play" type="button" class="btn-primary" disabled>Play</button>
+                <button id="btn-reset" type="button" class="btn-ghost" title="Reset to start" aria-label="Reset playback" disabled>↺</button>
+              </div>
+              <div class="clock-readout">
+                <output id="clock-main" class="clock-main" aria-live="off">--:--</output>
+                <span id="clock-sub" class="clock-sub"></span>
+              </div>
+              <button id="btn-speed" type="button" class="speed-pill" title="Cycle playback speed" aria-label="Cycle playback speed" disabled>360×</button>
+            </div>
+
+            <div class="scrubber-wrap">
+              <div
+                id="scrubber-track"
+                class="scrubber-track"
+                role="slider"
+                tabindex="0"
+                aria-label="Voyage timeline"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="00:00:00"
+              >
+                <div class="scrubber-rail">
+                  <div id="scrubber-fill" class="scrubber-fill"></div>
+                  <div id="scrubber-chapters" class="scrubber-chapters" aria-hidden="true"></div>
+                </div>
+                <div id="scrubber-thumb" class="scrubber-thumb"></div>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <aside id="side-panel" class="side-panel" aria-label="Riders and voyage settings">
+          <div class="drawer-handle-bar">
+            <button
+              id="btn-drawer-toggle"
+              type="button"
+              class="drawer-toggle-btn"
+              aria-expanded="false"
+              aria-controls="panel-scroll"
+            >
+              <span class="drawer-grip" aria-hidden="true"></span>
+              <span id="drawer-summary">Riders &amp; Leg Stats</span>
+              <span id="drawer-chevron" class="drawer-chevron" aria-hidden="true">▲</span>
+            </button>
+          </div>
+
+          <div id="panel-scroll" class="panel-scroll">
+            <section class="panel-card" aria-labelledby="riders-heading">
+              <div class="panel-card-header">
+                <h2 id="riders-heading">Riders</h2>
+                <span id="rider-count" class="badge-count">0</span>
+              </div>
+              <div id="rider-list" class="rider-list"></div>
+              <p id="estimated-footnote" class="footnote" hidden>
+                * Estimated timing is interpolated from start time and duration where a track lacks point timestamps.
+              </p>
+            </section>
+
+            <section class="panel-card" aria-labelledby="settings-heading">
+              <div class="panel-card-header">
+                <h2 id="settings-heading">Display &amp; Time</h2>
+              </div>
+
+              <div id="time-mode-row" class="setting-row">
+                <label for="time-mode-select">Time alignment</label>
+                <select id="time-mode-select">
+                  <option value="absolute" selected>Pacific clock (actual)</option>
+                  <option value="aligned">Align launch departures</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="opt-full-route">
+                <input id="opt-full-route" type="checkbox">
+                <span>Show full route lines</span>
+              </label>
+
+              <label class="toggle-row" for="opt-pin-names">
+                <input id="opt-pin-names" type="checkbox" checked>
+                <span>Show rider name labels</span>
+              </label>
+
+              <div class="setting-row setting-speed-row">
+                <div class="setting-speed-head">
+                  <label for="speed-select">Playback speed</label>
+                  <output id="speed-readout">360×</output>
+                </div>
+                <select id="speed-select" aria-label="Playback speed preset"></select>
+              </div>
+            </section>
+
+            <footer class="panel-footer">
+              <p>Salish 100 · July 17–23, 2026 · Public voyage tracks.</p>
+            </footer>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script src="./vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

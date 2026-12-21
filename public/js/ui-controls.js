@@ -1,0 +1,342 @@
+/**
+ * UI bindings: persistent-DOM touch scrubber, canonical rider cards, live Voyage HUD,
+ * and mobile drawer controls.
+ */
+
+import { SPEED_PRESETS, formatDurationShort } from "./timeline-engine.js";
+
+/**
+ * Bind a persistent-DOM timeline scrubber that never destroys its DOM element during drags.
+ * Supports mouse/pen Pointer Events + explicit { passive: false } touch listeners so mobile
+ * browsers never hijack horizontal scrubbing.
+ */
+export function createTimelineScrubber(trackEl, fillEl, thumbEl, chaptersEl, {
+  onScrubStart,
+  onScrubFraction,
+  onScrubEnd,
+  onStepFraction,
+} = {}) {
+  let dragging = false;
+  let activePointerId = null;
+  let pendingFraction = null;
+  let rafId = 0;
+  let lastFraction = 0;
+
+  function fractionFromClientX(clientX) {
+    const rect = trackEl.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }
+
+  function applyVisual(fraction) {
+    lastFraction = Math.max(0, Math.min(1, fraction));
+    const pct = `${(lastFraction * 100).toFixed(3)}%`;
+    fillEl.style.width = pct;
+    thumbEl.style.left = pct;
+  }
+
+  function flushPending() {
+    rafId = 0;
+    if (pendingFraction === null) return;
+    const f = pendingFraction;
+    pendingFraction = null;
+    applyVisual(f);
+    onScrubFraction?.(f);
+  }
+
+  function scheduleFraction(fraction) {
+    pendingFraction = Math.max(0, Math.min(1, fraction));
+    applyVisual(pendingFraction);
+    if (!rafId) {
+      rafId = requestAnimationFrame(flushPending);
+    }
+  }
+
+  function startDrag(clientX, pointerId = null) {
+    if (dragging) return;
+    dragging = true;
+    activePointerId = pointerId;
+    trackEl.classList.add("is-dragging");
+    onScrubStart?.();
+    const f = fractionFromClientX(clientX);
+    applyVisual(f);
+    onScrubFraction?.(f);
+  }
+
+  function moveDrag(clientX) {
+    if (!dragging) return;
+    scheduleFraction(fractionFromClientX(clientX));
+  }
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    activePointerId = null;
+    trackEl.classList.remove("is-dragging");
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (pendingFraction !== null) {
+      const f = pendingFraction;
+      pendingFraction = null;
+      applyVisual(f);
+      onScrubFraction?.(f);
+    }
+    onScrubEnd?.();
+  }
+
+  trackEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    if (typeof trackEl.setPointerCapture === "function") {
+      try {
+        trackEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic pointer events in headless tests may omit active pointer registration
+      }
+    }
+    startDrag(e.clientX, e.pointerId);
+  });
+
+  trackEl.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    moveDrag(e.clientX);
+  });
+
+  trackEl.addEventListener("pointerup", (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    endDrag();
+  });
+
+  trackEl.addEventListener("pointercancel", () => {
+    endDrag();
+  });
+
+  // Explicit non-passive touch listeners so mobile browsers cannot hijack horizontal scrubs
+  trackEl.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length === 0) return;
+      e.preventDefault();
+      startDrag(e.touches[0].clientX);
+    },
+    { passive: false },
+  );
+
+  trackEl.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!dragging || e.touches.length === 0) return;
+      e.preventDefault();
+      moveDrag(e.touches[0].clientX);
+    },
+    { passive: false },
+  );
+
+  trackEl.addEventListener("touchend", () => {
+    endDrag();
+  });
+
+  trackEl.addEventListener("touchcancel", () => {
+    endDrag();
+  });
+
+  trackEl.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 0.05 : 0.01;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+      e.preventDefault();
+      onStepFraction?.(Math.min(1, lastFraction + step));
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+      e.preventDefault();
+      onStepFraction?.(Math.max(0, lastFraction - step));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      onStepFraction?.(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      onStepFraction?.(1);
+    }
+  });
+
+  function setPosition(fraction, { valueNow, valueMax, valueText } = {}) {
+    if (!dragging) {
+      applyVisual(fraction);
+    }
+    if (valueMax !== undefined) trackEl.setAttribute("aria-valuemax", String(Math.round(valueMax)));
+    if (valueNow !== undefined) trackEl.setAttribute("aria-valuenow", String(Math.round(valueNow)));
+    if (valueText !== undefined) trackEl.setAttribute("aria-valuetext", valueText);
+  }
+
+  function setChapters(chapters, totalSeconds) {
+    chaptersEl.replaceChildren();
+    if (!chapters || chapters.length <= 1 || !totalSeconds) return;
+    for (let i = 0; i < chapters.length; i += 1) {
+      const ch = chapters[i];
+      if (i > 0) {
+        const tick = document.createElement("span");
+        tick.className = "scrubber-chapter-tick";
+        tick.style.left = `${(ch.timelineStart / totalSeconds) * 100}%`;
+        chaptersEl.append(tick);
+      }
+      const centerPct = ((ch.timelineStart + ch.spanSeconds * 0.5) / totalSeconds) * 100;
+      const lbl = document.createElement("span");
+      lbl.className = "scrubber-chapter-label";
+      lbl.style.left = `${centerPct}%`;
+      lbl.textContent = `D${ch.dayNumber}`;
+      chaptersEl.append(lbl);
+    }
+  }
+
+  return {
+    setPosition,
+    setChapters,
+    isDragging: () => dragging,
+  };
+}
+
+export function populateDaySelect(selectEl, catalog, activeDay) {
+  selectEl.replaceChildren();
+  const allOpt = document.createElement("option");
+  allOpt.value = "all";
+  allOpt.textContent = "All 7 Days · Olympia → Port Townsend";
+  selectEl.append(allOpt);
+
+  for (const day of catalog.days) {
+    const opt = document.createElement("option");
+    opt.value = day.id;
+    opt.textContent = day.shortLabel;
+    selectEl.append(opt);
+  }
+  selectEl.value = activeDay;
+}
+
+export function populateSpeedSelect(selectEl, currentSpeed) {
+  selectEl.replaceChildren();
+  for (const spd of SPEED_PRESETS) {
+    const opt = document.createElement("option");
+    opt.value = String(spd);
+    opt.textContent = spd === 1 ? "1× (real time)" : `${spd}×`;
+    selectEl.append(opt);
+  }
+  selectEl.value = String(currentSpeed);
+}
+
+export function renderRiderCards(containerEl, catalog, { activeDay, visibleRiders, onToggleRider }) {
+  containerEl.replaceChildren();
+  const dayMeta = activeDay === "all" ? null : catalog.days.find((d) => d.id === activeDay);
+  let anyApproximate = false;
+
+  for (const rider of catalog.riders) {
+    const daySummary = dayMeta?.riders.find((r) => r.riderId === rider.id) ?? null;
+    if (daySummary?.approximate) anyApproximate = true;
+
+    const card = document.createElement("article");
+    card.className = "rider-card";
+    card.dataset.riderId = rider.id;
+
+    const head = document.createElement("div");
+    head.className = "rider-card-head";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "rider-check";
+    checkbox.checked = visibleRiders.has(rider.id);
+    checkbox.setAttribute("aria-label", `Show ${rider.name}`);
+    checkbox.addEventListener("change", () => onToggleRider(rider.id, checkbox.checked));
+
+    const swatch = document.createElement("span");
+    swatch.className = "rider-swatch";
+    swatch.style.background = rider.color;
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "rider-name";
+    nameEl.textContent = rider.name;
+
+    const distEl = document.createElement("span");
+    distEl.className = "rider-distance";
+    if (daySummary) {
+      distEl.textContent = `${daySummary.distanceNm.toFixed(1)} nm`;
+    } else {
+      distEl.textContent = `${rider.totalDistanceNm.toFixed(1)} nm`;
+    }
+
+    head.append(checkbox, swatch, nameEl, distEl);
+    card.append(head);
+
+    const stats = document.createElement("div");
+    stats.className = "rider-stats";
+    if (daySummary) {
+      stats.innerHTML = `
+        <span>${formatDurationShort(daySummary.durationSeconds)}</span>
+        <span>Avg ${daySummary.avgSpeedKt.toFixed(1)} kt</span>
+        <span>Max ${daySummary.maxSpeedKt.toFixed(1)} kt</span>
+      `;
+    } else {
+      const avgKt =
+        rider.totalDurationSeconds > 0
+          ? (rider.totalDistanceNm / (rider.totalDurationSeconds / 3600)).toFixed(1)
+          : "0.0";
+      stats.innerHTML = `
+        <span>${rider.daysCompleted} days</span>
+        <span>${formatDurationShort(rider.totalDurationSeconds)} total</span>
+        <span>Avg ${avgKt} kt</span>
+      `;
+    }
+    card.append(stats);
+
+    const gearText = daySummary?.gear || rider.gear;
+    if (gearText) {
+      const gearEl = document.createElement("p");
+      gearEl.className = "rider-gear";
+      gearEl.textContent = gearText;
+      card.append(gearEl);
+    }
+
+    if (daySummary?.incompleteNote) {
+      const noteEl = document.createElement("p");
+      noteEl.className = "rider-note";
+      noteEl.textContent = `⚠ ${daySummary.incompleteNote}`;
+      card.append(noteEl);
+    }
+
+    containerEl.append(card);
+  }
+
+  return { anyApproximate };
+}
+
+export function renderVoyageHud(listEl, emptyEl, entries) {
+  const sorted = [...entries].sort((a, b) => b.progress - a.progress || b.distanceNm - a.distanceNm);
+  emptyEl.hidden = sorted.length > 0;
+  listEl.replaceChildren();
+
+  for (const item of sorted) {
+    const li = document.createElement("li");
+    li.className = "hud-row";
+
+    const dot = document.createElement("span");
+    dot.className = "hud-dot";
+    dot.style.background = item.rider.color;
+
+    const name = document.createElement("span");
+    name.className = "hud-name";
+    name.textContent = item.rider.name;
+
+    const metrics = document.createElement("span");
+    metrics.className = "hud-metrics";
+    const pct = Math.round(item.progress * 100);
+    if (!item.state.started) {
+      metrics.textContent = "Launch";
+    } else if (item.state.finished) {
+      metrics.textContent = `${item.distanceNm.toFixed(1)} nm · ${pct}%`;
+    } else if (item.state.inGap) {
+      metrics.textContent = `Stopped · ${pct}%`;
+    } else {
+      metrics.textContent = `${item.state.speedKt.toFixed(1)} kt · ${pct}%`;
+    }
+
+    li.append(dot, name, metrics);
+    listEl.append(li);
+  }
+}

@@ -1,0 +1,590 @@
+/**
+ * Salish 100 Voyage Playback orchestrator.
+ * Connects catalog/day lazy loader, timeline engine, shared-canvas map renderer, and UI controls.
+ */
+
+import { createDataLoader } from "./data-loader.js";
+import { createMapRenderer } from "./map-renderer.js";
+import {
+  SPEED_PRESETS,
+  buildAllDaysChapters,
+  computeDayTimelineBounds,
+  computeDefaultPlaybackSpeed,
+  computeLegProgress,
+  findChapterAtTime,
+  findTrackState,
+  formatDuration,
+  formatPacificClock,
+  formatSignedDuration,
+  timelineToTrackEpoch,
+} from "./timeline-engine.js";
+import {
+  createTimelineScrubber,
+  populateDaySelect,
+  populateSpeedSelect,
+  renderRiderCards,
+  renderVoyageHud,
+} from "./ui-controls.js";
+import { buildShareUrl, parseUrlState } from "./url-state.js";
+
+const MAX_FRAME_DELTA_SECONDS = 0.1;
+
+const dom = {
+  tripSubtitle: document.querySelector("#trip-subtitle"),
+  daySelect: document.querySelector("#day-select"),
+  btnFit: document.querySelector("#btn-fit"),
+  legBanner: document.querySelector("#leg-banner"),
+  legBannerDay: document.querySelector("#leg-banner-day"),
+  legBannerRoute: document.querySelector("#leg-banner-route"),
+  voyageHud: document.querySelector("#voyage-hud"),
+  hudToggle: document.querySelector("#hud-toggle"),
+  hudBody: document.querySelector("#hud-body"),
+  hudList: document.querySelector("#hud-list"),
+  hudEmpty: document.querySelector("#hud-empty"),
+  statusToast: document.querySelector("#status-toast"),
+  btnPlay: document.querySelector("#btn-play"),
+  btnReset: document.querySelector("#btn-reset"),
+  btnSpeed: document.querySelector("#btn-speed"),
+  clockMain: document.querySelector("#clock-main"),
+  clockSub: document.querySelector("#clock-sub"),
+  scrubberTrack: document.querySelector("#scrubber-track"),
+  scrubberFill: document.querySelector("#scrubber-fill"),
+  scrubberThumb: document.querySelector("#scrubber-thumb"),
+  scrubberChapters: document.querySelector("#scrubber-chapters"),
+  sidePanel: document.querySelector("#side-panel"),
+  btnDrawerToggle: document.querySelector("#btn-drawer-toggle"),
+  drawerChevron: document.querySelector("#drawer-chevron"),
+  riderCount: document.querySelector("#rider-count"),
+  riderList: document.querySelector("#rider-list"),
+  estimatedFootnote: document.querySelector("#estimated-footnote"),
+  timeModeRow: document.querySelector("#time-mode-row"),
+  timeModeSelect: document.querySelector("#time-mode-select"),
+  optFullRoute: document.querySelector("#opt-full-route"),
+  optPinNames: document.querySelector("#opt-pin-names"),
+  speedSelect: document.querySelector("#speed-select"),
+  speedReadout: document.querySelector("#speed-readout"),
+};
+
+const loader = createDataLoader({ baseUrl: "./data/" });
+
+const state = {
+  catalog: null,
+  stopsById: new Map(),
+  ridersById: new Map(),
+  chapters: [],
+  overview: null,
+  activeDay: "all",
+  mode: "absolute",
+  visibleRiders: new Set(),
+  basemap: "satellite-labels",
+  follow: true,
+  speed: 360,
+  playing: false,
+  wasPlayingBeforeScrub: false,
+  rangeStart: 0,
+  rangeEnd: 1,
+  currentTime: 0,
+  currentAllDaysChapterId: null,
+  activeDayBundle: null,
+  prefetchAbort: null,
+  frameId: 0,
+  lastFrameAt: null,
+  lastHudUpdateAt: 0,
+};
+
+let renderer = null;
+let scrubber = null;
+
+function setStatus(message) {
+  dom.statusToast.textContent = message || "";
+}
+
+function syncUrl(pushHistory = false) {
+  if (!state.catalog) return;
+  const href = buildShareUrl(window.location.href, state, state.catalog, { includeTime: false });
+  if (href === window.location.href) return;
+  if (pushHistory) window.history.pushState({ day: state.activeDay }, "", href);
+  else window.history.replaceState(window.history.state, "", href);
+}
+
+function getCurrentDayBounds() {
+  if (!state.catalog) return null;
+  if (state.activeDay === "all") return state.catalog.bounds;
+  const meta = state.catalog.days.find((d) => d.id === state.activeDay);
+  return meta?.bounds ?? state.catalog.bounds;
+}
+
+function setSpeed(newSpeed) {
+  state.speed = newSpeed;
+  const label = newSpeed === 1 ? "1×" : `${newSpeed}×`;
+  dom.btnSpeed.textContent = label;
+  dom.speedReadout.textContent = label;
+  dom.speedSelect.value = String(newSpeed);
+}
+
+function pause() {
+  state.playing = false;
+  if (state.frameId) cancelAnimationFrame(state.frameId);
+  state.frameId = 0;
+  state.lastFrameAt = null;
+  dom.btnPlay.textContent = "Play";
+}
+
+function play() {
+  if (state.playing) return;
+  if (state.currentTime >= state.rangeEnd) {
+    state.currentTime = state.rangeStart;
+  }
+  state.playing = true;
+  state.lastFrameAt = null;
+  dom.btnPlay.textContent = "Pause";
+  state.frameId = requestAnimationFrame(onAnimationFrame);
+}
+
+function togglePlay() {
+  if (state.playing) pause();
+  else play();
+}
+
+function onAnimationFrame(now) {
+  if (!state.playing) return;
+  const rawDt = state.lastFrameAt === null ? 0 : (now - state.lastFrameAt) / 1000;
+  state.lastFrameAt = now;
+  const dt = Math.min(MAX_FRAME_DELTA_SECONDS, Math.max(0, rawDt));
+
+  state.currentTime = Math.min(state.rangeEnd, state.currentTime + dt * state.speed);
+  renderFrame(now);
+
+  if (state.currentTime >= state.rangeEnd) {
+    pause();
+    return;
+  }
+  state.frameId = requestAnimationFrame(onAnimationFrame);
+}
+
+function getRiderSummaryForDay(dayId, riderId) {
+  const dayMeta = state.catalog?.days.find((d) => d.id === dayId);
+  return dayMeta?.riders.find((r) => r.riderId === riderId) ?? null;
+}
+
+function updateAllDaysBackgroundRoutes(activeChapterIndex) {
+  if (!state.overview) return;
+  for (let i = 0; i < state.chapters.length; i += 1) {
+    const ch = state.chapters[i];
+    const isPast = i < activeChapterIndex;
+    const isCurrent = i === activeChapterIndex;
+    const detail = loader.getCachedDay(ch.id);
+    const ovDay = state.overview.daysById.get(ch.id);
+    const sourceMap = detail?.tracksByRider ?? ovDay?.tracksByRider;
+    if (!sourceMap) continue;
+
+    for (const rider of state.catalog.riders) {
+      const decoded = sourceMap.get(rider.id);
+      if (!decoded) continue;
+      // Current day is drawn by activeTracks, not pastDaysGroup
+      renderer.setDayBackgroundRoute(ch.id, rider, decoded.coords, {
+        completed: isPast,
+        visible: !isCurrent && state.visibleRiders.has(rider.id),
+      });
+    }
+  }
+}
+
+function renderFrame(now = performance.now(), { forceHud = false } = {}) {
+  if (!renderer || !state.catalog) return;
+
+  const span = Math.max(1, state.rangeEnd - state.rangeStart);
+  const fraction = Math.max(0, Math.min(1, (state.currentTime - state.rangeStart) / span));
+  const hudEntries = [];
+
+  if (state.activeDay === "all") {
+    const loc = findChapterAtTime(state.chapters, state.currentTime);
+    if (!loc) return;
+    const { chapter, index: chapterIndex, epochSeconds } = loc;
+
+    // Trigger priority fetch if user scrubbed into a day that isn't detailed yet
+    const cachedDay = loader.getCachedDay(chapter.id);
+    if (!cachedDay) {
+      loader.loadDay(state.catalog, chapter.id).then(() => {
+        if (state.activeDay === "all") renderFrame(performance.now(), { forceHud: true });
+      }).catch(() => {});
+    }
+
+    if (state.currentAllDaysChapterId !== chapter.id) {
+      state.currentAllDaysChapterId = chapter.id;
+      renderer.clearActiveDayTracks();
+      updateAllDaysBackgroundRoutes(chapterIndex);
+    }
+
+    const sourceTracks =
+      cachedDay?.tracksByRider ?? state.overview?.daysById.get(chapter.id)?.tracksByRider;
+    const fromStop = state.stopsById.get(chapter.fromStop);
+    const toStop = state.stopsById.get(chapter.toStop);
+
+    if (sourceTracks) {
+      for (const rider of state.catalog.riders) {
+        const decoded = sourceTracks.get(rider.id);
+        const isVisible = state.visibleRiders.has(rider.id);
+        if (!decoded || !isVisible) {
+          renderer.hideRider(rider.id);
+          continue;
+        }
+        const trackState = findTrackState(decoded, epochSeconds);
+        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
+        if (trackState) {
+          hudEntries.push({
+            rider,
+            state: trackState,
+            distanceNm: trackState.distanceNm,
+            progress: computeLegProgress(trackState.lat, trackState.lon, fromStop, toStop),
+          });
+        }
+      }
+    }
+
+    const clockText = formatPacificClock(epochSeconds, true);
+    dom.clockMain.textContent = `Day ${chapter.dayNumber} · ${clockText}`;
+    dom.clockSub.textContent = `${fromStop?.shortName ?? ""} → ${toStop?.shortName ?? ""}`;
+    dom.legBanner.hidden = false;
+    dom.legBannerDay.textContent = `Day ${chapter.dayNumber}`;
+    dom.legBannerRoute.textContent = `${fromStop?.shortName ?? ""} → ${toStop?.shortName ?? ""}`;
+    scrubber.setPosition(fraction, {
+      valueNow: state.currentTime - state.rangeStart,
+      valueMax: span,
+      valueText: `Day ${chapter.dayNumber}, ${clockText}`,
+    });
+  } else {
+    const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
+    const fromStop = state.stopsById.get(dayMeta?.fromStop);
+    const toStop = state.stopsById.get(dayMeta?.toStop);
+    const bundle = state.activeDayBundle;
+
+    if (bundle) {
+      for (const rider of state.catalog.riders) {
+        const decoded = bundle.tracksByRider.get(rider.id);
+        const isVisible = state.visibleRiders.has(rider.id);
+        if (!decoded || !isVisible) {
+          renderer.hideRider(rider.id);
+          continue;
+        }
+        const summary = getRiderSummaryForDay(state.activeDay, rider.id);
+        const targetEpoch = timelineToTrackEpoch(
+          state.currentTime,
+          { decoded, launchEpoch: summary?.launchEpoch },
+          state.mode,
+        );
+        const trackState = findTrackState(decoded, targetEpoch);
+        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
+        if (trackState) {
+          hudEntries.push({
+            rider,
+            state: trackState,
+            distanceNm: trackState.distanceNm,
+            progress: computeLegProgress(trackState.lat, trackState.lon, fromStop, toStop),
+          });
+        }
+      }
+    }
+
+    const clockText =
+      state.mode === "aligned"
+        ? formatSignedDuration(state.currentTime)
+        : formatPacificClock(state.currentTime);
+    dom.clockMain.textContent = clockText;
+    dom.clockSub.textContent =
+      state.mode === "aligned" ? "Since launch departure" : (dayMeta?.shortLabel ?? "");
+    dom.legBanner.hidden = false;
+    dom.legBannerDay.textContent = `Day ${dayMeta?.dayNumber ?? ""}`;
+    dom.legBannerRoute.textContent = `${fromStop?.shortName ?? ""} → ${toStop?.shortName ?? ""}`;
+    scrubber.setPosition(fraction, {
+      valueNow: state.currentTime - state.rangeStart,
+      valueMax: span,
+      valueText: clockText,
+    });
+  }
+
+  // Throttle DOM updates for the collapsible HUD when playing at 60fps
+  if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
+    state.lastHudUpdateAt = now;
+    renderVoyageHud(dom.hudList, dom.hudEmpty, hudEntries);
+  }
+}
+
+function refreshTimelineBounds({ preserveProgress = false, initialOffset = null } = {}) {
+  const prevSpan = Math.max(1, state.rangeEnd - state.rangeStart);
+  const prevFraction = (state.currentTime - state.rangeStart) / prevSpan;
+
+  if (state.activeDay === "all") {
+    state.rangeStart = 0;
+    state.rangeEnd = Math.max(1, state.catalog.totalTimelineSeconds);
+    scrubber.setChapters(state.chapters, state.rangeEnd);
+  } else {
+    scrubber.setChapters([], 0);
+    const items = [];
+    if (state.activeDayBundle) {
+      for (const rider of state.catalog.riders) {
+        const decoded = state.activeDayBundle.tracksByRider.get(rider.id);
+        if (!decoded || !state.visibleRiders.has(rider.id)) continue;
+        const summary = getRiderSummaryForDay(state.activeDay, rider.id);
+        items.push({ decoded, launchEpoch: summary?.launchEpoch, visible: true });
+      }
+    }
+    const bounds = computeDayTimelineBounds(items, state.mode);
+    if (!bounds) {
+      pause();
+      dom.btnPlay.disabled = true;
+      dom.btnReset.disabled = true;
+      dom.btnSpeed.disabled = true;
+      setStatus("Select at least one rider to play tracks.");
+      renderFrame(performance.now(), { forceHud: true });
+      return;
+    }
+    state.rangeStart = bounds.start;
+    state.rangeEnd = Math.max(bounds.start + 1, bounds.end);
+  }
+
+  dom.btnPlay.disabled = false;
+  dom.btnReset.disabled = false;
+  dom.btnSpeed.disabled = false;
+
+  if (initialOffset !== null && Number.isFinite(initialOffset)) {
+    state.currentTime = Math.max(
+      state.rangeStart,
+      Math.min(state.rangeEnd, state.rangeStart + initialOffset),
+    );
+  } else if (preserveProgress) {
+    state.currentTime = state.rangeStart + prevFraction * (state.rangeEnd - state.rangeStart);
+  } else if (state.activeDay !== "all" && state.mode === "aligned") {
+    state.currentTime = Math.max(state.rangeStart, Math.min(state.rangeEnd, 0));
+  } else {
+    state.currentTime = state.rangeStart;
+  }
+
+  renderFrame(performance.now(), { forceHud: true });
+}
+
+async function activateView(dayId, { pushHistory = false, initialOffset = null } = {}) {
+  pause();
+  if (state.prefetchAbort) {
+    state.prefetchAbort.abort();
+    state.prefetchAbort = null;
+  }
+
+  state.activeDay = dayId;
+  state.currentAllDaysChapterId = null;
+  if (dayId === "all") state.mode = "absolute";
+
+  dom.daySelect.value = dayId;
+  dom.timeModeRow.hidden = dayId === "all";
+  dom.timeModeSelect.value = state.mode;
+  dom.riderCount.textContent = String(state.catalog.riders.length);
+
+  const { anyApproximate } = renderRiderCards(dom.riderList, state.catalog, {
+    activeDay: dayId,
+    visibleRiders: state.visibleRiders,
+    onToggleRider: (riderId, checked) => {
+      if (checked) state.visibleRiders.add(riderId);
+      else state.visibleRiders.delete(riderId);
+      if (state.activeDay === "all") {
+        const loc = findChapterAtTime(state.chapters, state.currentTime);
+        if (loc) updateAllDaysBackgroundRoutes(loc.index);
+      }
+      refreshTimelineBounds({ preserveProgress: true });
+      syncUrl(false);
+    },
+  });
+  dom.estimatedFootnote.hidden = !anyApproximate;
+
+  renderer.clearActiveDayTracks();
+  renderer.clearPastDays();
+  for (const rider of state.catalog.riders) renderer.hideRider(rider.id);
+
+  // Fit bounds immediately from catalog metadata so map tiles load concurrently with track data
+  renderer.fitBounds(getCurrentDayBounds(), { animate: false, maxZoom: dayId === "all" ? 11 : 13 });
+  syncUrl(pushHistory);
+
+  if (dayId === "all") {
+    setStatus("Loading 7-day voyage overview…");
+    state.activeDayBundle = null;
+    state.overview = await loader.loadOverview(state.catalog);
+    setSpeed(computeDefaultPlaybackSpeed(state.catalog.totalTimelineSeconds, true));
+    refreshTimelineBounds({ initialOffset });
+    setStatus("");
+
+    // Load active chapter in full detail immediately, then prefetch remaining days quietly
+    const startChapter = findChapterAtTime(state.chapters, state.currentTime)?.chapter ?? state.chapters[0];
+    const abortController = new AbortController();
+    state.prefetchAbort = abortController;
+    loader.prefetchAllDays(state.catalog, startChapter.id, {
+      signal: abortController.signal,
+      onDayLoaded: (loadedDayId) => {
+        if (state.activeDay !== "all") return;
+        const loc = findChapterAtTime(state.chapters, state.currentTime);
+        if (loc && loc.chapter.id === loadedDayId) {
+          state.currentAllDaysChapterId = null;
+        }
+        renderFrame(performance.now(), { forceHud: true });
+      },
+    });
+  } else {
+    const dayMeta = state.catalog.days.find((d) => d.id === dayId);
+    setStatus(`Loading ${dayMeta?.shortLabel ?? dayId}…`);
+    state.activeDayBundle = await loader.loadDay(state.catalog, dayId);
+    const legDuration = Math.max(1, dayMeta.endEpoch - dayMeta.startEpoch);
+    setSpeed(computeDefaultPlaybackSpeed(legDuration, false));
+    refreshTimelineBounds({ initialOffset });
+    setStatus("");
+  }
+
+  dom.voyageHud.hidden = false;
+}
+
+function bindEvents() {
+  dom.daySelect.addEventListener("change", () => {
+    const nextDay = dom.daySelect.value;
+    if (nextDay && nextDay !== state.activeDay) {
+      activateView(nextDay, { pushHistory: true }).catch((err) => setStatus(err.message));
+    }
+  });
+
+  window.addEventListener("popstate", () => {
+    if (!state.catalog) return;
+    const parsed = parseUrlState(window.location.search, state.catalog);
+    state.mode = parsed.mode;
+    state.visibleRiders = parsed.visibleRiders;
+    activateView(parsed.day, { pushHistory: false, initialOffset: parsed.timeOffset }).catch((err) =>
+      setStatus(err.message),
+    );
+  });
+
+  dom.btnPlay.addEventListener("click", togglePlay);
+
+  dom.btnReset.addEventListener("click", () => {
+    pause();
+    state.currentTime =
+      state.activeDay !== "all" && state.mode === "aligned"
+        ? Math.max(state.rangeStart, Math.min(state.rangeEnd, 0))
+        : state.rangeStart;
+    renderFrame(performance.now(), { forceHud: true });
+  });
+
+  dom.btnSpeed.addEventListener("click", () => {
+    const idx = SPEED_PRESETS.indexOf(state.speed);
+    const next = SPEED_PRESETS[(idx + 1) % SPEED_PRESETS.length];
+    setSpeed(next);
+  });
+
+  dom.speedSelect.addEventListener("change", () => {
+    const next = Number(dom.speedSelect.value);
+    if (Number.isFinite(next) && next > 0) setSpeed(next);
+  });
+
+  dom.btnFit.addEventListener("click", () => {
+    renderer?.fitBounds(getCurrentDayBounds(), { animate: true, maxZoom: 13 });
+  });
+
+  dom.timeModeSelect.addEventListener("change", () => {
+    if (state.activeDay === "all") return;
+    state.mode = dom.timeModeSelect.value === "aligned" ? "aligned" : "absolute";
+    refreshTimelineBounds({ preserveProgress: true });
+    syncUrl(false);
+  });
+
+  dom.optFullRoute.addEventListener("change", () => {
+    renderer?.setShowFullRoutes(dom.optFullRoute.checked);
+    if (state.activeDay === "all") {
+      const loc = findChapterAtTime(state.chapters, state.currentTime);
+      if (loc) updateAllDaysBackgroundRoutes(loc.index);
+    }
+  });
+
+  dom.optPinNames.addEventListener("change", () => {
+    renderer?.setPinNames(dom.optPinNames.checked);
+  });
+
+  dom.hudToggle.addEventListener("click", () => {
+    const open = dom.hudBody.hidden;
+    dom.hudBody.hidden = !open;
+    dom.hudToggle.setAttribute("aria-expanded", String(open));
+    dom.hudToggle.textContent = open ? "−" : "+";
+    if (open) renderFrame(performance.now(), { forceHud: true });
+  });
+
+  dom.btnDrawerToggle.addEventListener("click", () => {
+    const open = dom.sidePanel.classList.toggle("is-open");
+    dom.btnDrawerToggle.setAttribute("aria-expanded", String(open));
+    dom.drawerChevron.textContent = open ? "▼" : "▲";
+    requestAnimationFrame(() => renderer?.invalidateSize());
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.playing) pause();
+  });
+}
+
+async function init() {
+  scrubber = createTimelineScrubber(
+    dom.scrubberTrack,
+    dom.scrubberFill,
+    dom.scrubberThumb,
+    dom.scrubberChapters,
+    {
+      onScrubStart: () => {
+        state.wasPlayingBeforeScrub = state.playing;
+        if (state.playing) pause();
+      },
+      onScrubFraction: (fraction) => {
+        const span = Math.max(1, state.rangeEnd - state.rangeStart);
+        state.currentTime = state.rangeStart + fraction * span;
+        renderFrame(performance.now(), { forceHud: true });
+      },
+      onScrubEnd: () => {
+        if (state.wasPlayingBeforeScrub && state.currentTime < state.rangeEnd) {
+          play();
+        }
+        state.wasPlayingBeforeScrub = false;
+      },
+      onStepFraction: (fraction) => {
+        pause();
+        const span = Math.max(1, state.rangeEnd - state.rangeStart);
+        state.currentTime = state.rangeStart + fraction * span;
+        renderFrame(performance.now(), { forceHud: true });
+      },
+    },
+  );
+
+  bindEvents();
+
+  try {
+    const catalog = await loader.loadCatalog();
+    state.catalog = catalog;
+    state.stopsById = new Map(catalog.stops.map((s) => [s.id, s]));
+    state.ridersById = new Map(catalog.riders.map((r) => [r.id, r]));
+    state.chapters = buildAllDaysChapters(catalog.days);
+
+    dom.tripSubtitle.textContent = catalog.subtitle;
+
+    const initial = parseUrlState(window.location.search, catalog);
+    state.activeDay = initial.day;
+    state.mode = initial.mode;
+    state.visibleRiders = initial.visibleRiders;
+    state.basemap = initial.basemap;
+    state.follow = initial.follow;
+
+    populateDaySelect(dom.daySelect, catalog, state.activeDay);
+    populateSpeedSelect(dom.speedSelect, state.speed);
+
+    renderer = createMapRenderer("map", {
+      initialBounds: getCurrentDayBounds(),
+    });
+
+    await activateView(state.activeDay, {
+      pushHistory: false,
+      initialOffset: initial.timeOffset,
+    });
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : "Could not load Salish 100 tracks.");
+  }
+}
+
+init();

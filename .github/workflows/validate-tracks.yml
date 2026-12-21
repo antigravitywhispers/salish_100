@@ -1,20 +1,28 @@
-name: Validate track data
+name: Validate track data and tests
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
-  validate-tracks:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Check generated catalog
-        run: python scripts/update_tracks.py --check --check-catalog-only
-      - name: Validate manifest and GPX files
-        run: python scripts/validate_tracks.py --by-date-only
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate raw GPX manifests and compiled bundles
+        run: |
+          python3 scripts/validate_tracks.py --by-date-only
+          python3 scripts/build_tracks.py --check
+      - name: Run unit tests
+        run: npm test

@@ -1,0 +1,16 @@
+{
+  "name": "salish-playback",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Salish 100 7-day windsurfing voyage track viewer deployed on Cloudflare Pages",
+  "scripts": {
+    "build:data": "python3 scripts/build_tracks.py",
+    "check:data": "python3 scripts/build_tracks.py --check",
+    "validate": "python3 scripts/validate_tracks.py --by-date-only && python3 scripts/build_tracks.py --check",
+    "test": "node --test tests/*.test.mjs",
+    "verify:ui": "python3 tests/verify-browser.py",
+    "dev": "node dev-server.mjs",
+    "deploy": "wrangler pages deploy public --project-name=salish-playback"
+  }
+}

@@ -389,6 +389,8 @@ button:disabled {
 
 /* Docked playback transport bar directly beneath map */
 .transport-bar {
+  position: relative;
+  z-index: 650;
   flex: 0 0 auto;
   padding: 10px 14px 12px;
   background: var(--surface);
@@ -456,8 +458,8 @@ button:disabled {
 .speed-popover {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 10px);
-  z-index: 700;
+  bottom: calc(100% + 18px);
+  z-index: 1100;
   width: min(230px, calc(100vw - 24px));
   padding: 10px 12px;
   border: 1px solid var(--border);

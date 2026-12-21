@@ -202,9 +202,10 @@ def run_suite(base_url, shot_dir):
                 return {
                     errors: window.__testErrors || [],
                     overflowX: document.documentElement.scrollWidth > window.innerWidth,
-                    canvasCount: document.querySelectorAll('#map canvas').length,
+                    svgCount: document.querySelectorAll('#map .leaflet-overlay-pane svg').length,
                     harborCount: document.querySelectorAll('.harbor-marker-icon').length,
                     riderPinCount: document.querySelectorAll('.rider-marker-icon').length,
+                    hudHeading: document.querySelector('#hud-heading')?.textContent?.trim(),
                     labelOverlap,
                     labels,
                     dupData,
@@ -220,7 +221,8 @@ def run_suite(base_url, shot_dir):
             """)
             assert desktop["errors"] == [], f"Desktop JS errors: {desktop['errors']}"
             assert not desktop["overflowX"], "Desktop horizontal overflow"
-            assert desktop["canvasCount"] == 1, f"Expected 1 shared canvas, got {desktop['canvasCount']}"
+            assert desktop["svgCount"] == 1, f"Expected 1 shared SVG overlay, got {desktop['svgCount']}"
+            assert desktop["hudHeading"] == "Sailors", f"Expected HUD heading 'Sailors', got {desktop['hudHeading']!r}"
             assert desktop["harborCount"] == 8, f"Expected 8 harbor markers, got {desktop['harborCount']}"
             assert desktop["riderPinCount"] <= 2, f"Expected <=2 active rider pins, got {desktop['riderPinCount']}"
             assert not desktop["labelOverlap"], f"Rider labels overlapped: {desktop['labels']}"
@@ -228,7 +230,7 @@ def run_suite(base_url, shot_dir):
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
             assert desktop["followPressed"] == "true"
             client.screenshot(shot_dir / "desktop-all-days-dusk.png")
-            print(f"[PASS] Desktop 1280x800 cold: FCP={desktop['fcpMs']}ms DCL={desktop['dclMs']}ms canvases={desktop['canvasCount']} pins={desktop['riderPinCount']} overlap={desktop['labelOverlap']}")
+            print(f"[PASS] Desktop 1280x800 cold: FCP={desktop['fcpMs']}ms DCL={desktop['dclMs']}ms svgs={desktop['svgCount']} hud={desktop['hudHeading']} overlap={desktop['labelOverlap']}")
 
             # Warm load performance check (about:blank -> live URL)
             client.cmd("WebDriver:Navigate", {"url": "about:blank"})
@@ -248,15 +250,48 @@ def run_suite(base_url, shot_dir):
             assert warm["dclMs"] < 500, f"Warm DCL too slow: {warm['dclMs']}ms"
             print(f"[PASS] Warm timing: FCP={warm['fcpMs']}ms DCL={warm['dclMs']}ms load={warm['loadMs']}ms")
 
-            # Playback + SPA switch to Day 5 + HUD + Incomplete note + Daylight theme + Zero-refetch revisit
+            # High-speed 5000x Follow containment stress test + log speed slider + SVG non-scaling-stroke + Day 5 HUD
             day5_check = client.eval_async("""
                 const done = arguments[0];
                 (async () => {
+                    // Verify log-scale speed slider popover & sync
+                    document.querySelector('#btn-speed').click();
+                    const popSlider = document.querySelector('#transport-speed-slider');
+                    const popVisible = !document.querySelector('#speed-popover').hidden;
+                    popSlider.value = '500';
+                    popSlider.dispatchEvent(new Event('input'));
+                    const midSpeedLabel = document.querySelector('#btn-speed').textContent;
+                    // Max out at 5000x for extreme Follow containment stress test!
+                    popSlider.value = '1000';
+                    popSlider.dispatchEvent(new Event('input'));
+                    const maxSpeedLabel = document.querySelector('#btn-speed').textContent;
+                    const settingsSliderSynced = document.querySelector('#speed-slider').value === '1000';
+                    document.querySelector('#btn-speed').click(); // close popover
+
                     const beforeClock = document.querySelector('#clock-main').textContent;
                     document.querySelector('#btn-play').click();
-                    await new Promise(r => setTimeout(r, 450));
+                    let offscreenSamples = 0;
+                    let totalSamples = 0;
+                    const mapR = document.querySelector('#map').getBoundingClientRect();
+                    for (let i = 0; i < 14; i++) {
+                        await new Promise(r => setTimeout(r, 120));
+                        const pins = [...document.querySelectorAll('.rider-marker-icon')];
+                        for (const p of pins) {
+                            const r = p.getBoundingClientRect();
+                            const cx = (r.left + r.right) / 2;
+                            const cy = (r.top + r.bottom) / 2;
+                            totalSamples++;
+                            if (cx < mapR.left || cx > mapR.right || cy < mapR.top || cy > mapR.bottom) {
+                                offscreenSamples++;
+                            }
+                        }
+                    }
                     const afterClock = document.querySelector('#clock-main').textContent;
                     document.querySelector('#btn-play').click();
+
+                    // Check SVG non-scaling-stroke on rendered paths
+                    const paths = [...document.querySelectorAll('#map .leaflet-overlay-pane svg path')];
+                    const allNonScaling = paths.length > 0 && paths.every(p => getComputedStyle(p).vectorEffect === 'non-scaling-stroke');
 
                     // Switch via SPA dropdown to Day 5 (2026-07-21)
                     const sel = document.querySelector('#day-select');
@@ -314,6 +349,8 @@ def run_suite(base_url, shot_dir):
                     const popupCloseRestoresHud = !document.querySelector('.map-stage').classList.contains('has-open-popup');
 
                     done({
+                        popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
+                        offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
                         beforeClock, afterClock,
                         day5Url, noteText, hudRows, theme,
@@ -322,11 +359,16 @@ def run_suite(base_url, shot_dir):
                         followAfterZoomBtn,
                         popupOpenTucksHud,
                         popupCloseRestoresHud,
-                        canvasCount: document.querySelectorAll('#map canvas').length,
+                        svgCount: document.querySelectorAll('#map .leaflet-overlay-pane svg').length,
                         riderPinCount: document.querySelectorAll('.rider-marker-icon').length,
                     });
                 })();
             """)
+            assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
+            assert day5_check["midSpeedLabel"] in ("70×", "71×"), f"Expected ~71x at midpoint, got {day5_check['midSpeedLabel']}"
+            assert day5_check["maxSpeedLabel"] == "5000×", f"Expected 5000x max, got {day5_check['maxSpeedLabel']}"
+            assert day5_check["offscreenSamples"] == 0 and day5_check["totalSamples"] >= 20, f"Sailors went offscreen at 5000x! {day5_check['offscreenSamples']}/{day5_check['totalSamples']}"
+            assert day5_check["allNonScaling"], f"SVG paths missing vector-effect: non-scaling-stroke (paths={day5_check['pathCount']})"
             assert day5_check["played"], f"Playback did not advance clock: {day5_check['beforeClock']} -> {day5_check['afterClock']}"
             assert "2026-07-21" in day5_check["day5Url"], f"SPA pushState URL missing day: {day5_check['day5Url']}"
             assert "Kingston" in day5_check["noteText"], f"Expected Day 5 incomplete note, got: {day5_check['noteText']}"
@@ -336,9 +378,9 @@ def run_suite(base_url, shot_dir):
             assert day5_check["labelsVisibleWhenDisabled"] == 0, f"Pin-names off did not persist across day switch: {day5_check['labelsVisibleWhenDisabled']}"
             assert day5_check["followAfterZoomBtn"] == "false", "Clicking zoom '+' did not disengage Follow!"
             assert day5_check["popupOpenTucksHud"] and day5_check["popupCloseRestoresHud"], "Harbor popup did not tuck/restore HUD cleanly!"
-            assert day5_check["canvasCount"] == 1
+            assert day5_check["svgCount"] == 1
             client.screenshot(shot_dir / "desktop-day5-daylight.png")
-            print(f"[PASS] Playback, SPA navigation, in-memory cache, Day 5 HUD & Daylight theme verified")
+            print(f"[PASS] 5000x containment ({day5_check['totalSamples']} samples, 0 offscreen), log slider ({day5_check['midSpeedLabel']}..{day5_check['maxSpeedLabel']}), SVG non-scaling-stroke ({day5_check['pathCount']} paths) verified")
 
             # Reset theme back to dark for mobile screenshots
             client.eval("localStorage.setItem('salish-playback-theme', 'dark');")
@@ -433,7 +475,7 @@ def run_suite(base_url, shot_dir):
                         scrubHeight: Math.round(scrubR.height),
                         scrubBottom: Math.round(scrubR.bottom),
                         drawerBottom: Math.round(drawerR.bottom),
-                        canvasCount: d.querySelectorAll('#map canvas').length,
+                        svgCount: d.querySelectorAll('#map .leaflet-overlay-pane svg').length,
                         riderPinCount: d.querySelectorAll('.rider-marker-icon').length,
                         labelOverlap,
                         bannerHudOverlap,
@@ -448,7 +490,7 @@ def run_suite(base_url, shot_dir):
                 assert mob["scrubHeight"] >= 44, f"{label} scrubber target < 44px: {mob['scrubHeight']}px"
                 assert mob["scrubBottom"] <= mh, f"{label} scrubber below fold: {mob['scrubBottom']} > {mh}"
                 assert mob["drawerBottom"] <= mh + 1, f"{label} drawer bar clipped: {mob['drawerBottom']} > {mh}"
-                assert mob["canvasCount"] == 1
+                assert mob["svgCount"] == 1
                 assert not mob["labelOverlap"], f"{label} overlapping rider labels"
                 assert not mob["bannerHudOverlap"], f"{label} leg banner overlaps voyage HUD!"
 

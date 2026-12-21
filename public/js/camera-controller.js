@@ -4,18 +4,22 @@
  * Design goals:
  * - Exponentially damped continuous panning on every animation frame (zero discrete stop-jump jitter).
  * - Velocity lookahead so high-speed playback (2400x-3600x) leads the fleet instead of lagging behind.
- * - Conservative integer zoom selection (zoom out immediately when riders spread; zoom in only after
- *   sustained dwell) so tiles stay crisp and don't pump/flash across zoom pyramids.
+ * - Smooth exponentially damped fractional zoom (glides out responsively when riders spread;
+ *   dwells briefly then glides in gently) so tiles stay crisp and never flash or jump abruptly.
  * - Hard viewport containment clamp guaranteeing no active rider can ever exit the visible screen.
  */
 
-export const FOLLOW_MIN_ZOOM = 9;
-export const FOLLOW_MAX_ZOOM = 13;
-export const FOLLOW_MIN_SPAN_LAT = 0.022; // ~2.4 km minimum view height
-export const FOLLOW_MIN_SPAN_LON = 0.03;
-const ZOOM_IN_DWELL_MS = 1100;
-const PAN_DAMP_RATE = 7.0; // smooth exponential glide (~140 ms time constant)
-const URGENT_PAN_DAMP_RATE = 18.0; // crisp catch-up when riders approach screen margin
+export const FOLLOW_MIN_ZOOM = 9.0;
+export const FOLLOW_MAX_ZOOM = 12.35; // Stays on crisp z=10..12 tile pyramid (no uncached z=13 tile bursts)
+export const FOLLOW_MIN_SPAN_LAT = 0.024; // ~2.7 km minimum view height
+export const FOLLOW_MIN_SPAN_LON = 0.034;
+const ZOOM_IN_DWELL_MS = 900;
+const ZOOM_OUT_DAMP_RATE = 2.8; // Smooth but responsive zoom-out when sailors spread
+const ZOOM_IN_DAMP_RATE = 0.9; // Gentle cinematic zoom-in when sailors bunch up
+const ZOOM_DEADBAND = 0.22; // Ignore tiny zoom ripples to avoid micro-pumping
+const MAX_ZOOM_STEP_PER_FRAME = 0.09; // Prevents any single-frame abrupt jump
+const PAN_DAMP_RATE = 7.0; // Smooth exponential glide (~140 ms time constant)
+const URGENT_PAN_DAMP_RATE = 18.0; // Crisp catch-up when sailors approach screen margin
 
 /**
  * Project riders' bounding box + optional lookahead lead positions into a target center & span.
@@ -140,30 +144,33 @@ export function createFollowCameraState() {
     const target = computeFleetTarget(activePositions, leadPositions);
     if (!target) return null;
 
-    // Quantize Follow zoom to crisp integer tile-pyramid levels (9..13) to avoid tile scale flashes
-    const idealZoom = Math.max(FOLLOW_MIN_ZOOM, Math.min(FOLLOW_MAX_ZOOM, Math.floor(fitZoom)));
-    const roundedCurrent = Math.round(currentZoom);
+    // Continuous target zoom clamped cleanly within z=9.0..12.35 (never snaps full integer jumps)
+    const idealZoom = Math.max(FOLLOW_MIN_ZOOM, Math.min(FOLLOW_MAX_ZOOM, fitZoom));
+    const dt = Math.max(0.008, Math.min(0.1, dtSeconds || 0.016));
 
     let nextZoom = currentZoom;
     let zoomChanged = false;
 
     if (snap) {
       nextZoom = idealZoom;
-      zoomChanged = Math.abs(nextZoom - currentZoom) > 0.05;
+      zoomChanged = Math.abs(nextZoom - currentZoom) > 0.01;
       zoomInCandidateSince = 0;
-    } else if (idealZoom < roundedCurrent) {
-      // Zoom OUT immediately whenever riders spread wider than comfortable viewport margin
-      nextZoom = idealZoom;
-      zoomChanged = true;
+    } else if (idealZoom < currentZoom - ZOOM_DEADBAND) {
+      // Smoothly glide OUT when sailors separate (fast enough to keep containment, zero snap)
       zoomInCandidateSince = 0;
-    } else if (idealZoom > roundedCurrent) {
-      // Zoom IN only after riders remain comfortably tighter than the next zoom level for 1.1s
+      const zAlpha = 1 - Math.exp(-dt * ZOOM_OUT_DAMP_RATE);
+      const stepDelta = Math.max(-MAX_ZOOM_STEP_PER_FRAME, (idealZoom - currentZoom) * zAlpha);
+      nextZoom = Math.max(FOLLOW_MIN_ZOOM, currentZoom + stepDelta);
+      zoomChanged = Math.abs(nextZoom - currentZoom) > 0.002;
+    } else if (idealZoom > currentZoom + ZOOM_DEADBAND) {
+      // Dwell briefly before gliding IN gently so zoom never pumps back and forth
       if (zoomInCandidateSince === 0) {
         zoomInCandidateSince = nowMs;
       } else if (nowMs - zoomInCandidateSince >= ZOOM_IN_DWELL_MS) {
-        nextZoom = roundedCurrent + 1;
-        zoomChanged = true;
-        zoomInCandidateSince = 0;
+        const zAlpha = 1 - Math.exp(-dt * ZOOM_IN_DAMP_RATE);
+        const stepDelta = Math.min(MAX_ZOOM_STEP_PER_FRAME * 0.6, (idealZoom - currentZoom) * zAlpha);
+        nextZoom = Math.min(FOLLOW_MAX_ZOOM, currentZoom + stepDelta);
+        zoomChanged = Math.abs(nextZoom - currentZoom) > 0.002;
       }
     } else {
       zoomInCandidateSince = 0;
@@ -189,19 +196,31 @@ export function createFollowCameraState() {
       Math.abs(target.minLon - currentCenter.lon) / safeHalfLon,
     );
 
-    // If a day jump moved riders far outside the viewport (>1.8x viewport away), snap immediately
+    // If a day jump moved riders far outside the viewport (>2.2x viewport away), recenter immediately
+    // while avoiding an abrupt zoom-in snap (let subsequent frames glide in smoothly if needed).
     if (edgePressure > 2.2) {
+      const safeJumpZoom = Math.min(currentZoom, idealZoom);
       return {
         lat: target.centerLat,
         lon: target.centerLon,
-        zoom: idealZoom,
-        zoomChanged: Math.abs(idealZoom - currentZoom) > 0.05,
+        zoom: safeJumpZoom,
+        zoomChanged: Math.abs(safeJumpZoom - currentZoom) > 0.01,
         target,
       };
     }
 
+    // If sailors spread wider than 82% of the current viewport, step zoom out immediately to contain both
+    const spreadRatio = Math.max(
+      (target.maxLat - target.minLat) / Math.max(1e-6, viewportHalfLat * 1.65),
+      (target.maxLon - target.minLon) / Math.max(1e-6, viewportHalfLon * 1.65),
+    );
+    if (spreadRatio > 1 && idealZoom < nextZoom) {
+      const urgentDelta = Math.max(-0.22, idealZoom - nextZoom);
+      nextZoom = Math.max(FOLLOW_MIN_ZOOM, nextZoom + urgentDelta);
+      zoomChanged = true;
+    }
+
     const rate = edgePressure > 0.85 ? URGENT_PAN_DAMP_RATE : PAN_DAMP_RATE;
-    const dt = Math.max(0.008, Math.min(0.1, dtSeconds || 0.016));
     const alpha = 1 - Math.exp(-dt * rate);
 
     const rawNextLat = currentCenter.lat + (target.targetLat - currentCenter.lat) * alpha;

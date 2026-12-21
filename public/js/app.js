@@ -533,21 +533,9 @@ function scheduleRouteTilePrewarm(dayId) {
     if (!renderer || !state.catalog) return;
     if (dayId === "all") {
       const stopCoords = state.catalog.stops.map((s) => [s.lat, s.lon]);
-      // Prewarm z=10 & z=11 along the whole Olympia -> Port Townsend corridor (compact ~45 tiles)
-      renderer.prewarmRouteTiles(stopCoords, [10, 11], 1);
-      // Prewarm z=12 around the active chapter + next chapter so close-up Follow panning is instant
-      const loc = findChapterAtTime(state.chapters, state.currentTime);
-      if (loc) {
-        const nearbyStops = [];
-        for (let i = loc.index; i <= Math.min(state.chapters.length - 1, loc.index + 1); i += 1) {
-          const ch = state.chapters[i];
-          const from = state.stopsById.get(ch.fromStop);
-          const to = state.stopsById.get(ch.toStop);
-          if (from) nearbyStops.push([from.lat, from.lon]);
-          if (to) nearbyStops.push([to.lat, to.lon]);
-        }
-        renderer.prewarmRouteTiles(nearbyStops, [12], 1);
-      }
+      // Prewarm z=9 underlay + z=10/11/12 corridor tiles across Olympia -> Port Townsend
+      // so later playback days (Days 4-7) are already cached before sailors arrive.
+      renderer.prewarmRouteTiles(stopCoords, [9, 10, 11, 12], 1);
     } else {
       const meta = state.catalog.days.find((d) => d.id === dayId);
       const from = state.stopsById.get(meta?.fromStop);
@@ -555,13 +543,13 @@ function scheduleRouteTilePrewarm(dayId) {
       const pts = [];
       if (from) pts.push([from.lat, from.lon]);
       if (to) pts.push([to.lat, to.lon]);
-      if (pts.length > 0) renderer.prewarmRouteTiles(pts, [11, 12], 1);
+      if (pts.length > 0) renderer.prewarmRouteTiles(pts, [9, 10, 11, 12], 1);
     }
   };
   if (typeof requestIdleCallback === "function") {
     requestIdleCallback(run, { timeout: 600 });
   } else {
-    setTimeout(run, 350);
+    setTimeout(run, 250);
   }
 }
 

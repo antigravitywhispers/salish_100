@@ -233,6 +233,12 @@ button:disabled {
   background: #142630;
 }
 
+/* Underlay base tiles paint immediately at full opacity once loaded so Leaflet fade-in
+   never exposes the dark #142630 canvas underneath high-res imagery tiles. */
+#map .salish-underlay-layer .leaflet-tile-loaded {
+  opacity: 1 !important;
+}
+
 .leg-banner {
   position: absolute;
   top: 12px;

@@ -21,49 +21,49 @@ test("clampCenterForContainment keeps fast-moving riders strictly inside viewpor
   );
 });
 
-// Intent: verify Follow camera zooms out immediately when riders separate, and waits for dwell before zooming back in.
-test("createFollowCameraState zooms out immediately and avoids rapid zoom-in pumping", () => {
+// Intent: verify Follow camera glides zoom smoothly without single-frame abrupt jumps and waits before zooming in.
+test("createFollowCameraState glides zoom smoothly and avoids rapid zoom-in pumping", () => {
   const cam = createFollowCameraState();
 
-  // Spread riders require zoom 10 while currently at zoom 12 -> must zoom out immediately
+  // Spread riders want zoom 10.4 while currently at zoom 12.0 -> glides smoothly downward (no abrupt 1.6 jump)
   const zoomedOut = cam.step({
     currentCenter: { lat: 47.3, lon: -122.6 },
-    currentZoom: 12,
-    viewportHalfLat: 0.04,
-    viewportHalfLon: 0.05,
-    activePositions: [[47.22, -122.74], [47.34, -122.58]],
+    currentZoom: 12.0,
+    viewportHalfLat: 0.08,
+    viewportHalfLon: 0.1,
+    activePositions: [[47.25, -122.65], [47.35, -122.55]],
     fitZoom: 10.4,
     dtSeconds: 0.016,
     nowMs: 1000,
   });
-  assert.equal(zoomedOut.zoom, 10);
+  assert.ok(zoomedOut.zoom < 12.0 && zoomedOut.zoom > 11.7, `expected smooth step out, got ${zoomedOut.zoom}`);
   assert.equal(zoomedOut.zoomChanged, true);
 
-  // Tightly grouped riders want zoom 12 -> should NOT pump in after only 200ms
+  // Tightly grouped riders want zoom 12.3 -> should NOT pump in after only 200ms
   const earlyTight = cam.step({
     currentCenter: { lat: 47.3, lon: -122.6 },
-    currentZoom: 10,
+    currentZoom: 10.0,
     viewportHalfLat: 0.16,
     viewportHalfLon: 0.2,
     activePositions: [[47.3, -122.6]],
-    fitZoom: 12.6,
+    fitZoom: 12.3,
     dtSeconds: 0.016,
     nowMs: 1200,
   });
-  assert.equal(earlyTight.zoom, 10, "should not zoom in before dwell period");
+  assert.equal(earlyTight.zoom, 10.0, "should not zoom in before dwell period");
 
-  // After >1100ms dwell -> smoothly steps in by 1 level (10 -> 11)
+  // After >900ms dwell -> glides smoothly upward by a small fractional increment (no full-level jump)
   const afterDwell = cam.step({
     currentCenter: { lat: 47.3, lon: -122.6 },
-    currentZoom: 10,
+    currentZoom: 10.0,
     viewportHalfLat: 0.16,
     viewportHalfLon: 0.2,
     activePositions: [[47.3, -122.6]],
-    fitZoom: 12.6,
+    fitZoom: 12.3,
     dtSeconds: 0.016,
-    nowMs: 2400,
+    nowMs: 2200,
   });
-  assert.equal(afterDwell.zoom, 11);
+  assert.ok(afterDwell.zoom > 10.0 && afterDwell.zoom < 10.1, `expected gentle glide in, got ${afterDwell.zoom}`);
   assert.equal(afterDwell.zoomChanged, true);
 });
 

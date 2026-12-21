@@ -41,7 +41,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     zoomControl: true,
     zoomSnap: 0,
     zoomDelta: 0.5,
-    fadeAnimation: false,
+    fadeAnimation: true,
     inertia: true,
     inertiaDeceleration: 2400,
     inertiaMaxSpeed: 1800,
@@ -55,11 +55,27 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   // pinch-zoom and animated zoom without raster blur or post-zoom jump.
   const sharedRenderer = L.svg({ padding: 0.85 });
 
+  // Permanent z=9 underlay layers keep continuous Puget Sound terrain painted underneath
+  // higher-zoom tiles across all voyage zooms (z=7..19). Locking minNativeZoom=maxNativeZoom=9
+  // keeps Leaflet's _tileZoom constant so underlay tiles load once at boot and are never pruned
+  // or aborted during fast Follow zooms, day jumps, or scrubbing.
   const tileLayers = {
+    esriUnderlay: L.tileLayer(ESRI_IMAGERY_URL, {
+      minZoom: 7,
+      minNativeZoom: 9,
+      maxNativeZoom: 9,
+      maxZoom: 19,
+      keepBuffer: 4,
+      zIndex: 1,
+      className: "salish-underlay-layer",
+      updateWhenIdle: false,
+      updateWhenZooming: true,
+    }),
     esriImagery: L.tileLayer(ESRI_IMAGERY_URL, {
       attribution: ESRI_ATTRIBUTION,
       maxZoom: 19,
       keepBuffer: 6,
+      zIndex: 2,
       updateWhenIdle: false,
       updateWhenZooming: true,
     }),
@@ -67,27 +83,43 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       maxZoom: 19,
       keepBuffer: 6,
       opacity: 0.78,
+      zIndex: 3,
       pane: "overlayPane",
       updateWhenIdle: false,
+    }),
+    osmUnderlay: L.tileLayer(OSM_URL, {
+      minZoom: 7,
+      minNativeZoom: 9,
+      maxNativeZoom: 9,
+      maxZoom: 18,
+      keepBuffer: 4,
+      zIndex: 1,
+      className: "salish-underlay-layer",
+      updateWhenIdle: false,
+      updateWhenZooming: true,
     }),
     osm: L.tileLayer(OSM_URL, {
       attribution: OSM_ATTRIBUTION,
       maxZoom: 18,
       keepBuffer: 6,
+      zIndex: 2,
       updateWhenIdle: false,
+      updateWhenZooming: true,
     }),
     seamark: L.tileLayer(OPENSEAMAP_URL, {
       maxZoom: 18,
       keepBuffer: 4,
       opacity: 0.9,
+      zIndex: 3,
       pane: "overlayPane",
       updateWhenIdle: false,
     }),
   };
 
-  const prewarmer = createTilePrewarmer({ maxConcurrent: 8, maxTotalUrls: 300 });
+  // Large session budget covers z=9, 10, 11, and 12 across all 7 days of the Salish 100 corridor
+  const prewarmer = createTilePrewarmer({ maxConcurrent: 8, maxTotalUrls: 650 });
   let lastPrewarmWaypoints = null;
-  let lastPrewarmZooms = [10, 11];
+  let lastPrewarmZooms = [9, 10, 11, 12];
 
   function getActiveTileTemplates() {
     if (currentBasemap === "nautical") return [OSM_URL];
@@ -95,16 +127,17 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     return [ESRI_IMAGERY_URL, ESRI_LABELS_URL];
   }
 
-  function prewarmRouteTiles(waypoints, zooms = [10, 11], marginTiles = 1) {
+  function prewarmRouteTiles(waypoints, zooms = [9, 10, 11, 12], marginTiles = 1) {
     if (!waypoints || waypoints.length === 0) return;
     lastPrewarmWaypoints = waypoints;
     lastPrewarmZooms = zooms;
     const templates = getActiveTileTemplates();
     const urls = [];
-    for (const z of zooms) {
-      const tiles = collectCorridorTiles(waypoints, z, marginTiles);
-      for (const tile of tiles) {
-        for (const tpl of templates) {
+    // Prioritize base imagery across all zooms BEFORE reference label overlays so terrain never blanks
+    for (const tpl of templates) {
+      for (const z of zooms) {
+        const tiles = collectCorridorTiles(waypoints, z, marginTiles);
+        for (const tile of tiles) {
           urls.push(formatTileUrl(tpl, tile));
         }
       }
@@ -123,11 +156,14 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       if (map.hasLayer(layer)) map.removeLayer(layer);
     }
     if (target === "nautical") {
+      tileLayers.osmUnderlay.addTo(map);
       tileLayers.osm.addTo(map);
       tileLayers.seamark.addTo(map);
     } else if (target === "satellite") {
+      tileLayers.esriUnderlay.addTo(map);
       tileLayers.esriImagery.addTo(map);
     } else {
+      tileLayers.esriUnderlay.addTo(map);
       tileLayers.esriImagery.addTo(map);
       tileLayers.esriLabels.addTo(map);
     }
@@ -627,21 +663,55 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     });
     if (!pose) return;
 
-    // Skip sub-pixel no-op setView calls when paused/stationary
+    // Skip sub-pixel no-op camera updates when paused/stationary
     const pxDelta = map
       .latLngToContainerPoint([pose.lat, pose.lon])
       .distanceTo(map.latLngToContainerPoint(curCenter));
     if (!pose.zoomChanged && pxDelta < 0.35 && !force && !immediate) return;
 
-    map.stop();
-    map.setView([pose.lat, pose.lon], pose.zoom, { animate: false });
+    applyCameraPose(pose.lat, pose.lon, pose.zoom);
     deoverlapRiderLabels();
+  }
+
+  /**
+   * Move and zoom the map continuously without triggering Leaflet's `viewprereset` event
+   * (which calls GridLayer._invalidateAll() and wipes every loaded tile to #142630).
+   * Mirrors Leaflet's own map.flyTo() continuous _move pipeline so loaded imagery tiles
+   * and the permanent z=9 underlay stay painted throughout Follow zooms and scrubs.
+   */
+  function applyCameraPose(lat, lon, zoom) {
+    map.stop();
+    const target = L.latLng(lat, lon);
+    const clampedZoom = map._limitZoom(zoom);
+    const zoomChanged = Math.abs(clampedZoom - map.getZoom()) > 1e-6;
+
+    if (!zoomChanged) {
+      const offset = map._getCenterOffset(target)._trunc();
+      if (offset.x === 0 && offset.y === 0) return;
+      if (map.getSize().contains(offset)) {
+        map.panBy(offset, { animate: false, noMoveStart: true });
+        return;
+      }
+      map._rawPanBy(offset);
+      map._lastCenter = null;
+      map.fire("move").fire("moveend");
+      return;
+    }
+
+    map._moveStart(true, false);
+    map._move(target, clampedZoom);
+    map._moveEnd(true);
   }
 
   function fitBounds(bounds, { animate = true, maxZoom = 14, padding = [28, 28] } = {}) {
     if (!bounds) return;
     const leafletBounds = L.latLngBounds(bounds);
     if (!leafletBounds.isValid()) return;
+    if (!animate && map._loaded && typeof map._getBoundsCenterZoom === "function") {
+      const target = map._getBoundsCenterZoom(leafletBounds, { maxZoom, padding });
+      applyCameraPose(target.center.lat, target.center.lng, target.zoom);
+      return;
+    }
     map.fitBounds(leafletBounds, { animate, maxZoom, padding });
   }
 

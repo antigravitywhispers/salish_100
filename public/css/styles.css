@@ -824,6 +824,10 @@ button:disabled {
   cursor: pointer;
 }
 
+.leaflet-overlay-pane svg path {
+  vector-effect: non-scaling-stroke;
+}
+
 .leaflet-control-attribution {
   font-size: 9px !important;
 }

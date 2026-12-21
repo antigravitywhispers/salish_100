@@ -36,9 +36,9 @@ const OSM_ATTRIBUTION =
 
 export function createMapRenderer(containerId, { initialBounds, initialBasemap = "satellite-labels", onUserCameraMove, onSelectDay } = {}) {
   const map = L.map(containerId, {
-    preferCanvas: true,
+    preferCanvas: false,
     zoomControl: true,
-    zoomSnap: 0.25,
+    zoomSnap: 0,
     zoomDelta: 0.5,
     fadeAnimation: false,
     inertia: true,
@@ -49,8 +49,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     wheelPxPerZoomLevel: 90,
   });
 
-  // Single shared canvas renderer for every track polyline across all 7 days
-  const sharedCanvas = L.canvas({ padding: 0.5 });
+  // Single shared SVG renderer with generous padding + CSS non-scaling-stroke so
+  // track polylines scale in exact GPU-composited lockstep with map tiles during
+  // pinch-zoom and animated zoom without raster blur or post-zoom jump.
+  const sharedRenderer = L.svg({ padding: 0.85 });
 
   const tileLayers = {
     esriImagery: L.tileLayer(ESRI_IMAGERY_URL, {
@@ -208,6 +210,17 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     mapStageEl?.classList.remove("has-open-popup");
   });
 
+  map.on("zoom", () => {
+    // Re-project SVG viewport only if continuous pinch-zoom exceeds safe padding bounds
+    if (!map._animatingZoom && sharedRenderer._zoom !== undefined) {
+      const scale = map.getZoomScale(map.getZoom(), sharedRenderer._zoom);
+      if (scale < 0.58 || scale > 1.75) {
+        sharedRenderer._reset();
+      }
+    }
+    deoverlapRiderLabels();
+  });
+
   map.on("moveend zoomend", () => {
     deoverlapRiderLabels();
   });
@@ -327,7 +340,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     if (!line) {
       line = L.polyline(coords, {
         ...style,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       byRider.set(rider.id, line);
@@ -353,35 +366,35 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
         color: rider.color,
         weight: 1.8,
         opacity: 0.32,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       const casing = L.polyline([], {
         color: "#061219",
         weight: 5.5,
         opacity: 0.65,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       const progress = L.polyline([], {
         color: rider.color,
         weight: 3.1,
         opacity: 0.98,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       const tipCasing = L.polyline([], {
         color: "#061219",
         weight: 5.5,
         opacity: 0.65,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       const tip = L.polyline([], {
         color: rider.color,
         weight: 3.1,
         opacity: 0.98,
-        renderer: sharedCanvas,
+        renderer: sharedRenderer,
         interactive: false,
       });
       entry = {
@@ -628,7 +641,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   return {
     map,
-    sharedCanvas,
+    sharedRenderer,
     setBasemap,
     prewarmRouteTiles,
     renderHarborStops,

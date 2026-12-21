@@ -163,6 +163,13 @@ select {
   border-color: var(--accent);
 }
 
+.icon-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
 .btn-primary {
   min-width: 68px;
   padding: 7px 14px;

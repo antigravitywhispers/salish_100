@@ -33,6 +33,7 @@ const MAX_FRAME_DELTA_SECONDS = 0.1;
 const dom = {
   tripSubtitle: document.querySelector("#trip-subtitle"),
   daySelect: document.querySelector("#day-select"),
+  btnFollow: document.querySelector("#btn-follow"),
   btnFit: document.querySelector("#btn-fit"),
   legBanner: document.querySelector("#leg-banner"),
   legBannerDay: document.querySelector("#leg-banner-day"),
@@ -115,6 +116,17 @@ function getCurrentDayBounds() {
   return meta?.bounds ?? state.catalog.bounds;
 }
 
+function setFollow(enabled, { syncCamera = false } = {}) {
+  state.follow = Boolean(enabled);
+  dom.btnFollow.setAttribute("aria-pressed", String(state.follow));
+  dom.btnFollow.title = state.follow
+    ? "Following active riders (drag map to stop)"
+    : "Follow active riders on map";
+  if (syncCamera && state.follow) {
+    renderFrame(performance.now(), { forceHud: false, forceFollow: true });
+  }
+}
+
 function setSpeed(newSpeed) {
   state.speed = newSpeed;
   const label = newSpeed === 1 ? "1×" : `${newSpeed}×`;
@@ -191,12 +203,14 @@ function updateAllDaysBackgroundRoutes(activeChapterIndex) {
   }
 }
 
-function renderFrame(now = performance.now(), { forceHud = false } = {}) {
+function renderFrame(now = performance.now(), { forceHud = false, forceFollow = false } = {}) {
   if (!renderer || !state.catalog) return;
 
   const span = Math.max(1, state.rangeEnd - state.rangeStart);
   const fraction = Math.max(0, Math.min(1, (state.currentTime - state.rangeStart) / span));
   const hudEntries = [];
+  const activePositions = [];
+  const fallbackPositions = [];
 
   if (state.activeDay === "all") {
     const loc = findChapterAtTime(state.chapters, state.currentTime);
@@ -233,6 +247,8 @@ function renderFrame(now = performance.now(), { forceHud = false } = {}) {
         const trackState = findTrackState(decoded, epochSeconds);
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
         if (trackState) {
+          fallbackPositions.push([trackState.lat, trackState.lon]);
+          if (trackState.active) activePositions.push([trackState.lat, trackState.lon]);
           hudEntries.push({
             rider,
             state: trackState,
@@ -277,6 +293,8 @@ function renderFrame(now = performance.now(), { forceHud = false } = {}) {
         const trackState = findTrackState(decoded, targetEpoch);
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
         if (trackState) {
+          fallbackPositions.push([trackState.lat, trackState.lon]);
+          if (trackState.active) activePositions.push([trackState.lat, trackState.lon]);
           hudEntries.push({
             rider,
             state: trackState,
@@ -302,6 +320,15 @@ function renderFrame(now = performance.now(), { forceHud = false } = {}) {
       valueMax: span,
       valueText: clockText,
     });
+  }
+
+  // Keep rider name pills cleanly separated when riders are close together
+  renderer.deoverlapRiderLabels();
+
+  // Opt-in Follow camera tracks active riders smoothly without fighting manual pan/zoom
+  if (state.follow && (state.playing || forceFollow || scrubber?.isDragging())) {
+    const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
+    renderer.followPositions(targets, { force: forceFollow });
   }
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
@@ -374,6 +401,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   state.activeDay = dayId;
   state.currentAllDaysChapterId = null;
   if (dayId === "all") state.mode = "absolute";
+  if (pushHistory) setFollow(dayId === "all");
 
   dom.daySelect.value = dayId;
   dom.timeModeRow.hidden = dayId === "all";
@@ -480,7 +508,12 @@ function bindEvents() {
     if (Number.isFinite(next) && next > 0) setSpeed(next);
   });
 
+  dom.btnFollow.addEventListener("click", () => {
+    setFollow(!state.follow, { syncCamera: true });
+  });
+
   dom.btnFit.addEventListener("click", () => {
+    setFollow(false);
     renderer?.fitBounds(getCurrentDayBounds(), { animate: true, maxZoom: 13 });
   });
 
@@ -580,7 +613,11 @@ async function init() {
 
     renderer = createMapRenderer("map", {
       initialBounds: getCurrentDayBounds(),
+      onUserCameraMove: () => {
+        if (state.follow) setFollow(false);
+      },
     });
+    setFollow(state.follow);
 
     await activateView(state.activeDay, {
       pushHistory: false,

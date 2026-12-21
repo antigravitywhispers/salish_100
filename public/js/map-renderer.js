@@ -10,10 +10,19 @@
  *   Leaflet tooltip pane leaks completely.
  */
 
+import { computeLabelOffsets } from "./label-layout.js";
+
 const ESRI_IMAGERY_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_ATTRIBUTION =
   "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community";
+
+const FOLLOW_MAX_ZOOM = 13.5;
+const FOLLOW_MIN_SPAN_LAT = 0.02; // ~2.2 km floor prevents jarring zoom-15 snap on solo rider
+const FOLLOW_MIN_SPAN_LON = 0.028;
+const FOLLOW_EDGE_MARGIN = 0.2;
+const FOLLOW_COOLDOWN_MS = 850;
+const FOLLOW_ZOOM_DEADBAND = 0.75;
 
 export function createMapRenderer(containerId, { initialBounds, onUserCameraMove } = {}) {
   const map = L.map(containerId, {
@@ -57,12 +66,37 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
 
   let showFullRoutes = false;
   let pinNames = true;
+  let programmaticMoves = 0;
+  let followInProgress = false;
+  let followGuardTimer = 0;
+  let lastFollowAt = 0;
 
-  map.on("dragstart zoomstart", (evt) => {
-    // Only notify on real user interaction (Leaflet marks programmatic animations differently)
-    if (evt.originalEvent || map._animatingZoom === false) {
-      onUserCameraMove?.();
+  function beginProgrammaticMove() {
+    programmaticMoves += 1;
+  }
+
+  function endProgrammaticMove() {
+    programmaticMoves = Math.max(0, programmaticMoves - 1);
+  }
+
+  map.on("dragstart", () => {
+    if (programmaticMoves === 0) onUserCameraMove?.();
+  });
+
+  map.on("zoomstart", () => {
+    if (programmaticMoves === 0) onUserCameraMove?.();
+  });
+
+  map.on("moveend zoomend", () => {
+    if (followInProgress) {
+      followInProgress = false;
+      if (followGuardTimer) {
+        clearTimeout(followGuardTimer);
+        followGuardTimer = 0;
+      }
+      endProgrammaticMove();
     }
+    deoverlapRiderLabels();
   });
 
   function createRiderMarkerIcon(rider) {
@@ -290,15 +324,124 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
     }
   }
 
+  function deoverlapRiderLabels() {
+    if (!pinNames) return;
+    const visibleItems = [];
+    for (const [id, rec] of riderMarkers.entries()) {
+      if (!rec.visible || !rec.lastLatLng) continue;
+      const el = rec.marker.getElement();
+      const labelEl = el?.querySelector(".rider-pin-label");
+      if (!labelEl) continue;
+      const pt = map.latLngToContainerPoint(rec.lastLatLng);
+      visibleItems.push({
+        id,
+        x: pt.x,
+        y: pt.y,
+        width: Math.max(64, labelEl.offsetWidth || 72),
+        height: Math.max(18, labelEl.offsetHeight || 20),
+        labelEl,
+      });
+    }
+    if (visibleItems.length === 0) return;
+    const offsets = computeLabelOffsets(visibleItems);
+    for (const item of visibleItems) {
+      const off = offsets.get(item.id) ?? { dx: 0, dy: 0 };
+      item.labelEl.style.transform = `translate(calc(-50% + ${off.dx}px), ${off.dy}px)`;
+    }
+  }
+
+  /**
+   * Smooth, hysteresis-guarded camera follow for active riders.
+   * Never zooms closer than ~2.2 km span, ignores micro-jitter, and cleans up safely even on no-op moves.
+   */
+  function followPositions(latLngs, { force = false } = {}) {
+    if (!latLngs || latLngs.length === 0) return;
+    const now = performance.now();
+    if (!force && (followInProgress || now - lastFollowAt < FOLLOW_COOLDOWN_MS)) return;
+
+    const size = map.getSize();
+    if (size.x <= 0 || size.y <= 0) return;
+
+    let minLat = Number.POSITIVE_INFINITY;
+    let maxLat = Number.NEGATIVE_INFINITY;
+    let minLon = Number.POSITIVE_INFINITY;
+    let maxLon = Number.NEGATIVE_INFINITY;
+    for (const [lat, lon] of latLngs) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+    }
+
+    // Enforce minimum span around centroid so a single active rider never snaps to zoom 15
+    const midLat = (minLat + maxLat) * 0.5;
+    const midLon = (minLon + maxLon) * 0.5;
+    const halfLat = Math.max((maxLat - minLat) * 0.5, FOLLOW_MIN_SPAN_LAT * 0.5);
+    const halfLon = Math.max((maxLon - minLon) * 0.5, FOLLOW_MIN_SPAN_LON * 0.5);
+    const targetBounds = L.latLngBounds(
+      [midLat - halfLat, midLon - halfLon],
+      [midLat + halfLat, midLon + halfLon],
+    );
+
+    const marginX = size.x * FOLLOW_EDGE_MARGIN;
+    const marginY = size.y * FOLLOW_EDGE_MARGIN;
+    const allInsideSafeBox = latLngs.every(([lat, lon]) => {
+      const pt = map.latLngToContainerPoint([lat, lon]);
+      return (
+        pt.x >= marginX &&
+        pt.x <= size.x - marginX &&
+        pt.y >= marginY &&
+        pt.y <= size.y - marginY
+      );
+    });
+
+    const padded = targetBounds.pad(0.25);
+    const currentZoom = map.getZoom();
+    const desiredZoom = Math.min(FOLLOW_MAX_ZOOM, map.getBoundsZoom(padded));
+    const zoomDelta = Math.abs(desiredZoom - currentZoom);
+
+    if (!force && allInsideSafeBox && zoomDelta < FOLLOW_ZOOM_DEADBAND) {
+      return;
+    }
+
+    const nextZoom = force
+      ? desiredZoom
+      : desiredZoom > currentZoom
+        ? Math.min(desiredZoom, currentZoom + 1)
+        : desiredZoom;
+
+    lastFollowAt = now;
+    followInProgress = true;
+    beginProgrammaticMove();
+    if (followGuardTimer) clearTimeout(followGuardTimer);
+    followGuardTimer = setTimeout(() => {
+      if (followInProgress) {
+        followInProgress = false;
+        followGuardTimer = 0;
+        endProgrammaticMove();
+      }
+    }, 1500);
+
+    map.fitBounds(padded, {
+      maxZoom: nextZoom,
+      animate: !force,
+      duration: 0.9,
+      padding: [28, 28],
+    });
+  }
+
   function fitBounds(bounds, { animate = true, maxZoom = 14, padding = [28, 28] } = {}) {
     if (!bounds) return;
     const leafletBounds = L.latLngBounds(bounds);
     if (!leafletBounds.isValid()) return;
+    beginProgrammaticMove();
     map.fitBounds(leafletBounds, { animate, maxZoom, padding });
+    setTimeout(endProgrammaticMove, animate ? 450 : 50);
   }
 
   function invalidateSize() {
     map.invalidateSize({ pan: false });
+    deoverlapRiderLabels();
   }
 
   return {
@@ -312,6 +455,8 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
     hideRider,
     setShowFullRoutes,
     setPinNames,
+    deoverlapRiderLabels,
+    followPositions,
     fitBounds,
     invalidateSize,
     getRiderMarkers: () => riderMarkers,

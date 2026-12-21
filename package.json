@@ -11,6 +11,6 @@
     "test": "node --test tests/*.test.mjs",
     "verify:ui": "python3 tests/verify-browser.py",
     "dev": "node dev-server.mjs",
-    "deploy": "wrangler pages deploy public --project-name=salish-playback"
+    "deploy": "wrangler pages deploy public --project-name=salish-100"
   }
 }

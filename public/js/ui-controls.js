@@ -6,6 +6,28 @@
 import { SPEED_PRESETS, formatDurationShort } from "./timeline-engine.js";
 
 /**
+ * Lock mobile viewport height to window.visualViewport so Android Chrome/installed PWAs
+ * never clip bottom transport or drawer controls beneath OS navigation bars.
+ */
+export function bindMobileViewportLock(onResize) {
+  function syncAppHeight() {
+    const vv = window.visualViewport;
+    if (vv) {
+      if (Math.abs((vv.scale ?? 1) - 1) > 0.02) return;
+      document.documentElement.style.setProperty("--app-height", `${Math.round(vv.height)}px`);
+    } else {
+      document.documentElement.style.setProperty("--app-height", `${window.innerHeight}px`);
+    }
+    onResize?.();
+  }
+
+  syncAppHeight();
+  window.addEventListener("resize", syncAppHeight, { passive: true });
+  window.visualViewport?.addEventListener("resize", syncAppHeight, { passive: true });
+  window.visualViewport?.addEventListener("scroll", syncAppHeight, { passive: true });
+}
+
+/**
  * Bind a persistent-DOM timeline scrubber that never destroys its DOM element during drags.
  * Supports mouse/pen Pointer Events + explicit { passive: false } touch listeners so mobile
  * browsers never hijack horizontal scrubbing.

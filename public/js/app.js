@@ -19,6 +19,7 @@ import {
   timelineToTrackEpoch,
 } from "./timeline-engine.js";
 import {
+  bindMobileViewportLock,
   createTimelineScrubber,
   populateDaySelect,
   populateSpeedSelect,
@@ -553,6 +554,9 @@ async function init() {
     },
   );
 
+  bindMobileViewportLock(() => {
+    requestAnimationFrame(() => renderer?.invalidateSize());
+  });
   bindEvents();
 
   try {

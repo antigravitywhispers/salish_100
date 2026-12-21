@@ -1,0 +1,17 @@
+{
+  "name": "Salish 100 Voyage Playback",
+  "short_name": "Salish 100",
+  "description": "7-day windsurfing GPS track playback from Olympia to Port Townsend across Puget Sound.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c151b",
+  "theme_color": "#0c151b",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

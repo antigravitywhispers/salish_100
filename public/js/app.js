@@ -29,12 +29,16 @@ import {
 import { buildShareUrl, parseUrlState } from "./url-state.js";
 
 const MAX_FRAME_DELTA_SECONDS = 0.1;
+const THEME_STORAGE_KEY = "salish-playback-theme";
 
 const dom = {
+  metaThemeColor: document.querySelector("#meta-theme-color"),
   tripSubtitle: document.querySelector("#trip-subtitle"),
   daySelect: document.querySelector("#day-select"),
   btnFollow: document.querySelector("#btn-follow"),
   btnFit: document.querySelector("#btn-fit"),
+  btnShare: document.querySelector("#btn-share"),
+  btnTheme: document.querySelector("#btn-theme"),
   legBanner: document.querySelector("#leg-banner"),
   legBannerDay: document.querySelector("#leg-banner-day"),
   legBannerRoute: document.querySelector("#leg-banner-route"),
@@ -97,9 +101,71 @@ const state = {
 
 let renderer = null;
 let scrubber = null;
+let statusTimer = 0;
 
-function setStatus(message) {
+function setStatus(message, { autoClearMs = 0 } = {}) {
+  if (statusTimer) {
+    clearTimeout(statusTimer);
+    statusTimer = 0;
+  }
   dom.statusToast.textContent = message || "";
+  if (message && autoClearMs > 0) {
+    statusTimer = setTimeout(() => {
+      statusTimer = 0;
+      dom.statusToast.textContent = "";
+    }, autoClearMs);
+  }
+}
+
+function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  dom.btnTheme.textContent = next === "dark" ? "☀" : "☾";
+  dom.btnTheme.title = next === "dark" ? "Switch to Daylight theme" : "Switch to Dusk theme";
+  dom.metaThemeColor?.setAttribute("content", next === "dark" ? "#0c151b" : "#ffffff");
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+}
+
+async function shareCurrentMoment() {
+  if (!state.catalog) return;
+  const offset = Math.round(state.currentTime - state.rangeStart);
+  const url = buildShareUrl(
+    window.location.href,
+    { ...state, timeOffset: offset },
+    state.catalog,
+    { includeTime: true },
+  );
+  const label = dom.clockMain.textContent || "Salish 100";
+
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({
+        title: "Salish 100 Voyage Playback",
+        text: `Check out our Salish 100 windsurf tracks (${label})`,
+        url,
+      });
+      return;
+    } catch {
+      // User dismissed or share unavailable; fall through to clipboard
+    }
+  }
+
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus(`Link copied (${label})`, { autoClearMs: 2600 });
+      return;
+    } catch {
+      // Fall through
+    }
+  }
+
+  window.history.replaceState(window.history.state, "", url);
+  setStatus(`URL updated for sharing (${label})`, { autoClearMs: 2600 });
 }
 
 function syncUrl(pushHistory = false) {
@@ -518,6 +584,46 @@ function bindEvents() {
     renderer?.fitBounds(getCurrentDayBounds(), { animate: true, maxZoom: 13 });
   });
 
+  dom.btnShare.addEventListener("click", () => {
+    shareCurrentMoment();
+  });
+
+  dom.btnTheme.addEventListener("click", () => {
+    const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    applyTheme(current === "dark" ? "light" : "dark");
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON") return;
+    if (e.key === " ") {
+      e.preventDefault();
+      if (!dom.btnPlay.disabled) togglePlay();
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      pause();
+      const step = state.activeDay === "all" ? 1800 : 300;
+      const dir = e.key === "ArrowRight" ? 1 : -1;
+      state.currentTime = Math.max(
+        state.rangeStart,
+        Math.min(state.rangeEnd, state.currentTime + dir * step),
+      );
+      renderFrame(performance.now(), { forceHud: true });
+    } else if (e.key === "]" || e.key === "[") {
+      const idx = SPEED_PRESETS.indexOf(state.speed);
+      const nextIdx =
+        e.key === "]"
+          ? Math.min(SPEED_PRESETS.length - 1, idx + 1)
+          : Math.max(0, idx - 1);
+      setSpeed(SPEED_PRESETS[nextIdx]);
+    } else if (e.key === "f" || e.key === "F") {
+      setFollow(!state.follow, { syncCamera: true });
+    } else if (e.key === "0") {
+      setFollow(false);
+      renderer?.fitBounds(getCurrentDayBounds(), { animate: true, maxZoom: 13 });
+    }
+  });
+
   dom.timeModeSelect.addEventListener("change", () => {
     if (state.activeDay === "all") return;
     state.mode = dom.timeModeSelect.value === "aligned" ? "aligned" : "absolute";
@@ -564,6 +670,13 @@ function bindEvents() {
 }
 
 async function init() {
+  try {
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+  } catch {
+    // Default dark theme
+  }
+
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,
     dom.scrubberFill,

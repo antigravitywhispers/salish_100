@@ -1,49 +1,43 @@
-# Salish race playback
+# Salish 100 Voyage Playback
 
-[Open the Salish race viewer](https://jpathome.github.io/SalishPlayback/).
+Interactive 7-day Global Positioning System (GPS) track replay of our Salish 100 windsurfing voyage from Olympia to Port Townsend across Puget Sound (July 17–23, 2026), built for zero-build deployment on Cloudflare Pages at `https://salish.thomasmanning.dev`.
 
-Explore participant GPX tracks around the course with synchronized playback, an interactive map, and absolute or relative time.
+## Architecture
 
-## Run locally
+- **Zero-build Cloudflare Pages static site (`public/`):** Pure HTML5, CSS custom properties (Dusk & Daylight themes), vanilla ES modules (`public/js/*.js`), and self-hosted Leaflet 1.9.4 (`public/vendor/leaflet/`).
+- **Compact precompiled track data (`public/data/`):** Raw GPS Exchange Format (GPX) files stay outside `public/` under `by-date/YYYY-MM-DD/`. Running `npm run build:data` strips private extensions (such as Garmin heart-rate tags), clamps GPS dropouts, applies 3-meter time-synchronized Ramer-Douglas-Peucker simplification, and emits content-hashed delta-encoded JSON bundles (~6–16 KB per day uncompressed, ~27 KB Brotli total across all 7 days) plus a ~10 KB `overview.<hash>.json` for instant All-7-Days first paint.
+- **Lazy per-day loading & immutable edge caching:** `public/_headers` sets 1-year `immutable` caching on content-hashed track bundles and vendored Leaflet assets, and `stale-while-revalidate` on HTML and `catalog.json`. Switching legs uses `history.pushState` with an in-memory cache so revisiting legs triggers zero additional requests.
 
-From the project directory, start Python's static server:
+## Adding the Remaining Riders' Tracks
 
-```powershell
-python -m http.server 8000
+1. Drop each new rider's daily GPX file into `by-date/YYYY-MM-DD/<Rider_Name>.gpx` and add their entry to `by-date/YYYY-MM-DD/tracks.json`.
+2. Optionally set their display name and high-contrast color in `trip.json` under `"riders"` (or let `build_tracks.py` assign the next color from `riderPalette`).
+3. Rebuild and verify:
+
+```bash
+npm run build:data
+npm run validate
+npm test
 ```
 
-Open [http://localhost:8000](http://localhost:8000). Press `Ctrl+C` in the terminal to stop the server.
+## Local Development & Verification
 
-## Using the viewer
+```bash
+# Run local Cloudflare-Pages-compatible server with Brotli/gzip + _headers on http://127.0.0.1:8788
+npm run dev
 
-- Choose **Absolute** to follow event clock time or **Relative** to align riders at the sync-line crossing.
-- Use **Play**, **Reset**, the race-position slider, and playback-speed control to navigate the race. Pan and zoom the map to inspect the course.
-- Choose **All Days** in the Event menu to stitch every day into one continuous chronological run. The next day starts after all timed racers finish, each sailor keeps the same color across days, and completed routes and endpoint labels stay on the map as it follows the active day's racers.
-- The map leaderboard starts collapsed. It shows fixed completion-time order in **Absolute** mode and live counterclockwise two-center angle ranking in **Relative** mode, including checked participants; use its top-right button to expand or collapse the list.
-- Expand **Advanced settings** to pin names, show full routes, hold position through detected GPS dropouts, or draw and adjust the relative-time sync line.
-- Select participants in the list to show or hide their tracks. Use **Show all details** to view gear, start and finish times, and timing information for every participant.
+# Run pure ES module unit tests (Node 22 built-in test runner)
+npm test
 
-## Track timing
+# Run headless Firefox UI/UX & performance verification across 360x800, 390x844, and 1280x800
+npm run verify:ui
+```
 
-Tracks with timestamps use their recorded times. For tracks without point timestamps, start time and duration are used to estimate positions between recorded points. This timing is approximate and cannot reproduce exact pauses or synchronization.
+## Deploying to Cloudflare Pages (`salish.thomasmanning.dev`)
 
-Completion times are calculated once from the manifest's default sync line: from its synced start to the first later crossing at least 30 minutes afterward. If no qualifying crossing exists, the track end is used. Moving the playback sync line does not change participant times.
-
-Event data lives in `by-date/YYYY-MM-DD/` (`tracks.json` plus one GPX per racer). Cross-event racer views live under `by-racer/<racer_id>/` as generated manifests that reference GPX files in `by-date/` (no duplicate GPX copies).
-
-Use the **Event** dropdown to load one race day (`?date=YYYY-MM-DD` in the URL) or select **All Days** (`?date=all`) for a continuous run of every event in chronological order. Use **Racer** to compare the same person across events (`?racer=Racer_Id`). Only one of those parameters is used at a time; with no parameter, the most recent event loads. Run `python scripts/update_tracks.py` after adding dated folders to refresh `catalog.json` and the `by-racer/` manifests. Generated racer manifests assign unique primary colors from `colors.js`.
-
-Each manifest contains participant details, gear, timing estimates, track colors, and the default sync line. Set `color` and optional `secondaryColor` to six-digit hex values in event manifests; secondary colors appear in participant swatches and marker outlines, while routes stay in the primary color. **Timing for untimed tracks is estimated.**
-
-## Contributing track data
-
-Add or update a dated folder under `by-date/`, then run `python scripts/validate_tracks.py` (and optionally `python scripts/update_tracks.py` to refresh generated files locally). GitHub Actions runs the update check and validation on every PR. When changes merge to `main`, Actions runs `scripts/update_tracks.py`, validates manifests and GPX files, and deploys the site, including the generated `by-racer/` output (which is not committed), to GitHub Pages. Each participant needs a unique primary `color` in event manifests; `secondaryColor` is optional. The check also validates catalog freshness, manifest fields, timing metadata, GPX coordinates, and timestamps.
-
-For a timestamped track that needs a manual crossing at the default sync gate, set top-level `startTime` to the intended ISO 8601 timestamp. The override is ignored for non-default gates, where crossings are recalculated from the GPX route. For tracks without point timestamps, put estimated timing in a `timing` object with `start` and `durationSeconds`.
-
-## Map and data
-
-The map uses [Leaflet 1.9.4](https://leafletjs.com/reference-1.9.4.html) and Esri World Imagery. Imagery attribution is shown on the map; review [Esri's World Imagery terms](https://goto.arcgisonline.com/maps/World_Imagery) and [data attribution guidance](https://www.esri.com/en-us/legal/terms/data-attributions).
-
-This public site includes participant GPX tracks and precise route locations. The participants have approved their publication.
-
+1. Connect the GitHub repository in the Cloudflare Pages dashboard:
+   - **Framework preset:** `None`
+   - **Build command:** *(empty)*
+   - **Build output directory:** `public`
+2. Add custom domain `salish.thomasmanning.dev` in Cloudflare Pages, then add a `CNAME` record at NearlyFreeSpeech.NET pointing `salish.thomasmanning.dev` → `<project>.pages.dev`.
+3. Or deploy directly from the command line after `wrangler login`: `npm run deploy`.

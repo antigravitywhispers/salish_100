@@ -4,8 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#0c151b" id="meta-theme-color">
     <title>Salish 100 Voyage Playback</title>
     <meta name="description" content="Interactive 7-day GPS track replay of our Salish 100 windsurfing voyage from Olympia to Port Townsend across Puget Sound.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Salish 100 Voyage Playback">
+    <meta property="og:description" content="Replay our 7-day windsurfing journey from Olympia to Port Townsend across Puget Sound.">
+    <meta property="og:url" content="https://salish.thomasmanning.dev/">
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+    <link rel="manifest" href="./manifest.json">
     <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
     <link rel="preload" href="./data/catalog.json" as="fetch" crossorigin>
     <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
@@ -28,6 +35,8 @@
           </label>
           <button id="btn-follow" type="button" class="icon-btn" aria-pressed="true" title="Follow active riders on map">Follow</button>
           <button id="btn-fit" type="button" class="icon-btn" title="Fit route to screen" aria-label="Fit route to screen">Fit</button>
+          <button id="btn-share" type="button" class="icon-btn" title="Copy deep link to this moment" aria-label="Share link">Share</button>
+          <button id="btn-theme" type="button" class="icon-btn" title="Toggle Daylight / Dusk theme" aria-label="Toggle Daylight or Dusk theme">☀</button>
         </div>
       </header>
 

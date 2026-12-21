@@ -85,7 +85,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     }),
   };
 
-  const prewarmer = createTilePrewarmer({ maxConcurrent: 3, maxTotalUrls: 220 });
+  const prewarmer = createTilePrewarmer({ maxConcurrent: 8, maxTotalUrls: 300 });
   let lastPrewarmWaypoints = null;
   let lastPrewarmZooms = [10, 11];
 

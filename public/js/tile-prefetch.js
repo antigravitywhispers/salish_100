@@ -72,8 +72,8 @@ export function collectCorridorTiles(waypoints, zoom, marginTiles = 1) {
  * Deduplicates globally per session, respects Save-Data, and supports clean cancellation.
  */
 export function createTilePrewarmer({
-  maxConcurrent = 3,
-  maxTotalUrls = 220,
+  maxConcurrent = 8,
+  maxTotalUrls = 300,
   createImage = () => new Image(),
 } = {}) {
   const requested = new Set();

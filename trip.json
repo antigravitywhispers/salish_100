@@ -1,0 +1,148 @@
+{
+  "title": "Salish 100 Voyage Playback",
+  "subtitle": "Olympia to Port Townsend · 7 days across Puget Sound",
+  "timezone": "America/Los_Angeles",
+  "defaultView": "all",
+  "riderPalette": [
+    "#38d9ff",
+    "#ff6b35",
+    "#ffd166",
+    "#c77dff",
+    "#5ce68a",
+    "#ff70a6"
+  ],
+  "riders": {
+    "Thomas_M": {
+      "name": "Thomas M",
+      "color": "#38d9ff"
+    },
+    "Stewart_M": {
+      "name": "Stewart M",
+      "color": "#ff6b35"
+    }
+  },
+  "stops": [
+    {
+      "id": "olympia",
+      "name": "Olympia (Swantown)",
+      "shortName": "Olympia",
+      "lat": 47.05896,
+      "lon": -122.89719,
+      "note": "Voyage start · Budd Inlet"
+    },
+    {
+      "id": "henderson",
+      "name": "Henderson Inlet",
+      "shortName": "Henderson",
+      "lat": 47.14243,
+      "lon": -122.8283,
+      "note": "Night 1 camp"
+    },
+    {
+      "id": "longbranch",
+      "name": "Longbranch (Filucy Bay)",
+      "shortName": "Longbranch",
+      "lat": 47.20958,
+      "lon": -122.7543,
+      "note": "Night 2 camp"
+    },
+    {
+      "id": "gig-harbor",
+      "name": "Gig Harbor",
+      "shortName": "Gig Harbor",
+      "lat": 47.33424,
+      "lon": -122.5887,
+      "note": "Night 3 camp · via Tacoma Narrows"
+    },
+    {
+      "id": "blake-island",
+      "name": "Blake Island",
+      "shortName": "Blake Island",
+      "lat": 47.54037,
+      "lon": -122.48139,
+      "note": "Night 4 camp · Marine State Park"
+    },
+    {
+      "id": "kingston",
+      "name": "Kingston",
+      "shortName": "Kingston",
+      "lat": 47.7939,
+      "lon": -122.49862,
+      "note": "Night 5 camp · Appletree Cove"
+    },
+    {
+      "id": "port-ludlow",
+      "name": "Port Ludlow",
+      "shortName": "Port Ludlow",
+      "lat": 47.92491,
+      "lon": -122.68129,
+      "note": "Night 6 camp · Admiralty Inlet approach"
+    },
+    {
+      "id": "port-townsend",
+      "name": "Port Townsend",
+      "shortName": "Port Townsend",
+      "lat": 48.10516,
+      "lon": -122.77984,
+      "note": "Voyage finish · Point Hudson"
+    }
+  ],
+  "days": [
+    {
+      "id": "2026-07-17",
+      "dayNumber": 1,
+      "label": "Day 1 - Olympia to Henderson",
+      "shortLabel": "Day 1 · Olympia → Henderson",
+      "fromStop": "olympia",
+      "toStop": "henderson"
+    },
+    {
+      "id": "2026-07-18",
+      "dayNumber": 2,
+      "label": "Day 2 - Henderson to Longbranch",
+      "shortLabel": "Day 2 · Henderson → Longbranch",
+      "fromStop": "henderson",
+      "toStop": "longbranch"
+    },
+    {
+      "id": "2026-07-19",
+      "dayNumber": 3,
+      "label": "Day 3 - Longbranch to Gig Harbor",
+      "shortLabel": "Day 3 · Longbranch → Gig Harbor",
+      "fromStop": "longbranch",
+      "toStop": "gig-harbor"
+    },
+    {
+      "id": "2026-07-20",
+      "dayNumber": 4,
+      "label": "Day 4 - Gig Harbor to Blake Island",
+      "shortLabel": "Day 4 · Gig Harbor → Blake Island",
+      "fromStop": "gig-harbor",
+      "toStop": "blake-island"
+    },
+    {
+      "id": "2026-07-21",
+      "dayNumber": 5,
+      "label": "Day 5 - Blake Island to Kingston",
+      "shortLabel": "Day 5 · Blake Island → Kingston",
+      "fromStop": "blake-island",
+      "toStop": "kingston"
+    },
+    {
+      "id": "2026-07-22",
+      "dayNumber": 6,
+      "label": "Day 6 - Kingston to Port Ludlow",
+      "shortLabel": "Day 6 · Kingston → Port Ludlow",
+      "fromStop": "kingston",
+      "toStop": "port-ludlow"
+    },
+    {
+      "id": "2026-07-23",
+      "dayNumber": 7,
+      "label": "Day 7 - Port Ludlow to Port Townsend",
+      "shortLabel": "Day 7 · Port Ludlow → Port Townsend",
+      "fromStop": "port-ludlow",
+      "toStop": "port-townsend"
+    }
+  ]
+}

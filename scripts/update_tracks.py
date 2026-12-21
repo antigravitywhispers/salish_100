@@ -13,8 +13,23 @@ ROOT = Path(__file__).resolve().parents[1]
 BY_DATE_DIR = ROOT / "by-date"
 BY_RACER_DIR = ROOT / "by-racer"
 CATALOG_PATH = ROOT / "catalog.json"
+TRIP_PATH = ROOT / "trip.json"
 COLORS_PATH = ROOT / "colors.js"
 DATE_FOLDER_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def load_trip_labels():
+    if not TRIP_PATH.is_file():
+        return {}
+    try:
+        trip = json.loads(TRIP_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {
+        day["id"]: day["label"]
+        for day in trip.get("days", [])
+        if isinstance(day, dict) and isinstance(day.get("id"), str) and isinstance(day.get("label"), str)
+    }
 
 
 def load_colors():
@@ -61,6 +76,7 @@ def collect_events():
         print(f"update_tracks failed: missing {BY_DATE_DIR.name}/ directory.", file=sys.stderr)
         sys.exit(1)
 
+    trip_labels = load_trip_labels()
     events = []
     for event_dir in BY_DATE_DIR.iterdir():
         if not event_dir.is_dir() or not DATE_FOLDER_PATTERN.fullmatch(event_dir.name):
@@ -84,7 +100,7 @@ def collect_events():
         events.append(
             {
                 "id": event_dir.name,
-                "label": format_date_label(event_dir.name),
+                "label": trip_labels.get(event_dir.name, format_date_label(event_dir.name)),
                 "dir": event_dir,
                 "manifest": manifest,
                 "tracks": tracks,

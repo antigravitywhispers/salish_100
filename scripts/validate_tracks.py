@@ -146,14 +146,16 @@ def validate_track_file(track, label, timing, has_timing_metadata, start_time, m
                 f"{label}: startTime must fall within the GPX timestamp range: {timestamps[0]} to {timestamps[-1]}.",
             )
     elif timed_count == 0:
-        recording_start_time = parse_iso_datetime(timing.get("start"))
-        if start_time is not None:
-            if start_time < recording_start_time:
-                errors.append(f"{label}: startTime override given is before the recording timing.start.")
-            if start_time >= recording_start_time + timedelta(seconds=timing.get("durationSeconds")):
-                errors.append(f"{label}: startTime override given is not within the timing.duration.")
-        if not has_timing_metadata:
+        if not has_timing_metadata or not isinstance(timing, dict):
             errors.append(f"{label}: {filename} has no point timestamps and needs timing.start and timing.durationSeconds.")
+        else:
+            recording_start_time = parse_iso_datetime(timing.get("start"))
+            duration_seconds = timing.get("durationSeconds")
+            if start_time is not None and recording_start_time is not None and is_number(duration_seconds):
+                if start_time < recording_start_time:
+                    errors.append(f"{label}: startTime override given is before the recording timing.start.")
+                if start_time >= recording_start_time + timedelta(seconds=duration_seconds):
+                    errors.append(f"{label}: startTime override given is not within the timing.duration.")
 
 
 def validate_manifest(manifest_path):
@@ -194,6 +196,7 @@ def validate_manifest(manifest_path):
     filenames = set()
     colors = set()
     for index, track in enumerate(entries, start=1):
+        track_errors = []
         if not isinstance(track, dict):
             errors.append(f"{label_prefix}: track {index} must be an object.")
             continue
@@ -201,17 +204,17 @@ def validate_manifest(manifest_path):
         name = track.get("name")
         if not isinstance(name, str) or not name.strip():
             track_label = f"{label_prefix} track {index}"
-            errors.append(f"{track_label}: name must be a non-empty string.")
+            track_errors.append(f"{track_label}: name must be a non-empty string.")
         else:
             track_label = f"{label_prefix} {name.strip()}"
             name_key = track_label.casefold()
             if name_key in names:
-                errors.append(f"{track_label}: participant names must be unique.")
+                track_errors.append(f"{track_label}: participant names must be unique.")
             names.add(name_key)
 
         discipline = track.get("discipline")
         if not isinstance(discipline, str) or discipline not in DISCIPLINES:
-            errors.append(
+            track_errors.append(
                 f"{track_label}: discipline is required and must be Windsurf, Windfoil, Wingfoil, or Formula if you are super special.",
             )
 
@@ -219,63 +222,64 @@ def validate_manifest(manifest_path):
         if isinstance(filename, str):
             file_key = filename.casefold()
             if file_key in filenames:
-                errors.append(f"{track_label}: GPX filenames must be unique.")
+                track_errors.append(f"{track_label}: GPX filenames must be unique.")
             filenames.add(file_key)
 
         color = track.get("color")
         if not isinstance(color, str) or not COLOR_PATTERN.fullmatch(color):
-            errors.append(f"{track_label}: color is required and must be a six-digit hex value such as #59d5ff.")
+            track_errors.append(f"{track_label}: color is required and must be a six-digit hex value such as #59d5ff.")
         else:
             color_key = color.lower()
             if color_key in colors:
-                errors.append(f"{track_label}: primary colors must be unique.")
+                track_errors.append(f"{track_label}: primary colors must be unique.")
             colors.add(color_key)
 
         secondary_color = track.get("secondaryColor")
         if secondary_color is not None:
             if not isinstance(secondary_color, str) or not COLOR_PATTERN.fullmatch(secondary_color):
-                errors.append(f"{track_label}: secondaryColor must be a six-digit hex value.")
+                track_errors.append(f"{track_label}: secondaryColor must be a six-digit hex value.")
             elif isinstance(color, str) and secondary_color.lower() == color.lower():
-                errors.append(f"{track_label}: color and secondaryColor must be different.")
+                track_errors.append(f"{track_label}: color and secondaryColor must be different.")
 
         gear = track.get("gear")
         if gear is not None and (not isinstance(gear, str) or not gear.strip()):
-            errors.append(f"{track_label}: gear must be a non-empty string when provided.")
+            track_errors.append(f"{track_label}: gear must be a non-empty string when provided.")
 
         if track.get("syncTime") is not None:
-            errors.append(f"{track_label}: syncTime is no longer supported; use top-level startTime.")
+            track_errors.append(f"{track_label}: syncTime is no longer supported; use top-level startTime.")
         if "syncAtStart" in track:
-            errors.append(f"{track_label}: syncAtStart is no longer supported; use top-level startTime.")
+            track_errors.append(f"{track_label}: syncAtStart is no longer supported; use top-level startTime.")
         if track.get("durationSeconds") is not None:
-            errors.append(f"{track_label}: durationSeconds must be provided inside timing.")
+            track_errors.append(f"{track_label}: durationSeconds must be provided inside timing.")
 
         start_time = None
         if track.get("startTime") is not None:
             start_time = parse_iso_datetime(track["startTime"])
             if start_time is None:
-                errors.append(f"{track_label}: startTime must be an ISO 8601 date-time with a timezone.")
+                track_errors.append(f"{track_label}: startTime must be an ISO 8601 date-time with a timezone.")
 
         timing = track.get("timing")
         has_timing_metadata = False
         if timing is not None:
             if not isinstance(timing, dict):
-                errors.append(f"{track_label}: timing must be an object.")
+                track_errors.append(f"{track_label}: timing must be an object.")
                 timing = None
             else:
                 has_timing_start = timing.get("start") is not None
                 has_timing_duration = timing.get("durationSeconds") is not None
                 if not has_timing_start or not has_timing_duration:
-                    errors.append(f"{track_label}: timing must contain both startTime and durationSeconds.")
+                    track_errors.append(f"{track_label}: timing must contain both start and durationSeconds.")
                 else:
                     has_timing_metadata = True
                 if has_timing_start and parse_iso_datetime(timing.get("start")) is None:
-                    errors.append(f"{track_label}: timing.start must be an ISO 8601 date-time with a timezone.")
+                    track_errors.append(f"{track_label}: timing.start must be an ISO 8601 date-time with a timezone.")
                 if has_timing_duration and (
                     not is_number(timing.get("durationSeconds")) or timing["durationSeconds"] <= 0
                 ):
-                    errors.append(f"{track_label}: timing.durationSeconds must be a positive number.")
+                    track_errors.append(f"{track_label}: timing.durationSeconds must be a positive number.")
 
-        if not errors:
+        errors.extend(track_errors)
+        if not track_errors:
             validate_track_file(track, track_label, timing, has_timing_metadata, start_time, manifest_path, errors)
 
     return errors
@@ -283,8 +287,30 @@ def validate_manifest(manifest_path):
 
 def validate_catalog():
     errors = []
+    public_catalog = ROOT / "public" / "data" / "catalog.json"
+    if public_catalog.is_file():
+        try:
+            catalog = json.loads(public_catalog.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            return [f"public/data/catalog.json cannot be read ({error})."]
+        days = catalog.get("days")
+        riders = catalog.get("riders")
+        if not isinstance(days, list) or not days:
+            errors.append("public/data/catalog.json must contain a non-empty days array.")
+        if not isinstance(riders, list) or not riders:
+            errors.append("public/data/catalog.json must contain a non-empty riders array.")
+        expected_dates = sorted(
+            path.name
+            for path in BY_DATE_DIR.iterdir()
+            if path.is_dir() and DATE_FOLDER_PATTERN.fullmatch(path.name) and (path / "tracks.json").is_file()
+        )
+        catalog_dates = [entry.get("id") for entry in days if isinstance(entry, dict)] if isinstance(days, list) else []
+        if catalog_dates != expected_dates:
+            errors.append("public/data/catalog.json days are stale; run scripts/build_tracks.py.")
+        return errors
+
     if not CATALOG_PATH.is_file():
-        return ["catalog.json is missing; run scripts/update_tracks.py."]
+        return ["catalog.json is missing; run scripts/build_tracks.py."]
     try:
         catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:

@@ -1,0 +1,710 @@
+{
+  "schemaVersion": 2,
+  "title": "Salish 100 Voyage Playback",
+  "subtitle": "Olympia to Port Townsend · 7 days across Puget Sound",
+  "timezone": "America/Los_Angeles",
+  "defaultView": "all",
+  "detailToleranceMeters": 3.0,
+  "overviewFile": "overview.6fc6b2ca.json",
+  "totalTimelineSeconds": 163711,
+  "bounds": [
+    [
+      47.05891,
+      -122.91595
+    ],
+    [
+      48.10549,
+      -122.45644
+    ]
+  ],
+  "stops": [
+    {
+      "id": "olympia",
+      "name": "Olympia (Swantown)",
+      "shortName": "Olympia",
+      "lat": 47.05896,
+      "lon": -122.89719,
+      "note": "Voyage start · Budd Inlet"
+    },
+    {
+      "id": "henderson",
+      "name": "Henderson Inlet",
+      "shortName": "Henderson",
+      "lat": 47.14243,
+      "lon": -122.8283,
+      "note": "Night 1 camp"
+    },
+    {
+      "id": "longbranch",
+      "name": "Longbranch (Filucy Bay)",
+      "shortName": "Longbranch",
+      "lat": 47.20958,
+      "lon": -122.7543,
+      "note": "Night 2 camp"
+    },
+    {
+      "id": "gig-harbor",
+      "name": "Gig Harbor",
+      "shortName": "Gig Harbor",
+      "lat": 47.33424,
+      "lon": -122.5887,
+      "note": "Night 3 camp · via Tacoma Narrows"
+    },
+    {
+      "id": "blake-island",
+      "name": "Blake Island",
+      "shortName": "Blake Island",
+      "lat": 47.54037,
+      "lon": -122.48139,
+      "note": "Night 4 camp · Marine State Park"
+    },
+    {
+      "id": "kingston",
+      "name": "Kingston",
+      "shortName": "Kingston",
+      "lat": 47.7939,
+      "lon": -122.49862,
+      "note": "Night 5 camp · Appletree Cove"
+    },
+    {
+      "id": "port-ludlow",
+      "name": "Port Ludlow",
+      "shortName": "Port Ludlow",
+      "lat": 47.92491,
+      "lon": -122.68129,
+      "note": "Night 6 camp · Admiralty Inlet approach"
+    },
+    {
+      "id": "port-townsend",
+      "name": "Port Townsend",
+      "shortName": "Port Townsend",
+      "lat": 48.10516,
+      "lon": -122.77984,
+      "note": "Voyage finish · Point Hudson"
+    }
+  ],
+  "riders": [
+    {
+      "id": "Thomas_M",
+      "name": "Thomas M",
+      "color": "#38d9ff",
+      "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+      "totalDistanceNm": 118.27,
+      "totalDurationSeconds": 157993,
+      "daysCompleted": 7
+    },
+    {
+      "id": "Stewart_M",
+      "name": "Stewart M",
+      "color": "#ff6b35",
+      "gear": "Windsurfer LT",
+      "totalDistanceNm": 113.05,
+      "totalDurationSeconds": 150800,
+      "daysCompleted": 7
+    }
+  ],
+  "days": [
+    {
+      "id": "2026-07-17",
+      "dayNumber": 1,
+      "label": "Day 1 - Olympia to Henderson",
+      "shortLabel": "Day 1 · Olympia → Henderson",
+      "fromStop": "olympia",
+      "toStop": "henderson",
+      "file": "days/2026-07-17.03bdf72c.json",
+      "bytes": 9353,
+      "startEpoch": 1784311276,
+      "endEpoch": 1784332407,
+      "timelineStart": 0,
+      "timelineEnd": 21131,
+      "bounds": [
+        [
+          47.05891,
+          -122.91595
+        ],
+        [
+          47.16986,
+          -122.82806
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 542,
+          "rawPoints": 4156,
+          "startEpoch": 1784311790,
+          "endEpoch": 1784332407,
+          "launchEpoch": 1784312511,
+          "durationSeconds": 20617,
+          "movingSeconds": 15965,
+          "distanceNm": 11.22,
+          "distanceKm": 20.78,
+          "avgSpeedKt": 2.0,
+          "movingAvgSpeedKt": 2.5,
+          "maxSpeedKt": 6.0,
+          "startCoord": [
+            47.05896,
+            -122.89719
+          ],
+          "endCoord": [
+            47.14243,
+            -122.8283
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 442,
+          "rawPoints": 1005,
+          "startEpoch": 1784311276,
+          "endEpoch": 1784327692,
+          "launchEpoch": 1784311684,
+          "durationSeconds": 16416,
+          "movingSeconds": 14533,
+          "distanceNm": 11.1,
+          "distanceKm": 20.56,
+          "avgSpeedKt": 2.4,
+          "movingAvgSpeedKt": 2.7,
+          "maxSpeedKt": 7.2,
+          "startCoord": [
+            47.05891,
+            -122.89715
+          ],
+          "endCoord": [
+            47.14245,
+            -122.82841
+          ],
+          "destDistanceKm": 0.01,
+          "incompleteNote": null
+        }
+      ]
+    },
+    {
+      "id": "2026-07-18",
+      "dayNumber": 2,
+      "label": "Day 2 - Henderson to Longbranch",
+      "shortLabel": "Day 2 · Henderson → Longbranch",
+      "fromStop": "henderson",
+      "toStop": "longbranch",
+      "file": "days/2026-07-18.d770b0fd.json",
+      "bytes": 6525,
+      "startEpoch": 1784395200,
+      "endEpoch": 1784412297,
+      "timelineStart": 21131,
+      "timelineEnd": 38228,
+      "bounds": [
+        [
+          47.14247,
+          -122.83588
+        ],
+        [
+          47.20963,
+          -122.73775
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 324,
+          "rawPoints": 3187,
+          "startEpoch": 1784396302,
+          "endEpoch": 1784412297,
+          "launchEpoch": 1784396444,
+          "durationSeconds": 15995,
+          "movingSeconds": 15434,
+          "distanceNm": 9.06,
+          "distanceKm": 16.78,
+          "avgSpeedKt": 2.0,
+          "movingAvgSpeedKt": 2.1,
+          "maxSpeedKt": 4.8,
+          "startCoord": [
+            47.14557,
+            -122.83336
+          ],
+          "endCoord": [
+            47.20958,
+            -122.7543
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 325,
+          "rawPoints": 821,
+          "startEpoch": 1784395200,
+          "endEpoch": 1784411575,
+          "launchEpoch": 1784395875,
+          "durationSeconds": 16375,
+          "movingSeconds": 14427,
+          "distanceNm": 10.35,
+          "distanceKm": 19.16,
+          "avgSpeedKt": 2.3,
+          "movingAvgSpeedKt": 2.6,
+          "maxSpeedKt": 4.7,
+          "startCoord": [
+            47.14248,
+            -122.82846
+          ],
+          "endCoord": [
+            47.20957,
+            -122.75433
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        }
+      ]
+    },
+    {
+      "id": "2026-07-19",
+      "dayNumber": 3,
+      "label": "Day 3 - Longbranch to Gig Harbor",
+      "shortLabel": "Day 3 · Longbranch → Gig Harbor",
+      "fromStop": "longbranch",
+      "toStop": "gig-harbor",
+      "file": "days/2026-07-19.64ece82f.json",
+      "bytes": 13040,
+      "startEpoch": 1784475601,
+      "endEpoch": 1784501056,
+      "timelineStart": 38228,
+      "timelineEnd": 63683,
+      "bounds": [
+        [
+          47.18584,
+          -122.75429
+        ],
+        [
+          47.33721,
+          -122.53271
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 682,
+          "rawPoints": 5165,
+          "startEpoch": 1784478253,
+          "endEpoch": 1784501056,
+          "launchEpoch": 1784478499,
+          "durationSeconds": 22803,
+          "movingSeconds": 19927,
+          "distanceNm": 19.05,
+          "distanceKm": 35.29,
+          "avgSpeedKt": 3.0,
+          "movingAvgSpeedKt": 3.4,
+          "maxSpeedKt": 7.9,
+          "startCoord": [
+            47.2097,
+            -122.75393
+          ],
+          "endCoord": [
+            47.33411,
+            -122.58884
+          ],
+          "destDistanceKm": 0.02,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 689,
+          "rawPoints": 1971,
+          "startEpoch": 1784475601,
+          "endEpoch": 1784498319,
+          "launchEpoch": 1784475906,
+          "durationSeconds": 22718,
+          "movingSeconds": 17899,
+          "distanceNm": 17.95,
+          "distanceKm": 33.24,
+          "avgSpeedKt": 2.8,
+          "movingAvgSpeedKt": 3.6,
+          "maxSpeedKt": 9.4,
+          "startCoord": [
+            47.20958,
+            -122.75429
+          ],
+          "endCoord": [
+            47.33429,
+            -122.58863
+          ],
+          "destDistanceKm": 0.01,
+          "incompleteNote": null
+        }
+      ]
+    },
+    {
+      "id": "2026-07-20",
+      "dayNumber": 4,
+      "label": "Day 4 - Gig Harbor to Blake Island",
+      "shortLabel": "Day 4 · Gig Harbor → Blake Island",
+      "fromStop": "gig-harbor",
+      "toStop": "blake-island",
+      "file": "days/2026-07-20.fb0776e9.json",
+      "bytes": 12348,
+      "startEpoch": 1784565386,
+      "endEpoch": 1784588403,
+      "timelineStart": 63683,
+      "timelineEnd": 86700,
+      "bounds": [
+        [
+          47.32572,
+          -122.5887
+        ],
+        [
+          47.54085,
+          -122.46886
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 656,
+          "rawPoints": 5015,
+          "startEpoch": 1784565386,
+          "endEpoch": 1784588403,
+          "launchEpoch": 1784566063,
+          "durationSeconds": 23017,
+          "movingSeconds": 21618,
+          "distanceNm": 20.75,
+          "distanceKm": 38.43,
+          "avgSpeedKt": 3.2,
+          "movingAvgSpeedKt": 3.5,
+          "maxSpeedKt": 8.1,
+          "startCoord": [
+            47.33424,
+            -122.5887
+          ],
+          "endCoord": [
+            47.54037,
+            -122.48139
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 628,
+          "rawPoints": 1843,
+          "startEpoch": 1784565607,
+          "endEpoch": 1784587254,
+          "launchEpoch": 1784566159,
+          "durationSeconds": 21647,
+          "movingSeconds": 19508,
+          "distanceNm": 20.21,
+          "distanceKm": 37.44,
+          "avgSpeedKt": 3.4,
+          "movingAvgSpeedKt": 3.7,
+          "maxSpeedKt": 7.2,
+          "startCoord": [
+            47.33421,
+            -122.58847
+          ],
+          "endCoord": [
+            47.54035,
+            -122.48153
+          ],
+          "destDistanceKm": 0.01,
+          "incompleteNote": null
+        }
+      ]
+    },
+    {
+      "id": "2026-07-21",
+      "dayNumber": 5,
+      "label": "Day 5 - Blake Island to Kingston",
+      "shortLabel": "Day 5 · Blake Island → Kingston",
+      "fromStop": "blake-island",
+      "toStop": "kingston",
+      "file": "days/2026-07-21.3c8776d4.json",
+      "bytes": 16200,
+      "startEpoch": 1784654569,
+      "endEpoch": 1784690378,
+      "timelineStart": 86700,
+      "timelineEnd": 122509,
+      "bounds": [
+        [
+          47.54014,
+          -122.505
+        ],
+        [
+          47.7939,
+          -122.46199
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 912,
+          "rawPoints": 8017,
+          "startEpoch": 1784654856,
+          "endEpoch": 1784690378,
+          "launchEpoch": 1784655043,
+          "durationSeconds": 35522,
+          "movingSeconds": 32325,
+          "distanceNm": 21.87,
+          "distanceKm": 40.5,
+          "avgSpeedKt": 2.2,
+          "movingAvgSpeedKt": 2.4,
+          "maxSpeedKt": 5.2,
+          "startCoord": [
+            47.54209,
+            -122.47894
+          ],
+          "endCoord": [
+            47.7939,
+            -122.49862
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 814,
+          "rawPoints": 2029,
+          "startEpoch": 1784654569,
+          "endEpoch": 1784688638,
+          "launchEpoch": 1784654859,
+          "durationSeconds": 34069,
+          "movingSeconds": 27883,
+          "distanceNm": 18.36,
+          "distanceKm": 34.01,
+          "avgSpeedKt": 1.9,
+          "movingAvgSpeedKt": 2.4,
+          "maxSpeedKt": 4.7,
+          "startCoord": [
+            47.54019,
+            -122.4815
+          ],
+          "endCoord": [
+            47.74747,
+            -122.47188
+          ],
+          "destDistanceKm": 5.54,
+          "incompleteNote": "Track ended 5.5 km before Kingston"
+        }
+      ]
+    },
+    {
+      "id": "2026-07-22",
+      "dayNumber": 6,
+      "label": "Day 6 - Kingston to Port Ludlow",
+      "shortLabel": "Day 6 · Kingston → Port Ludlow",
+      "fromStop": "kingston",
+      "toStop": "port-ludlow",
+      "file": "days/2026-07-22.30700f04.json",
+      "bytes": 15507,
+      "startEpoch": 1784736272,
+      "endEpoch": 1784763945,
+      "timelineStart": 122509,
+      "timelineEnd": 150182,
+      "bounds": [
+        [
+          47.79343,
+          -122.68149
+        ],
+        [
+          47.94542,
+          -122.45644
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 766,
+          "rawPoints": 6239,
+          "startEpoch": 1784737253,
+          "endEpoch": 1784763945,
+          "launchEpoch": 1784737383,
+          "durationSeconds": 26692,
+          "movingSeconds": 24480,
+          "distanceNm": 23.93,
+          "distanceKm": 44.32,
+          "avgSpeedKt": 3.2,
+          "movingAvgSpeedKt": 3.5,
+          "maxSpeedKt": 8.1,
+          "startCoord": [
+            47.79501,
+            -122.49221
+          ],
+          "endCoord": [
+            47.92491,
+            -122.68129
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 798,
+          "rawPoints": 2446,
+          "startEpoch": 1784736272,
+          "endEpoch": 1784762748,
+          "launchEpoch": 1784736628,
+          "durationSeconds": 26476,
+          "movingSeconds": 22978,
+          "distanceNm": 22.93,
+          "distanceKm": 42.47,
+          "avgSpeedKt": 3.1,
+          "movingAvgSpeedKt": 3.6,
+          "maxSpeedKt": 7.5,
+          "startCoord": [
+            47.79392,
+            -122.49851
+          ],
+          "endCoord": [
+            47.92486,
+            -122.68143
+          ],
+          "destDistanceKm": 0.01,
+          "incompleteNote": null
+        }
+      ]
+    },
+    {
+      "id": "2026-07-23",
+      "dayNumber": 7,
+      "label": "Day 7 - Port Ludlow to Port Townsend",
+      "shortLabel": "Day 7 · Port Ludlow → Port Townsend",
+      "fromStop": "port-ludlow",
+      "toStop": "port-townsend",
+      "file": "days/2026-07-23.26fe303f.json",
+      "bytes": 6323,
+      "startEpoch": 1784817037,
+      "endEpoch": 1784830566,
+      "timelineStart": 150182,
+      "timelineEnd": 163711,
+      "bounds": [
+        [
+          47.92478,
+          -122.77997
+        ],
+        [
+          48.10549,
+          -122.67259
+        ]
+      ],
+      "riders": [
+        {
+          "riderId": "Thomas_M",
+          "name": "Thomas M",
+          "color": "#38d9ff",
+          "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 324,
+          "rawPoints": 2318,
+          "startEpoch": 1784817037,
+          "endEpoch": 1784830384,
+          "launchEpoch": 1784818042,
+          "durationSeconds": 13347,
+          "movingSeconds": 12743,
+          "distanceNm": 12.39,
+          "distanceKm": 22.95,
+          "avgSpeedKt": 3.3,
+          "movingAvgSpeedKt": 3.5,
+          "maxSpeedKt": 7.0,
+          "startCoord": [
+            47.92494,
+            -122.68138
+          ],
+          "endCoord": [
+            48.10516,
+            -122.77984
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
+        },
+        {
+          "riderId": "Stewart_M",
+          "name": "Stewart M",
+          "color": "#ff6b35",
+          "gear": "Windsurfer LT",
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 272,
+          "rawPoints": 868,
+          "startEpoch": 1784817467,
+          "endEpoch": 1784830566,
+          "launchEpoch": 1784817805,
+          "durationSeconds": 13099,
+          "movingSeconds": 12704,
+          "distanceNm": 12.15,
+          "distanceKm": 22.5,
+          "avgSpeedKt": 3.3,
+          "movingAvgSpeedKt": 3.4,
+          "maxSpeedKt": 6.5,
+          "startCoord": [
+            47.9248,
+            -122.68094
+          ],
+          "endCoord": [
+            48.10542,
+            -122.77997
+          ],
+          "destDistanceKm": 0.03,
+          "incompleteNote": null
+        }
+      ]
+    }
+  ]
+}

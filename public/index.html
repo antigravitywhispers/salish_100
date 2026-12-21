@@ -81,7 +81,37 @@
                 <output id="clock-main" class="clock-main" aria-live="off">--:--</output>
                 <span id="clock-sub" class="clock-sub"></span>
               </div>
-              <button id="btn-speed" type="button" class="speed-pill" title="Cycle playback speed" aria-label="Cycle playback speed" disabled>360×</button>
+              <div class="speed-control-wrap">
+                <button
+                  id="btn-speed"
+                  type="button"
+                  class="speed-pill"
+                  title="Adjust playback speed (log scale)"
+                  aria-label="Adjust playback speed"
+                  aria-expanded="false"
+                  aria-controls="speed-popover"
+                  disabled
+                >360×</button>
+                <div id="speed-popover" class="speed-popover" hidden>
+                  <div class="speed-popover-head">
+                    <label for="transport-speed-slider">Speed (log)</label>
+                    <output id="transport-speed-readout">360×</output>
+                  </div>
+                  <input
+                    id="transport-speed-slider"
+                    class="log-speed-slider"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="690"
+                    aria-label="Playback speed (logarithmic scale)"
+                  >
+                  <div class="speed-scale-ends" aria-hidden="true">
+                    <span>1×</span><span>70×</span><span>5000×</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="scrubber-wrap">
@@ -167,10 +197,22 @@
 
               <div class="setting-row setting-speed-row">
                 <div class="setting-speed-head">
-                  <label for="speed-select">Playback speed</label>
+                  <label for="speed-slider">Playback speed (log)</label>
                   <output id="speed-readout">360×</output>
                 </div>
-                <select id="speed-select" aria-label="Playback speed preset"></select>
+                <input
+                  id="speed-slider"
+                  class="log-speed-slider"
+                  type="range"
+                  min="0"
+                  max="1000"
+                  step="1"
+                  value="690"
+                  aria-label="Playback speed (logarithmic scale)"
+                >
+                <div class="speed-scale-ends" aria-hidden="true">
+                  <span>1×</span><span>10×</span><span>70×</span><span>600×</span><span>5000×</span>
+                </div>
               </div>
             </section>
 

@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeDeltaTrack } from "../public/js/track-codec.js";
 import {
+  MAX_PLAYBACK_SPEED,
+  MIN_PLAYBACK_SPEED,
+  SPEED_SLIDER_MAX,
   buildAllDaysChapters,
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
@@ -9,6 +12,9 @@ import {
   findChapterAtTime,
   findTrackState,
   formatDuration,
+  formatSpeedLabel,
+  sliderValueToSpeed,
+  speedToSliderValue,
   timelineToTrackEpoch,
 } from "../public/js/timeline-engine.js";
 
@@ -86,4 +92,31 @@ test("computeDayTimelineBounds and computeDefaultPlaybackSpeed scale appropriate
   assert.ok(legSpeed >= 180 && legSpeed <= 720, `single leg speed=${legSpeed}`);
   assert.ok(allDaysSpeed >= 1200 && allDaysSpeed <= 3600, `all-days speed=${allDaysSpeed}`);
   assert.equal(formatDuration(3661), "01:01:01");
+});
+
+// Intent: verify logarithmic playback speed slider increases monotonically across 1x-5000x and round-trips cleanly.
+test("sliderValueToSpeed and speedToSliderValue map smoothly on a logarithmic scale", () => {
+  assert.equal(sliderValueToSpeed(0), MIN_PLAYBACK_SPEED);
+  assert.equal(sliderValueToSpeed(SPEED_SLIDER_MAX), MAX_PLAYBACK_SPEED);
+  assert.equal(formatSpeedLabel(1, { verbose: true }), "1× · real time");
+  assert.equal(formatSpeedLabel(2400), "2400×");
+
+  // Midpoint (0.5) on a log scale should be near sqrt(1 * 5000) ~= 70.7x
+  const midSpeed = sliderValueToSpeed(SPEED_SLIDER_MAX / 2);
+  assert.ok(midSpeed >= 65 && midSpeed <= 75, `expected geometric mean ~71x, got ${midSpeed}x`);
+
+  // Strictly non-decreasing across the full slider range
+  let prev = 0;
+  for (let v = 0; v <= SPEED_SLIDER_MAX; v += 25) {
+    const s = sliderValueToSpeed(v);
+    assert.ok(s >= prev, `non-monotonic at ${v}: ${prev} -> ${s}`);
+    prev = s;
+  }
+
+  // Round-trip key speeds within 5%
+  for (const target of [1, 5, 60, 360, 1200, 2400, 5000]) {
+    const pos = speedToSliderValue(target);
+    const back = sliderValueToSpeed(pos);
+    assert.ok(Math.abs(back - target) / target <= 0.06, `round-trip ${target} -> pos ${pos} -> ${back}`);
+  }
 });

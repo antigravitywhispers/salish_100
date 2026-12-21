@@ -6,7 +6,7 @@
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
 import {
-  SPEED_PRESETS,
+  SPEED_SLIDER_MAX,
   buildAllDaysChapters,
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
@@ -16,13 +16,15 @@ import {
   formatDuration,
   formatPacificClock,
   formatSignedDuration,
+  formatSpeedLabel,
+  sliderValueToSpeed,
+  speedToSliderValue,
   timelineToTrackEpoch,
 } from "./timeline-engine.js";
 import {
   bindMobileViewportLock,
   createTimelineScrubber,
   populateDaySelect,
-  populateSpeedSelect,
   renderRiderCards,
   renderVoyageHud,
 } from "./ui-controls.js";
@@ -51,6 +53,9 @@ const dom = {
   btnPlay: document.querySelector("#btn-play"),
   btnReset: document.querySelector("#btn-reset"),
   btnSpeed: document.querySelector("#btn-speed"),
+  speedPopover: document.querySelector("#speed-popover"),
+  transportSpeedSlider: document.querySelector("#transport-speed-slider"),
+  transportSpeedReadout: document.querySelector("#transport-speed-readout"),
   clockMain: document.querySelector("#clock-main"),
   clockSub: document.querySelector("#clock-sub"),
   scrubberTrack: document.querySelector("#scrubber-track"),
@@ -68,7 +73,7 @@ const dom = {
   basemapSelect: document.querySelector("#basemap-select"),
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
-  speedSelect: document.querySelector("#speed-select"),
+  speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
 
@@ -199,12 +204,24 @@ function setFollow(enabled, { syncCamera = false } = {}) {
   }
 }
 
-function setSpeed(newSpeed) {
-  state.speed = newSpeed;
-  const label = newSpeed === 1 ? "1×" : `${newSpeed}×`;
-  dom.btnSpeed.textContent = label;
-  dom.speedReadout.textContent = label;
-  dom.speedSelect.value = String(newSpeed);
+function setSpeed(newSpeed, { sliderPos = null } = {}) {
+  state.speed = Math.max(1, Number(newSpeed) || 1);
+  const compactLabel = formatSpeedLabel(state.speed);
+  const verboseLabel = formatSpeedLabel(state.speed, { verbose: true });
+  const pos = sliderPos !== null ? String(Math.round(sliderPos)) : String(speedToSliderValue(state.speed));
+
+  dom.btnSpeed.textContent = compactLabel;
+  dom.speedReadout.textContent = verboseLabel;
+  dom.transportSpeedReadout.textContent = verboseLabel;
+  dom.speedSlider.value = pos;
+  dom.speedSlider.setAttribute("aria-valuetext", verboseLabel);
+  dom.transportSpeedSlider.value = pos;
+  dom.transportSpeedSlider.setAttribute("aria-valuetext", verboseLabel);
+}
+
+function setSpeedPopoverOpen(open) {
+  dom.speedPopover.hidden = !open;
+  dom.btnSpeed.setAttribute("aria-expanded", String(open));
 }
 
 function pause() {
@@ -655,15 +672,22 @@ function bindEvents() {
     renderFrame(performance.now(), { forceHud: true });
   });
 
-  dom.btnSpeed.addEventListener("click", () => {
-    const idx = SPEED_PRESETS.indexOf(state.speed);
-    const next = SPEED_PRESETS[(idx + 1) % SPEED_PRESETS.length];
-    setSpeed(next);
+  dom.btnSpeed.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setSpeedPopoverOpen(dom.speedPopover.hidden);
   });
 
-  dom.speedSelect.addEventListener("change", () => {
-    const next = Number(dom.speedSelect.value);
-    if (Number.isFinite(next) && next > 0) setSpeed(next);
+  const handleSpeedSliderInput = (e) => {
+    const pos = Number(e.target.value);
+    setSpeed(sliderValueToSpeed(pos), { sliderPos: pos });
+  };
+  dom.speedSlider.addEventListener("input", handleSpeedSliderInput);
+  dom.transportSpeedSlider.addEventListener("input", handleSpeedSliderInput);
+
+  document.addEventListener("click", (e) => {
+    if (!dom.speedPopover.hidden && !e.target.closest?.(".speed-control-wrap")) {
+      setSpeedPopoverOpen(false);
+    }
   });
 
   dom.btnFollow.addEventListener("click", () => {
@@ -701,12 +725,11 @@ function bindEvents() {
       );
       renderFrame(performance.now(), { forceHud: true });
     } else if (e.key === "]" || e.key === "[") {
-      const idx = SPEED_PRESETS.indexOf(state.speed);
-      const nextIdx =
-        e.key === "]"
-          ? Math.min(SPEED_PRESETS.length - 1, idx + 1)
-          : Math.max(0, idx - 1);
-      setSpeed(SPEED_PRESETS[nextIdx]);
+      const curPos = speedToSliderValue(state.speed);
+      const nextPos = Math.max(0, Math.min(SPEED_SLIDER_MAX, curPos + (e.key === "]" ? 60 : -60)));
+      setSpeed(sliderValueToSpeed(nextPos), { sliderPos: nextPos });
+    } else if (e.key === "Escape" && !dom.speedPopover.hidden) {
+      setSpeedPopoverOpen(false);
     } else if (e.key === "f" || e.key === "F") {
       setFollow(!state.follow, { syncCamera: true });
     } else if (e.key === "0") {
@@ -823,7 +846,7 @@ async function init() {
     state.follow = initial.follow;
 
     populateDaySelect(dom.daySelect, catalog, state.activeDay);
-    populateSpeedSelect(dom.speedSelect, state.speed);
+    setSpeed(state.speed);
     dom.basemapSelect.value = state.basemap;
 
     renderer = createMapRenderer("map", {

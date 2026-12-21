@@ -435,11 +435,72 @@ button:disabled {
   max-width: 100%;
 }
 
+.speed-control-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
 .speed-pill {
-  min-width: 58px;
+  min-width: 60px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
+}
+
+.speed-pill[aria-expanded="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.speed-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 700;
+  width: min(230px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42);
+  display: grid;
+  gap: 6px;
+}
+
+.speed-popover[hidden] {
+  display: none;
+}
+
+.speed-popover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.speed-popover-head output,
+.setting-speed-head output {
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-speed-slider {
+  width: 100%;
+  margin: 2px 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.speed-scale-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.62rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .scrubber-wrap {

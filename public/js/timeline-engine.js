@@ -10,6 +10,38 @@ import {
 } from "./track-codec.js";
 
 export const SPEED_PRESETS = [1, 15, 60, 180, 360, 720, 1200, 2400, 3600];
+export const MIN_PLAYBACK_SPEED = 1;
+export const MAX_PLAYBACK_SPEED = 5000;
+export const SPEED_SLIDER_MAX = 1000;
+
+/**
+ * Convert a [0..SPEED_SLIDER_MAX] linear slider position into a smooth logarithmic speed [1..5000].
+ */
+export function sliderValueToSpeed(sliderValue) {
+  const frac = Math.max(0, Math.min(1, Number(sliderValue) / SPEED_SLIDER_MAX));
+  const raw = MIN_PLAYBACK_SPEED * (MAX_PLAYBACK_SPEED / MIN_PLAYBACK_SPEED) ** frac;
+  if (raw <= 1.05) return 1;
+  if (raw < 10) return Math.round(raw * 10) / 10;
+  if (raw < 100) return Math.round(raw);
+  if (raw < 1000) return Math.round(raw / 5) * 5;
+  return Math.min(MAX_PLAYBACK_SPEED, Math.round(raw / 50) * 50);
+}
+
+/**
+ * Inverse mapping from playback speed [1..5000] back to [0..SPEED_SLIDER_MAX] slider position.
+ */
+export function speedToSliderValue(speed) {
+  const clamped = Math.max(MIN_PLAYBACK_SPEED, Math.min(MAX_PLAYBACK_SPEED, Number(speed) || 1));
+  const frac =
+    Math.log(clamped / MIN_PLAYBACK_SPEED) / Math.log(MAX_PLAYBACK_SPEED / MIN_PLAYBACK_SPEED);
+  return Math.round(frac * SPEED_SLIDER_MAX);
+}
+
+export function formatSpeedLabel(speed, { verbose = false } = {}) {
+  const val = Number(speed) || 1;
+  if (val <= 1.05) return verbose ? "1× · real time" : "1×";
+  return `${val}×`;
+}
 
 const pacificClockFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",

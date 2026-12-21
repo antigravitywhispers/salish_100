@@ -3,7 +3,7 @@
  * and mobile drawer controls.
  */
 
-import { SPEED_PRESETS, formatDurationShort } from "./timeline-engine.js";
+import { formatDurationShort } from "./timeline-engine.js";
 
 /**
  * Lock mobile viewport height to window.visualViewport so Android Chrome/installed PWAs
@@ -231,17 +231,6 @@ export function populateDaySelect(selectEl, catalog, activeDay) {
     selectEl.append(opt);
   }
   selectEl.value = activeDay;
-}
-
-export function populateSpeedSelect(selectEl, currentSpeed) {
-  selectEl.replaceChildren();
-  for (const spd of SPEED_PRESETS) {
-    const opt = document.createElement("option");
-    opt.value = String(spd);
-    opt.textContent = spd === 1 ? "1× (real time)" : `${spd}×`;
-    selectEl.append(opt);
-  }
-  selectEl.value = String(currentSpeed);
 }
 
 export function renderRiderCards(containerEl, catalog, { activeDay, visibleRiders, onToggleRider }) {

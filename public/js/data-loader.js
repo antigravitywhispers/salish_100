@@ -1,0 +1,146 @@
+/**
+ * Lazy-loading data client for catalog.json, overview.<hash>.json, and per-day track bundles.
+ * Deduplicates in-flight fetches and caches decoded bundles in memory for instant SPA day switches.
+ */
+
+import { decodeDeltaTrack } from "./track-codec.js";
+
+export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), baseUrl = "./data/" } = {}) {
+  let catalogCache = null;
+  let catalogPromise = null;
+  let overviewCache = null;
+  let overviewPromise = null;
+  const dayCache = new Map();
+  const dayPromises = new Map();
+
+  function resolveDataUrl(relativePath) {
+    if (baseUrl instanceof URL) {
+      return new URL(relativePath, baseUrl).href;
+    }
+    const cleanBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+    return `${cleanBase}${relativePath}`;
+  }
+
+  async function fetchJson(relativePath) {
+    const url = resolveDataUrl(relativePath);
+    const response = await fetchFn(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${relativePath} (${response.status} ${response.statusText})`);
+    }
+    return response.json();
+  }
+
+  async function loadCatalog() {
+    if (catalogCache) return catalogCache;
+    if (!catalogPromise) {
+      catalogPromise = fetchJson("catalog.json")
+        .then((data) => {
+          catalogCache = data;
+          return data;
+        })
+        .catch((err) => {
+          catalogPromise = null;
+          throw err;
+        });
+    }
+    return catalogPromise;
+  }
+
+  async function loadOverview(catalog) {
+    if (overviewCache) return overviewCache;
+    if (!overviewPromise) {
+      overviewPromise = fetchJson(catalog.overviewFile)
+        .then((raw) => {
+          const daysById = new Map();
+          for (const day of raw.days) {
+            const tracksByRider = new Map();
+            for (const track of day.tracks) {
+              tracksByRider.set(track.riderId, decodeDeltaTrack(track));
+            }
+            daysById.set(day.id, {
+              ...day,
+              tracksByRider,
+            });
+          }
+          overviewCache = {
+            toleranceMeters: raw.toleranceMeters,
+            totalTimelineSeconds: raw.totalTimelineSeconds,
+            daysById,
+          };
+          return overviewCache;
+        })
+        .catch((err) => {
+          overviewPromise = null;
+          throw err;
+        });
+    }
+    return overviewPromise;
+  }
+
+  async function loadDay(catalog, dayId) {
+    if (dayCache.has(dayId)) return dayCache.get(dayId);
+    const dayMeta = catalog.days.find((d) => d.id === dayId);
+    if (!dayMeta) {
+      throw new Error(`Unknown day id: ${dayId}`);
+    }
+    if (!dayPromises.has(dayId)) {
+      const promise = fetchJson(dayMeta.file)
+        .then((raw) => {
+          const tracksByRider = new Map();
+          for (const track of raw.tracks) {
+            tracksByRider.set(track.riderId, decodeDeltaTrack(track));
+          }
+          const decodedBundle = {
+            ...raw,
+            tracksByRider,
+          };
+          dayCache.set(dayId, decodedBundle);
+          dayPromises.delete(dayId);
+          return decodedBundle;
+        })
+        .catch((err) => {
+          dayPromises.delete(dayId);
+          throw err;
+        });
+      dayPromises.set(dayId, promise);
+    }
+    return dayPromises.get(dayId);
+  }
+
+  function getCachedDay(dayId) {
+    return dayCache.get(dayId) ?? null;
+  }
+
+  /**
+   * Progressively prefetch remaining days in background starting from priorityDayId.
+   * Stops cleanly if AbortSignal is triggered (e.g., user switches away to single-day view).
+   */
+  async function prefetchAllDays(catalog, priorityDayId, { signal, onDayLoaded } = {}) {
+    const orderedIds = catalog.days.map((d) => d.id);
+    const startIdx = Math.max(0, orderedIds.indexOf(priorityDayId));
+    const queue = [
+      ...orderedIds.slice(startIdx),
+      ...orderedIds.slice(0, startIdx),
+    ];
+
+    for (const dayId of queue) {
+      if (signal?.aborted) return;
+      if (dayCache.has(dayId)) continue;
+      try {
+        const bundle = await loadDay(catalog, dayId);
+        if (signal?.aborted) return;
+        onDayLoaded?.(dayId, bundle);
+      } catch {
+        // Non-fatal in background prefetch; overview polyline stays visible
+      }
+    }
+  }
+
+  return {
+    loadCatalog,
+    loadOverview,
+    loadDay,
+    getCachedDay,
+    prefetchAllDays,
+  };
+}

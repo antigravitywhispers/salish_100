@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decodeDeltaTrack } from "../public/js/track-codec.js";
+import {
+  buildAllDaysChapters,
+  computeDayTimelineBounds,
+  computeDefaultPlaybackSpeed,
+  computeLegProgress,
+  findChapterAtTime,
+  findTrackState,
+  formatDuration,
+  timelineToTrackEpoch,
+} from "../public/js/timeline-engine.js";
+
+const SAMPLE_DECODED = decodeDeltaTrack({
+  riderId: "Thomas_M",
+  scale: 100_000,
+  t0: 1000,
+  lat: [4_700_000, 1000, 1000, 1000],
+  lon: [-12_290_000, 0, 0, 0],
+  dt: [0, 100, 600, 100], // middle segment is a 600s gap
+});
+
+// Intent: verify binary search and interpolation handle pre-start, mid-segment, gap, and post-finish timestamps.
+test("findTrackState interpolates accurately across lifecycle and gaps", () => {
+  const cases = [
+    { t: 900, started: false, finished: false, inGap: false, lat: 47.0 },
+    { t: 1050, started: true, finished: false, inGap: false, lat: 47.005 },
+    { t: 1400, started: true, finished: false, inGap: true, lat: 47.015 },
+    { t: 1800, started: true, finished: true, inGap: false, lat: 47.03 },
+    { t: 9999, started: true, finished: true, inGap: false, lat: 47.03 },
+  ];
+  for (const c of cases) {
+    const s = findTrackState(SAMPLE_DECODED, c.t);
+    assert.equal(s.started, c.started, `t=${c.t} started`);
+    assert.equal(s.finished, c.finished, `t=${c.t} finished`);
+    assert.equal(s.inGap, c.inGap, `t=${c.t} inGap`);
+    assert.ok(Math.abs(s.lat - c.lat) < 1e-4, `t=${c.t} lat=${s.lat} expected=${c.lat}`);
+    if (c.inGap) assert.equal(s.speedKt, 0, "speed should be 0 during >120s gap");
+  }
+});
+
+// Intent: verify point-to-point progress increases monotonically from Olympia to Henderson (fixing broken loop ranking).
+test("computeLegProgress increases monotonically along point-to-point Salish leg", () => {
+  const from = { lat: 47.05896, lon: -122.89719 };
+  const to = { lat: 47.14243, lon: -122.8283 };
+  const steps = [0, 0.25, 0.5, 0.75, 1.0].map((f) =>
+    computeLegProgress(
+      from.lat + (to.lat - from.lat) * f,
+      from.lon + (to.lon - from.lon) * f,
+      from,
+      to,
+    ),
+  );
+  for (let i = 1; i < steps.length; i += 1) {
+    assert.ok(steps[i] > steps[i - 1], `progress must increase: ${steps[i - 1]} -> ${steps[i]}`);
+  }
+  assert.equal(steps[0], 0);
+  assert.equal(steps[4], 1);
+});
+
+// Intent: verify All-Days stitched chapters resolve day boundaries and exact wall-clock epochs cleanly.
+test("findChapterAtTime maps stitched timeline offsets to the exact day and epoch", () => {
+  const chapters = buildAllDaysChapters([
+    { id: "2026-07-17", dayNumber: 1, label: "Day 1", shortLabel: "D1", startEpoch: 1000, endEpoch: 2000, timelineStart: 0, timelineEnd: 1000 },
+    { id: "2026-07-18", dayNumber: 2, label: "Day 2", shortLabel: "D2", startEpoch: 5000, endEpoch: 7000, timelineStart: 1000, timelineEnd: 3000 },
+  ]);
+  assert.equal(findChapterAtTime(chapters, 0).chapter.id, "2026-07-17");
+  assert.equal(findChapterAtTime(chapters, 500).epochSeconds, 1500);
+  assert.equal(findChapterAtTime(chapters, 1000).chapter.id, "2026-07-18");
+  assert.equal(findChapterAtTime(chapters, 1500).epochSeconds, 5500);
+  assert.equal(findChapterAtTime(chapters, 9999).epochSeconds, 7000);
+});
+
+// Intent: verify single-day absolute vs. launch-aligned bounds and default speed scaling for 5h legs vs. 45h full voyage.
+test("computeDayTimelineBounds and computeDefaultPlaybackSpeed scale appropriately", () => {
+  const items = [
+    { decoded: SAMPLE_DECODED, launchEpoch: 1100, visible: true },
+  ];
+  assert.deepEqual(computeDayTimelineBounds(items, "absolute"), { start: 1000, end: 1800 });
+  assert.deepEqual(computeDayTimelineBounds(items, "aligned"), { start: -100, end: 700 });
+  assert.equal(timelineToTrackEpoch(0, items[0], "aligned"), 1100);
+
+  const legSpeed = computeDefaultPlaybackSpeed(5 * 3600, false);
+  const allDaysSpeed = computeDefaultPlaybackSpeed(45.5 * 3600, true);
+  assert.ok(legSpeed >= 180 && legSpeed <= 720, `single leg speed=${legSpeed}`);
+  assert.ok(allDaysSpeed >= 1200 && allDaysSpeed <= 3600, `all-days speed=${allDaysSpeed}`);
+  assert.equal(formatDuration(3661), "01:01:01");
+});

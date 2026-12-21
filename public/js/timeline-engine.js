@@ -1,0 +1,265 @@
+/**
+ * Pure playback timeline math for single-leg and 7-day stitched Salish 100 voyage views.
+ */
+
+import {
+  GAP_THRESHOLD_SECONDS,
+  METERS_PER_NM,
+  bearingDegrees,
+  distanceMeters,
+} from "./track-codec.js";
+
+export const SPEED_PRESETS = [1, 15, 60, 180, 360, 720, 1200, 2400, 3600];
+
+const pacificClockFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+  timeZone: "America/Los_Angeles",
+  timeZoneName: "short",
+});
+
+const pacificShortFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: "America/Los_Angeles",
+  timeZoneName: "short",
+});
+
+export function formatPacificClock(epochSeconds, compact = false) {
+  if (!Number.isFinite(epochSeconds)) return "--:--";
+  return (compact ? pacificShortFormatter : pacificClockFormatter).format(
+    new Date(epochSeconds * 1000),
+  );
+}
+
+export function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rem = total % 60;
+  return [hours, minutes, rem].map((p) => String(p).padStart(2, "0")).join(":");
+}
+
+export function formatDurationShort(seconds) {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (hours === 0) return `${minutes}m`;
+  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+}
+
+export function formatSignedDuration(seconds) {
+  const total = Math.floor(Math.abs(seconds));
+  const sign = seconds < 0 && total > 0 ? "-" : "+";
+  return `${sign}${formatDuration(total)}`;
+}
+
+/**
+ * Compute single-day timeline bounds in either:
+ * - "absolute": real Pacific wall-clock epoch seconds
+ * - "aligned": seconds relative to each rider's launchEpoch (0 = departure from launch zone)
+ */
+export function computeDayTimelineBounds(riderTracks, mode = "absolute") {
+  const active = riderTracks.filter((item) => item && item.decoded && item.visible !== false);
+  if (active.length === 0) return null;
+
+  if (mode === "aligned") {
+    let start = Number.POSITIVE_INFINITY;
+    let end = Number.NEGATIVE_INFINITY;
+    for (const item of active) {
+      const anchor = Number.isFinite(item.launchEpoch) ? item.launchEpoch : item.decoded.startEpoch;
+      start = Math.min(start, item.decoded.startEpoch - anchor);
+      end = Math.max(end, item.decoded.endEpoch - anchor);
+    }
+    return { start, end };
+  }
+
+  let start = Number.POSITIVE_INFINITY;
+  let end = Number.NEGATIVE_INFINITY;
+  for (const item of active) {
+    start = Math.min(start, item.decoded.startEpoch);
+    end = Math.max(end, item.decoded.endEpoch);
+  }
+  return { start, end };
+}
+
+/**
+ * Convert a timeline cursor value to a specific track's epoch timestamp.
+ */
+export function timelineToTrackEpoch(timelineTime, item, mode = "absolute") {
+  if (mode === "aligned") {
+    const anchor = Number.isFinite(item.launchEpoch) ? item.launchEpoch : item.decoded.startEpoch;
+    return anchor + timelineTime;
+  }
+  return timelineTime;
+}
+
+/**
+ * Build chronological day chapters for All-Days stitched playback.
+ */
+export function buildAllDaysChapters(catalogDays) {
+  return catalogDays.map((day) => ({
+    id: day.id,
+    dayNumber: day.dayNumber,
+    label: day.label,
+    shortLabel: day.shortLabel,
+    fromStop: day.fromStop,
+    toStop: day.toStop,
+    startEpoch: day.startEpoch,
+    endEpoch: day.endEpoch,
+    timelineStart: day.timelineStart,
+    timelineEnd: day.timelineEnd,
+    spanSeconds: Math.max(1, day.timelineEnd - day.timelineStart),
+  }));
+}
+
+/**
+ * Locate the active day chapter and wall-clock epoch for a stitched All-Days timeline offset.
+ */
+export function findChapterAtTime(chapters, timelineTime) {
+  if (!chapters || chapters.length === 0) return null;
+  if (timelineTime <= chapters[0].timelineStart) {
+    const first = chapters[0];
+    return { chapter: first, index: 0, epochSeconds: first.startEpoch };
+  }
+  const lastIdx = chapters.length - 1;
+  const last = chapters[lastIdx];
+  if (timelineTime >= last.timelineEnd) {
+    return { chapter: last, index: lastIdx, epochSeconds: last.endEpoch };
+  }
+  for (let i = 0; i < chapters.length; i += 1) {
+    const ch = chapters[i];
+    if (timelineTime >= ch.timelineStart && timelineTime < ch.timelineEnd) {
+      return {
+        chapter: ch,
+        index: i,
+        epochSeconds: ch.startEpoch + (timelineTime - ch.timelineStart),
+      };
+    }
+  }
+  return { chapter: last, index: lastIdx, epochSeconds: last.endEpoch };
+}
+
+/**
+ * Binary-search a decoded track for the rider's exact interpolated state at targetEpoch.
+ */
+export function findTrackState(decoded, targetEpoch) {
+  const { count, lats, lons, times, cumDistM, speedsKt } = decoded;
+  if (count === 0) return null;
+
+  if (targetEpoch < times[0]) {
+    return {
+      index: 0,
+      lat: lats[0],
+      lon: lons[0],
+      speedKt: 0,
+      distanceNm: 0,
+      bearingDeg: count > 1 ? bearingDegrees(lats[0], lons[0], lats[1], lons[1]) : 0,
+      started: false,
+      finished: false,
+      inGap: false,
+      active: false,
+    };
+  }
+
+  const last = count - 1;
+  if (targetEpoch >= times[last]) {
+    return {
+      index: last,
+      lat: lats[last],
+      lon: lons[last],
+      speedKt: 0,
+      distanceNm: cumDistM[last] / METERS_PER_NM,
+      bearingDeg:
+        last > 0 ? bearingDegrees(lats[last - 1], lons[last - 1], lats[last], lons[last]) : 0,
+      started: true,
+      finished: true,
+      inGap: false,
+      active: false,
+    };
+  }
+
+  let low = 0;
+  let high = last;
+  while (low + 1 < high) {
+    const mid = (low + high) >> 1;
+    if (times[mid] <= targetEpoch) low = mid;
+    else high = mid;
+  }
+
+  const t1 = times[low];
+  const t2 = times[high];
+  const dt = t2 - t1;
+  const frac = dt > 0 ? (targetEpoch - t1) / dt : 0;
+  const inGap = dt > GAP_THRESHOLD_SECONDS;
+
+  const lat = lats[low] + (lats[high] - lats[low]) * frac;
+  const lon = lons[low] + (lons[high] - lons[low]) * frac;
+  const segM = cumDistM[high] - cumDistM[low];
+  const distM = cumDistM[low] + segM * frac;
+  const speedKt = inGap ? 0 : speedsKt[low] + (speedsKt[high] - speedsKt[low]) * frac;
+  const bearingDeg =
+    segM > 1 ? bearingDegrees(lats[low], lons[low], lats[high], lons[high]) : 0;
+
+  return {
+    index: low,
+    lat,
+    lon,
+    speedKt,
+    distanceNm: distM / METERS_PER_NM,
+    bearingDeg,
+    started: true,
+    finished: false,
+    inGap,
+    active: true,
+  };
+}
+
+/**
+ * Point-to-point route progress [0, 1] projected onto the startStop -> endStop corridor.
+ * Monotonic for north/south Salish 100 legs (replaces broken two-center loop angles).
+ */
+export function computeLegProgress(lat, lon, fromStop, toStop) {
+  if (!fromStop || !toStop) return 0;
+  const midLat = (fromStop.lat + toStop.lat) * 0.5;
+  const lonScale = 111_320 * Math.cos((midLat * Math.PI) / 180);
+  const latScale = 111_132;
+
+  const ax = (toStop.lon - fromStop.lon) * lonScale;
+  const ay = (toStop.lat - fromStop.lat) * latScale;
+  const lenSq = ax * ax + ay * ay;
+  if (lenSq < 1) return 0;
+
+  const px = (lon - fromStop.lon) * lonScale;
+  const py = (lat - fromStop.lat) * latScale;
+  const proj = (px * ax + py * ay) / lenSq;
+
+  // Snap to 100% if within 200 m of destination harbor
+  if (distanceMeters(lat, lon, toStop.lat, toStop.lon) <= 200) return 1;
+  return Math.max(0, Math.min(1, proj));
+}
+
+/**
+ * Choose a pleasant default playback speed preset targeting ~45-60s for a single leg
+ * and ~70-90s for the stitched 7-day voyage.
+ */
+export function computeDefaultPlaybackSpeed(totalDurationSeconds, isAllDays = false) {
+  if (!Number.isFinite(totalDurationSeconds) || totalDurationSeconds <= 0) {
+    return isAllDays ? 2400 : 360;
+  }
+  const targetRealSeconds = isAllDays ? 75 : 55;
+  const ideal = totalDurationSeconds / targetRealSeconds;
+  let best = SPEED_PRESETS[0];
+  let bestRatio = Number.POSITIVE_INFINITY;
+  for (const preset of SPEED_PRESETS) {
+    const ratio = Math.abs(Math.log(preset / Math.max(1, ideal)));
+    if (ratio < bestRatio) {
+      bestRatio = ratio;
+      best = preset;
+    }
+  }
+  return best;
+}

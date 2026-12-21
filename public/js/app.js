@@ -217,8 +217,11 @@ function pause() {
 
 function play() {
   if (state.playing) return;
-  if (state.currentTime >= state.rangeEnd) {
+  const span = Math.max(1, state.rangeEnd - state.rangeStart);
+  const nearEnd = state.currentTime >= state.rangeEnd - Math.max(1, span * 0.005);
+  if (nearEnd) {
     state.currentTime = state.rangeStart;
+    renderFrame(performance.now(), { forceHud: true, forceFollow: state.follow });
   }
   state.playing = true;
   state.lastFrameAt = null;
@@ -418,9 +421,14 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
   }
 }
 
-function refreshTimelineBounds({ preserveProgress = false, initialOffset = null } = {}) {
+function refreshTimelineBounds({
+  preserveProgress = false,
+  preserveTime = false,
+  initialOffset = null,
+} = {}) {
   const prevSpan = Math.max(1, state.rangeEnd - state.rangeStart);
   const prevFraction = (state.currentTime - state.rangeStart) / prevSpan;
+  const prevTime = state.currentTime;
 
   if (state.activeDay === "all") {
     state.rangeStart = 0;
@@ -460,6 +468,8 @@ function refreshTimelineBounds({ preserveProgress = false, initialOffset = null 
       state.rangeStart,
       Math.min(state.rangeEnd, state.rangeStart + initialOffset),
     );
+  } else if (preserveTime) {
+    state.currentTime = Math.max(state.rangeStart, Math.min(state.rangeEnd, prevTime));
   } else if (preserveProgress) {
     state.currentTime = state.rangeStart + prevFraction * (state.rangeEnd - state.rangeStart);
   } else if (state.activeDay !== "all" && state.mode === "aligned") {
@@ -498,7 +508,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
         const loc = findChapterAtTime(state.chapters, state.currentTime);
         if (loc) updateAllDaysBackgroundRoutes(loc.index);
       }
-      refreshTimelineBounds({ preserveProgress: true });
+      refreshTimelineBounds({ preserveTime: true });
       syncUrl(false);
     },
   });

@@ -28,7 +28,7 @@ const FOLLOW_MAX_ZOOM = 13.5;
 const FOLLOW_MIN_SPAN_LAT = 0.02; // ~2.2 km floor prevents jarring zoom-15 snap on solo rider
 const FOLLOW_MIN_SPAN_LON = 0.028;
 const FOLLOW_EDGE_MARGIN = 0.2;
-const FOLLOW_COOLDOWN_MS = 850;
+const FOLLOW_COOLDOWN_MS = 450;
 const FOLLOW_ZOOM_DEADBAND = 0.75;
 
 export function createMapRenderer(containerId, { initialBounds, initialBasemap = "satellite-labels", onUserCameraMove, onSelectDay } = {}) {
@@ -145,11 +145,25 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     },
     { passive: true },
   );
-  mapEl.addEventListener("click", (e) => {
-    if (e.target?.closest?.(".leaflet-control-zoom")) {
-      pendingFollow = null;
-      onUserCameraMove?.();
-    }
+  // Capture phase ensures Leaflet's stopPropagation() on zoom +/- buttons never swallows clicks
+  mapEl.addEventListener(
+    "click",
+    (e) => {
+      if (e.target?.closest?.(".leaflet-control-zoom")) {
+        pendingFollow = null;
+        onUserCameraMove?.();
+      }
+    },
+    { capture: true },
+  );
+
+  // Keep open harbor popups unobstructed by temporarily tucking the HUD overlay
+  const mapStageEl = mapEl.closest(".map-stage");
+  map.on("popupopen", () => {
+    mapStageEl?.classList.add("has-open-popup");
+  });
+  map.on("popupclose", () => {
+    mapStageEl?.classList.remove("has-open-popup");
   });
 
   map.on("moveend zoomend", () => {
@@ -259,7 +273,11 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
         popupEl.append(actions);
       }
 
-      marker.bindPopup(popupEl, { maxWidth: 220 });
+      marker.bindPopup(popupEl, {
+        maxWidth: 220,
+        autoPanPaddingTopLeft: [56, 56],
+        autoPanPaddingBottomRight: [24, 24],
+      });
       stopGroup.addLayer(marker);
     }
   }
@@ -474,11 +492,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   function setPinNames(enabled) {
     pinNames = Boolean(enabled);
-    for (const rec of riderMarkers.values()) {
-      const el = rec.marker.getElement();
-      const label = el?.querySelector(".rider-pin-label");
-      if (label) label.classList.toggle("is-hidden", !pinNames);
-    }
+    mapEl.classList.toggle("hide-rider-labels", !pinNames);
+    if (pinNames) deoverlapRiderLabels();
   }
 
   function deoverlapRiderLabels() {
@@ -514,10 +529,28 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   function followPositions(latLngs, { force = false, immediate = false } = {}) {
     if (!latLngs || latLngs.length === 0) return;
     const now = performance.now();
-    if (!force && !immediate && (followInProgress || now - lastFollowAt < FOLLOW_COOLDOWN_MS)) return;
 
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return;
+
+    const marginX = size.x * FOLLOW_EDGE_MARGIN;
+    const marginY = size.y * FOLLOW_EDGE_MARGIN;
+    const allInsideSafeBox = latLngs.every(([lat, lon]) => {
+      const pt = map.latLngToContainerPoint([lat, lon]);
+      return (
+        pt.x >= marginX &&
+        pt.x <= size.x - marginX &&
+        pt.y >= marginY &&
+        pt.y <= size.y - marginY
+      );
+    });
+
+    if (!force && !immediate) {
+      if (followInProgress) return;
+      // Allow urgent edge-exit refits sooner so active riders never drift offscreen
+      const effectiveCooldown = allInsideSafeBox ? FOLLOW_COOLDOWN_MS : 180;
+      if (now - lastFollowAt < effectiveCooldown) return;
+    }
 
     let minLat = Number.POSITIVE_INFINITY;
     let maxLat = Number.NEGATIVE_INFINITY;
@@ -539,18 +572,6 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       [midLat - halfLat, midLon - halfLon],
       [midLat + halfLat, midLon + halfLon],
     );
-
-    const marginX = size.x * FOLLOW_EDGE_MARGIN;
-    const marginY = size.y * FOLLOW_EDGE_MARGIN;
-    const allInsideSafeBox = latLngs.every(([lat, lon]) => {
-      const pt = map.latLngToContainerPoint([lat, lon]);
-      return (
-        pt.x >= marginX &&
-        pt.x <= size.x - marginX &&
-        pt.y >= marginY &&
-        pt.y <= size.y - marginY
-      );
-    });
 
     const padded = targetBounds.pad(0.25);
     const currentZoom = map.getZoom();

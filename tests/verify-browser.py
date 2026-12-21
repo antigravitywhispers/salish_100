@@ -284,11 +284,44 @@ def run_suite(base_url, shot_dir):
                     await new Promise(r => setTimeout(r, 300));
                     const fetchesAfterRevisit = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/days/2026-07-21')).length;
 
+                    // Regression: unchecking Pin Names persists across SPA day switches
+                    const pinOpt = document.querySelector('#opt-pin-names');
+                    pinOpt.checked = false;
+                    pinOpt.dispatchEvent(new Event('change'));
+                    sel.value = '2026-07-19';
+                    sel.dispatchEvent(new Event('change'));
+                    await new Promise(r => setTimeout(r, 300));
+                    const labelsVisibleWhenDisabled = [...document.querySelectorAll('.rider-pin-label')].filter(
+                        el => getComputedStyle(el).display !== 'none'
+                    ).length;
+                    pinOpt.checked = true;
+                    pinOpt.dispatchEvent(new Event('change'));
+
+                    // Regression: clicking zoom '+' button disengages Follow camera
+                    const followBtn = document.querySelector('#btn-follow');
+                    if (followBtn.getAttribute('aria-pressed') !== 'true') followBtn.click();
+                    document.querySelector('.leaflet-control-zoom-in').click();
+                    await new Promise(r => setTimeout(r, 150));
+                    const followAfterZoomBtn = followBtn.getAttribute('aria-pressed');
+
+                    // Regression: opening harbor popup tucks HUD cleanly without overlap
+                    const harborPin = document.querySelectorAll('.harbor-marker-icon')[3];
+                    harborPin?.click();
+                    await new Promise(r => setTimeout(r, 200));
+                    const popupOpenTucksHud = document.querySelector('.map-stage').classList.contains('has-open-popup');
+                    document.querySelector('.leaflet-popup-close-button')?.click();
+                    await new Promise(r => setTimeout(r, 150));
+                    const popupCloseRestoresHud = !document.querySelector('.map-stage').classList.contains('has-open-popup');
+
                     done({
                         played: beforeClock !== afterClock,
                         beforeClock, afterClock,
                         day5Url, noteText, hudRows, theme,
                         fetchesBeforeRevisit, fetchesAfterRevisit,
+                        labelsVisibleWhenDisabled,
+                        followAfterZoomBtn,
+                        popupOpenTucksHud,
+                        popupCloseRestoresHud,
                         canvasCount: document.querySelectorAll('#map canvas').length,
                         riderPinCount: document.querySelectorAll('.rider-marker-icon').length,
                     });
@@ -300,6 +333,9 @@ def run_suite(base_url, shot_dir):
             assert len(day5_check["hudRows"]) == 2, f"Expected 2 HUD rows, got: {day5_check['hudRows']}"
             assert day5_check["theme"] == "light"
             assert day5_check["fetchesAfterRevisit"] == day5_check["fetchesBeforeRevisit"], "Revisiting cached Day 5 triggered redundant network fetch!"
+            assert day5_check["labelsVisibleWhenDisabled"] == 0, f"Pin-names off did not persist across day switch: {day5_check['labelsVisibleWhenDisabled']}"
+            assert day5_check["followAfterZoomBtn"] == "false", "Clicking zoom '+' did not disengage Follow!"
+            assert day5_check["popupOpenTucksHud"] and day5_check["popupCloseRestoresHud"], "Harbor popup did not tuck/restore HUD cleanly!"
             assert day5_check["canvasCount"] == 1
             client.screenshot(shot_dir / "desktop-day5-daylight.png")
             print(f"[PASS] Playback, SPA navigation, in-memory cache, Day 5 HUD & Daylight theme verified")

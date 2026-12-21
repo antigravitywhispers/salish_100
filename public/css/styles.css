@@ -11,6 +11,7 @@
   --accent-ink: #061b24;
   --accent-soft: rgba(56, 217, 255, 0.16);
   --warn: #ffd166;
+  --chapter-tick: rgba(255, 255, 255, 0.48);
   --topbar-h: 54px;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -32,6 +33,7 @@
   --accent-ink: #ffffff;
   --accent-soft: rgba(2, 119, 168, 0.14);
   --warn: #9a5b00;
+  --chapter-tick: rgba(15, 35, 46, 0.38);
   color-scheme: light;
 }
 
@@ -278,6 +280,12 @@ button:disabled {
   background: var(--surface-glass);
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 140ms ease;
+}
+
+.map-stage.has-open-popup .voyage-hud {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .voyage-hud[hidden] {
@@ -483,7 +491,7 @@ button:disabled {
   top: -4px;
   width: 2px;
   height: 12px;
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--chapter-tick);
   transform: translateX(-1px);
 }
 
@@ -739,7 +747,8 @@ button:disabled {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
-.rider-pin-label.is-hidden {
+.rider-pin-label.is-hidden,
+#map.hide-rider-labels .rider-pin-label {
   display: none;
 }
 

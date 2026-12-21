@@ -311,6 +311,16 @@ function renderFrame(
       state.currentAllDaysChapterId = chapter.id;
       renderer.clearActiveDayTracks();
       updateAllDaysBackgroundRoutes(chapterIndex);
+      // Prewarm z=12 tiles for this day + upcoming day so panning ahead stays flash-free
+      const nextStops = [];
+      for (let i = chapterIndex; i <= Math.min(state.chapters.length - 1, chapterIndex + 1); i += 1) {
+        const ch = state.chapters[i];
+        const from = state.stopsById.get(ch.fromStop);
+        const to = state.stopsById.get(ch.toStop);
+        if (from) nextStops.push([from.lat, from.lon]);
+        if (to) nextStops.push([to.lat, to.lon]);
+      }
+      renderer.prewarmRouteTiles(nextStops, [12], 1);
     }
     if (chapterChanged && scrubber?.isDragging()) {
       forceFollow = true;
@@ -500,6 +510,44 @@ function refreshTimelineBounds({
   renderFrame(performance.now(), { forceHud: true });
 }
 
+function scheduleRouteTilePrewarm(dayId) {
+  if (!renderer || !state.catalog) return;
+  const run = () => {
+    if (!renderer || !state.catalog) return;
+    if (dayId === "all") {
+      const stopCoords = state.catalog.stops.map((s) => [s.lat, s.lon]);
+      // Prewarm z=10 & z=11 along the whole Olympia -> Port Townsend corridor (compact ~45 tiles)
+      renderer.prewarmRouteTiles(stopCoords, [10, 11], 1);
+      // Prewarm z=12 around the active chapter + next chapter so close-up Follow panning is instant
+      const loc = findChapterAtTime(state.chapters, state.currentTime);
+      if (loc) {
+        const nearbyStops = [];
+        for (let i = loc.index; i <= Math.min(state.chapters.length - 1, loc.index + 1); i += 1) {
+          const ch = state.chapters[i];
+          const from = state.stopsById.get(ch.fromStop);
+          const to = state.stopsById.get(ch.toStop);
+          if (from) nearbyStops.push([from.lat, from.lon]);
+          if (to) nearbyStops.push([to.lat, to.lon]);
+        }
+        renderer.prewarmRouteTiles(nearbyStops, [12], 1);
+      }
+    } else {
+      const meta = state.catalog.days.find((d) => d.id === dayId);
+      const from = state.stopsById.get(meta?.fromStop);
+      const to = state.stopsById.get(meta?.toStop);
+      const pts = [];
+      if (from) pts.push([from.lat, from.lon]);
+      if (to) pts.push([to.lat, to.lon]);
+      if (pts.length > 0) renderer.prewarmRouteTiles(pts, [11, 12], 1);
+    }
+  };
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(run, { timeout: 600 });
+  } else {
+    setTimeout(run, 350);
+  }
+}
+
 async function activateView(dayId, { pushHistory = false, initialOffset = null } = {}) {
   pause();
   if (state.prefetchAbort) {
@@ -575,6 +623,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   }
 
   dom.voyageHud.hidden = false;
+  scheduleRouteTilePrewarm(dayId);
 }
 
 function bindEvents() {

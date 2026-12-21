@@ -16,6 +16,11 @@ import {
   createFollowCameraState,
 } from "./camera-controller.js";
 import { computeLabelOffsets } from "./label-layout.js";
+import {
+  collectCorridorTiles,
+  createTilePrewarmer,
+  formatTileUrl,
+} from "./tile-prefetch.js";
 
 const ESRI_IMAGERY_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -35,6 +40,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     zoomControl: true,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
+    fadeAnimation: false,
     inertia: true,
     inertiaDeceleration: 2400,
     inertiaMaxSpeed: 1800,
@@ -50,34 +56,65 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     esriImagery: L.tileLayer(ESRI_IMAGERY_URL, {
       attribution: ESRI_ATTRIBUTION,
       maxZoom: 19,
-      keepBuffer: 4,
+      keepBuffer: 6,
       updateWhenIdle: false,
       updateWhenZooming: true,
     }),
     esriLabels: L.tileLayer(ESRI_LABELS_URL, {
       maxZoom: 19,
-      keepBuffer: 4,
+      keepBuffer: 6,
       opacity: 0.78,
       pane: "overlayPane",
+      updateWhenIdle: false,
     }),
     osm: L.tileLayer(OSM_URL, {
       attribution: OSM_ATTRIBUTION,
       maxZoom: 18,
-      keepBuffer: 4,
+      keepBuffer: 6,
+      updateWhenIdle: false,
     }),
     seamark: L.tileLayer(OPENSEAMAP_URL, {
       maxZoom: 18,
-      keepBuffer: 3,
+      keepBuffer: 4,
       opacity: 0.9,
       pane: "overlayPane",
+      updateWhenIdle: false,
     }),
   };
+
+  const prewarmer = createTilePrewarmer({ maxConcurrent: 3, maxTotalUrls: 220 });
+  let lastPrewarmWaypoints = null;
+  let lastPrewarmZooms = [10, 11];
+
+  function getActiveTileTemplates() {
+    if (currentBasemap === "nautical") return [OSM_URL];
+    if (currentBasemap === "satellite") return [ESRI_IMAGERY_URL];
+    return [ESRI_IMAGERY_URL, ESRI_LABELS_URL];
+  }
+
+  function prewarmRouteTiles(waypoints, zooms = [10, 11], marginTiles = 1) {
+    if (!waypoints || waypoints.length === 0) return;
+    lastPrewarmWaypoints = waypoints;
+    lastPrewarmZooms = zooms;
+    const templates = getActiveTileTemplates();
+    const urls = [];
+    for (const z of zooms) {
+      const tiles = collectCorridorTiles(waypoints, z, marginTiles);
+      for (const tile of tiles) {
+        for (const tpl of templates) {
+          urls.push(formatTileUrl(tpl, tile));
+        }
+      }
+    }
+    prewarmer.enqueueUrls(urls);
+  }
 
   let currentBasemap = null;
   function setBasemap(mode) {
     const target = mode === "satellite" || mode === "nautical" ? mode : "satellite-labels";
     if (currentBasemap === target) return;
     currentBasemap = target;
+    prewarmer.cancelPending();
 
     for (const layer of Object.values(tileLayers)) {
       if (map.hasLayer(layer)) map.removeLayer(layer);
@@ -90,6 +127,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     } else {
       tileLayers.esriImagery.addTo(map);
       tileLayers.esriLabels.addTo(map);
+    }
+
+    if (lastPrewarmWaypoints) {
+      prewarmRouteTiles(lastPrewarmWaypoints, lastPrewarmZooms, 1);
     }
   }
 
@@ -589,6 +630,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     map,
     sharedCanvas,
     setBasemap,
+    prewarmRouteTiles,
     renderHarborStops,
     clearActiveDayTracks,
     clearPastDays,

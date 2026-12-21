@@ -10,6 +10,11 @@
  *   Leaflet tooltip pane leaks completely.
  */
 
+import {
+  FOLLOW_MIN_SPAN_LAT,
+  FOLLOW_MIN_SPAN_LON,
+  createFollowCameraState,
+} from "./camera-controller.js";
 import { computeLabelOffsets } from "./label-layout.js";
 
 const ESRI_IMAGERY_URL =
@@ -24,19 +29,18 @@ const ESRI_ATTRIBUTION =
 const OSM_ATTRIBUTION =
   "&copy; OpenStreetMap contributors &middot; Seamarks &copy; OpenSeaMap";
 
-const FOLLOW_MAX_ZOOM = 13.5;
-const FOLLOW_MIN_SPAN_LAT = 0.02; // ~2.2 km floor prevents jarring zoom-15 snap on solo rider
-const FOLLOW_MIN_SPAN_LON = 0.028;
-const FOLLOW_EDGE_MARGIN = 0.2;
-const FOLLOW_COOLDOWN_MS = 450;
-const FOLLOW_ZOOM_DEADBAND = 0.75;
-
 export function createMapRenderer(containerId, { initialBounds, initialBasemap = "satellite-labels", onUserCameraMove, onSelectDay } = {}) {
   const map = L.map(containerId, {
     preferCanvas: true,
     zoomControl: true,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
+    inertia: true,
+    inertiaDeceleration: 2400,
+    inertiaMaxSpeed: 1800,
+    easeLinearity: 0.2,
+    wheelDebounceTime: 40,
+    wheelPxPerZoomLevel: 90,
   });
 
   // Single shared canvas renderer for every track polyline across all 7 days
@@ -115,31 +119,28 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   let showFullRoutes = false;
   let pinNames = true;
-  let followInProgress = false;
-  let followGuardTimer = 0;
-  let lastFollowAt = 0;
-  let pendingFollow = null;
+  const followCamera = createFollowCameraState();
 
-  // Detect strictly user-initiated pan/zoom so programmatic fitBounds animations never
+  // Detect strictly user-initiated pan/zoom so programmatic camera updates never
   // falsely trigger user-override and disengage Follow mode.
   const mapEl = map.getContainer();
   map.on("dragstart", () => {
-    pendingFollow = null;
+    followCamera.reset();
     onUserCameraMove?.();
   });
   mapEl.addEventListener("wheel", () => {
-    pendingFollow = null;
+    followCamera.reset();
     onUserCameraMove?.();
   }, { passive: true });
   mapEl.addEventListener("dblclick", () => {
-    pendingFollow = null;
+    followCamera.reset();
     onUserCameraMove?.();
   }, { passive: true });
   mapEl.addEventListener(
     "touchstart",
     (e) => {
       if (e.touches.length >= 2) {
-        pendingFollow = null;
+        followCamera.reset();
         onUserCameraMove?.();
       }
     },
@@ -150,7 +151,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     "click",
     (e) => {
       if (e.target?.closest?.(".leaflet-control-zoom")) {
-        pendingFollow = null;
+        followCamera.reset();
         onUserCameraMove?.();
       }
     },
@@ -167,22 +168,6 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   });
 
   map.on("moveend zoomend", () => {
-    if (followInProgress) {
-      followInProgress = false;
-      if (followGuardTimer) {
-        clearTimeout(followGuardTimer);
-        followGuardTimer = 0;
-      }
-    }
-    if (pendingFollow && !map._animatingZoom) {
-      const next = pendingFollow;
-      pendingFollow = null;
-      map.fitBounds(next.padded, {
-        maxZoom: next.nextZoom,
-        animate: false,
-        padding: [28, 28],
-      });
-    }
     deoverlapRiderLabels();
   });
 
@@ -523,34 +508,16 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   }
 
   /**
-   * Smooth, hysteresis-guarded camera follow for active riders.
-   * Never zooms closer than ~2.2 km span, ignores micro-jitter, and cleans up safely even on no-op moves.
+   * Continuous 60fps exponentially-damped Follow camera with velocity lookahead
+   * and hard viewport containment (guarantees active sailors never leave the screen even at 3600x).
    */
-  function followPositions(latLngs, { force = false, immediate = false } = {}) {
+  function followPositions(
+    latLngs,
+    { leadPositions = [], dtSeconds = 0.016, force = false, immediate = false } = {},
+  ) {
     if (!latLngs || latLngs.length === 0) return;
-    const now = performance.now();
-
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return;
-
-    const marginX = size.x * FOLLOW_EDGE_MARGIN;
-    const marginY = size.y * FOLLOW_EDGE_MARGIN;
-    const allInsideSafeBox = latLngs.every(([lat, lon]) => {
-      const pt = map.latLngToContainerPoint([lat, lon]);
-      return (
-        pt.x >= marginX &&
-        pt.x <= size.x - marginX &&
-        pt.y >= marginY &&
-        pt.y <= size.y - marginY
-      );
-    });
-
-    if (!force && !immediate) {
-      if (followInProgress) return;
-      // Allow urgent edge-exit refits sooner so active riders never drift offscreen
-      const effectiveCooldown = allInsideSafeBox ? FOLLOW_COOLDOWN_MS : 180;
-      if (now - lastFollowAt < effectiveCooldown) return;
-    }
 
     let minLat = Number.POSITIVE_INFINITY;
     let maxLat = Number.NEGATIVE_INFINITY;
@@ -563,70 +530,47 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       if (lon > maxLon) maxLon = lon;
     }
 
-    // Enforce minimum span around centroid so a single active rider never snaps to zoom 15
     const midLat = (minLat + maxLat) * 0.5;
     const midLon = (minLon + maxLon) * 0.5;
     const halfLat = Math.max((maxLat - minLat) * 0.5, FOLLOW_MIN_SPAN_LAT * 0.5);
     const halfLon = Math.max((maxLon - minLon) * 0.5, FOLLOW_MIN_SPAN_LON * 0.5);
-    const targetBounds = L.latLngBounds(
+
+    // Generous padding keeps fast-moving riders well inside the middle ~60% of the viewport
+    const padded = L.latLngBounds(
       [midLat - halfLat, midLon - halfLon],
       [midLat + halfLat, midLon + halfLon],
-    );
+    ).pad(0.42);
 
-    const padded = targetBounds.pad(0.25);
-    const currentZoom = map.getZoom();
-    const desiredZoom = Math.min(FOLLOW_MAX_ZOOM, map.getBoundsZoom(padded));
-    const zoomDelta = Math.abs(desiredZoom - currentZoom);
+    const viewBounds = map.getBounds();
+    const curCenter = map.getCenter();
+    const curZoom = map.getZoom();
+    const viewportHalfLat = Math.max(1e-5, (viewBounds.getNorth() - viewBounds.getSouth()) * 0.5);
+    const viewportHalfLon = Math.max(1e-5, (viewBounds.getEast() - viewBounds.getWest()) * 0.5);
+    const fitZoom = map.getBoundsZoom(padded, false, L.point(36, 36));
 
-    if (!force && allInsideSafeBox && zoomDelta < FOLLOW_ZOOM_DEADBAND) {
-      return;
-    }
-
-    const nextZoom =
-      force || immediate
-        ? desiredZoom
-        : desiredZoom > currentZoom
-          ? Math.min(desiredZoom, currentZoom + 1)
-          : desiredZoom;
-
-    lastFollowAt = now;
-
-    // Leaflet 1.9.4 _onZoomTransitionEnd overwrites any fitBounds called mid-zoom-transition;
-    // defer until zoomend completes so scrubbed targets never teleport back to an older location.
-    if (map._animatingZoom) {
-      pendingFollow = { padded, nextZoom };
-      return;
-    }
-
-    pendingFollow = null;
-    const shouldAnimate = !force && !immediate;
-    if (shouldAnimate) {
-      followInProgress = true;
-      if (followGuardTimer) clearTimeout(followGuardTimer);
-      followGuardTimer = setTimeout(() => {
-        if (followInProgress) {
-          followInProgress = false;
-          followGuardTimer = 0;
-        }
-      }, 1200);
-    } else {
-      followInProgress = false;
-      if (followGuardTimer) {
-        clearTimeout(followGuardTimer);
-        followGuardTimer = 0;
-      }
-      map.stop();
-    }
-
-    map.fitBounds(padded, {
-      maxZoom: nextZoom,
-      animate: shouldAnimate,
-      duration: 0.6,
-      padding: [28, 28],
+    const pose = followCamera.step({
+      currentCenter: { lat: curCenter.lat, lon: curCenter.lng },
+      currentZoom: curZoom,
+      viewportHalfLat,
+      viewportHalfLon,
+      activePositions: latLngs,
+      leadPositions,
+      fitZoom,
+      dtSeconds,
+      nowMs: performance.now(),
+      snap: force || immediate,
     });
-    if (!shouldAnimate) {
-      deoverlapRiderLabels();
-    }
+    if (!pose) return;
+
+    // Skip sub-pixel no-op setView calls when paused/stationary
+    const pxDelta = map
+      .latLngToContainerPoint([pose.lat, pose.lon])
+      .distanceTo(map.latLngToContainerPoint(curCenter));
+    if (!pose.zoomChanged && pxDelta < 0.35 && !force && !immediate) return;
+
+    map.stop();
+    map.setView([pose.lat, pose.lon], pose.zoom, { animate: false });
+    deoverlapRiderLabels();
   }
 
   function fitBounds(bounds, { animate = true, maxZoom = 14, padding = [28, 28] } = {}) {

@@ -241,7 +241,7 @@ function onAnimationFrame(now) {
   const dt = Math.min(MAX_FRAME_DELTA_SECONDS, Math.max(0, rawDt));
 
   state.currentTime = Math.min(state.rangeEnd, state.currentTime + dt * state.speed);
-  renderFrame(now);
+  renderFrame(now, { dtSeconds: dt });
 
   if (state.currentTime >= state.rangeEnd) {
     pause();
@@ -278,14 +278,19 @@ function updateAllDaysBackgroundRoutes(activeChapterIndex) {
   }
 }
 
-function renderFrame(now = performance.now(), { forceHud = false, forceFollow = false } = {}) {
+function renderFrame(
+  now = performance.now(),
+  { forceHud = false, forceFollow = false, dtSeconds = 0.016 } = {},
+) {
   if (!renderer || !state.catalog) return;
 
   const span = Math.max(1, state.rangeEnd - state.rangeStart);
   const fraction = Math.max(0, Math.min(1, (state.currentTime - state.rangeStart) / span));
   const hudEntries = [];
   const activePositions = [];
+  const leadPositions = [];
   const fallbackPositions = [];
+  const lookaheadSec = state.playing ? Math.min(900, state.speed * 0.35) : 0;
 
   if (state.activeDay === "all") {
     const loc = findChapterAtTime(state.chapters, state.currentTime);
@@ -328,7 +333,13 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
-          if (trackState.active) activePositions.push([trackState.lat, trackState.lon]);
+          if (trackState.active) {
+            activePositions.push([trackState.lat, trackState.lon]);
+            if (lookaheadSec > 0) {
+              const future = findTrackState(decoded, epochSeconds + lookaheadSec);
+              if (future) leadPositions.push([future.lat, future.lon]);
+            }
+          }
           hudEntries.push({
             rider,
             state: trackState,
@@ -374,7 +385,13 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
-          if (trackState.active) activePositions.push([trackState.lat, trackState.lon]);
+          if (trackState.active) {
+            activePositions.push([trackState.lat, trackState.lon]);
+            if (lookaheadSec > 0) {
+              const future = findTrackState(decoded, targetEpoch + lookaheadSec);
+              if (future) leadPositions.push([future.lat, future.lon]);
+            }
+          }
           hudEntries.push({
             rider,
             state: trackState,
@@ -405,10 +422,12 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
   // Keep rider name pills cleanly separated when riders are close together
   renderer.deoverlapRiderLabels();
 
-  // Opt-in Follow camera tracks active riders smoothly without fighting manual pan/zoom
+  // Opt-in Follow camera tracks active sailors at 60fps with velocity lookahead & hard containment
   if (state.follow && (state.playing || forceFollow || scrubber?.isDragging())) {
     const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
     renderer.followPositions(targets, {
+      leadPositions: activePositions.length > 0 ? leadPositions : [],
+      dtSeconds,
       force: forceFollow,
       immediate: Boolean(scrubber?.isDragging()),
     });

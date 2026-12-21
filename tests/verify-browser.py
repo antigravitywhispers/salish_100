@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""
+Headless Firefox Marionette end-to-end UI/UX, touch scrubbing, and performance verification.
+Follows the outdoor-conditions-pwa verification protocol across 360x800, 390x844, and 1280x800.
+"""
+
+import argparse
+import base64
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def find_free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class MarionetteClient:
+    def __init__(self, port):
+        self.sock = None
+        for _ in range(80):
+            try:
+                self.sock = socket.create_connection(("127.0.0.1", port), timeout=15)
+                break
+            except OSError:
+                time.sleep(0.2)
+        if not self.sock:
+            raise RuntimeError("Timed out connecting to Firefox Marionette")
+        self.buf = b""
+        self.mid = 0
+        self._recv()  # greeting
+
+    def _recv(self):
+        while b":" not in self.buf:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("Marionette socket closed unexpectedly")
+            self.buf += chunk
+        length_bytes, self.buf = self.buf.split(b":", 1)
+        length = int(length_bytes)
+        while len(self.buf) < length:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("Marionette socket closed mid-message")
+            self.buf += chunk
+        raw, self.buf = self.buf[:length], self.buf[length:]
+        return json.loads(raw.decode("utf-8"))
+
+    def cmd(self, name, params=None):
+        self.mid += 1
+        payload = json.dumps([0, self.mid, name, params or {}]).encode("utf-8")
+        self.sock.sendall(f"{len(payload)}:".encode("ascii") + payload)
+        while True:
+            resp = self._recv()
+            if resp[0] == 1 and resp[1] == self.mid:
+                if resp[2]:
+                    raise RuntimeError(f"Marionette error on {name}: {resp[2]}")
+                return resp[3]
+
+    def eval(self, script, args=None):
+        return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": args or []})["value"]
+
+    def eval_async(self, script, args=None):
+        return self.cmd("WebDriver:ExecuteAsyncScript", {"script": script, "args": args or []})["value"]
+
+    def screenshot(self, out_path, elem_id=None):
+        params = {"full": False}
+        if elem_id:
+            params["id"] = elem_id
+        b64 = self.cmd("WebDriver:TakeScreenshot", params)["value"]
+        Path(out_path).write_bytes(base64.b64decode(b64))
+
+    def close(self):
+        try:
+            self.cmd("WebDriver:DeleteSession")
+        except Exception:
+            pass
+        if self.sock:
+            self.sock.close()
+
+
+def check_http_headers_and_compression(base_url):
+    catalog_req = urllib.request.Request(
+        f"{base_url}/data/catalog.json",
+        headers={"Accept-Encoding": "br, gzip"},
+    )
+    with urllib.request.urlopen(catalog_req, timeout=10) as resp:
+        assert resp.status == 200
+        assert resp.headers.get("Content-Encoding") == "br", f"Expected br on catalog, got {resp.headers.get('Content-Encoding')}"
+        assert "stale-while-revalidate" in (resp.headers.get("Cache-Control") or "")
+        assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+        catalog_br_bytes = len(resp.read())
+
+    catalog = json.loads((ROOT / "public" / "data" / "catalog.json").read_text(encoding="utf-8"))
+    total_data_br = catalog_br_bytes
+    for rel in [catalog["overviewFile"], *[d["file"] for d in catalog["days"]]]:
+        req = urllib.request.Request(f"{base_url}/data/{rel}", headers={"Accept-Encoding": "br"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            assert resp.status == 200, f"{rel} returned {resp.status}"
+            assert resp.headers.get("Content-Encoding") == "br", f"{rel} not Brotli-compressed"
+            cc = resp.headers.get("Cache-Control") or ""
+            assert "immutable" in cc and "31536000" in cc, f"Bad Cache-Control on {rel}: {cc}"
+            total_data_br += len(resp.read())
+
+    assert total_data_br < 60_000, f"Total Brotli track data too large: {total_data_br} B"
+    print(f"[PASS] HTTP headers & Brotli compression: all 7 days + overview + catalog = {total_data_br/1024:.1f} KB Brotli")
+
+
+def wait_for_app_ready(client, target_expr="window"):
+    for _ in range(60):
+        res = client.eval(
+            f"""
+            const w = {target_expr};
+            const d = w.document;
+            const play = d.querySelector('#btn-play');
+            const toast = d.querySelector('#status-toast')?.textContent?.trim() || '';
+            const clock = d.querySelector('#clock-main')?.textContent?.trim() || '';
+            return {{ playEnabled: Boolean(play && !play.disabled), toast, clock }};
+            """
+        )
+        if res["playEnabled"] and res["toast"] == "" and res["clock"] != "--:--":
+            return res
+        time.sleep(0.15)
+    raise AssertionError(f"App did not become ready: {res}")
+
+
+def attach_error_listeners(client, target_expr="window"):
+    client.eval(
+        f"""
+        const w = {target_expr};
+        w.__testErrors = [];
+        w.addEventListener('error', (e) => w.__testErrors.push(String(e.message || e.error || 'error')));
+        w.addEventListener('unhandledrejection', (e) => w.__testErrors.push(String(e.reason || 'rejection')));
+        """
+    )
+
+
+def run_suite(base_url, shot_dir):
+    shot_dir = Path(shot_dir)
+    shot_dir.mkdir(parents=True, exist_ok=True)
+
+    check_http_headers_and_compression(base_url)
+
+    m_port = find_free_port()
+    with tempfile.TemporaryDirectory(prefix="ff-salish-verify-") as profile:
+        Path(profile, "user.js").write_text(
+            f'user_pref("marionette.port", {m_port});\n'
+            'user_pref("browser.cache.disk.enable", true);\n',
+            encoding="utf-8",
+        )
+        env = os.environ.copy()
+        env["MOZ_DISABLE_CONTENT_SANDBOX"] = "1"
+        ff = subprocess.Popen(
+            ["firefox", "--headless", "--marionette", "--profile", profile, "--no-remote"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+        client = MarionetteClient(m_port)
+        try:
+            client.cmd("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "eager"}}})
+            client.cmd("WebDriver:SetTimeouts", {"script": 15000})
+
+            # ----------------------------------------------------------------
+            # 1. Desktop 1280x800: Cold & Warm Perf + All Days + SPA Switching + HUD + Theme
+            # ----------------------------------------------------------------
+            client.cmd("WebDriver:SetWindowRect", {"width": 1280, "height": 800})
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/"})
+            attach_error_listeners(client)
+            wait_for_app_ready(client)
+            time.sleep(0.6)
+
+            desktop = client.eval("""
+                const nav = performance.getEntriesByType('navigation')[0];
+                const paints = performance.getEntriesByType('paint');
+                const fcp = paints.find(p => p.name === 'first-contentful-paint')?.startTime ?? null;
+                const dataRes = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/'));
+                const dupData = dataRes.length - new Set(dataRes.map(r => r.name)).size;
+                const labels = [...document.querySelectorAll('.rider-pin-label:not(.is-hidden)')].map(el => {
+                    const r = el.getBoundingClientRect();
+                    return { text: el.textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+                });
+                let labelOverlap = false;
+                for (let i = 0; i < labels.length; i++) {
+                    for (let j = i + 1; j < labels.length; j++) {
+                        if (labels[i].left < labels[j].right && labels[i].right > labels[j].left &&
+                            labels[i].top < labels[j].bottom && labels[i].bottom > labels[j].top) {
+                            labelOverlap = true;
+                        }
+                    }
+                }
+                return {
+                    errors: window.__testErrors || [],
+                    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+                    canvasCount: document.querySelectorAll('#map canvas').length,
+                    harborCount: document.querySelectorAll('.harbor-marker-icon').length,
+                    riderPinCount: document.querySelectorAll('.rider-marker-icon').length,
+                    labelOverlap,
+                    labels,
+                    dupData,
+                    dataFetchCount: dataRes.length,
+                    fcpMs: fcp !== null ? Math.round(fcp) : null,
+                    dclMs: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+                    loadMs: nav ? Math.round(nav.loadEventEnd) : null,
+                    followPressed: document.querySelector('#btn-follow')?.getAttribute('aria-pressed'),
+                    dayVal: document.querySelector('#day-select')?.value,
+                    speedText: document.querySelector('#btn-speed')?.textContent,
+                    clock: document.querySelector('#clock-main')?.textContent,
+                };
+            """)
+            assert desktop["errors"] == [], f"Desktop JS errors: {desktop['errors']}"
+            assert not desktop["overflowX"], "Desktop horizontal overflow"
+            assert desktop["canvasCount"] == 1, f"Expected 1 shared canvas, got {desktop['canvasCount']}"
+            assert desktop["harborCount"] == 8, f"Expected 8 harbor markers, got {desktop['harborCount']}"
+            assert desktop["riderPinCount"] <= 2, f"Expected <=2 active rider pins, got {desktop['riderPinCount']}"
+            assert not desktop["labelOverlap"], f"Rider labels overlapped: {desktop['labels']}"
+            assert desktop["dupData"] == 0, f"Duplicate /data/ fetches: {desktop['dupData']}"
+            assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
+            assert desktop["followPressed"] == "true"
+            client.screenshot(shot_dir / "desktop-all-days-dusk.png")
+            print(f"[PASS] Desktop 1280x800 cold: FCP={desktop['fcpMs']}ms DCL={desktop['dclMs']}ms canvases={desktop['canvasCount']} pins={desktop['riderPinCount']} overlap={desktop['labelOverlap']}")
+
+            # Warm load performance check (about:blank -> live URL)
+            client.cmd("WebDriver:Navigate", {"url": "about:blank"})
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/"})
+            wait_for_app_ready(client)
+            warm = client.eval("""
+                const nav = performance.getEntriesByType('navigation')[0];
+                const fcp = performance.getEntriesByType('paint').find(p => p.name === 'first-contentful-paint')?.startTime ?? null;
+                return {
+                    fcpMs: fcp !== null ? Math.round(fcp) : null,
+                    dclMs: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+                    loadMs: nav ? Math.round(nav.loadEventEnd) : null,
+                };
+            """)
+            if warm["fcpMs"] is not None:
+                assert warm["fcpMs"] < 500, f"Warm FCP too slow: {warm['fcpMs']}ms"
+            assert warm["dclMs"] < 500, f"Warm DCL too slow: {warm['dclMs']}ms"
+            print(f"[PASS] Warm timing: FCP={warm['fcpMs']}ms DCL={warm['dclMs']}ms load={warm['loadMs']}ms")
+
+            # Playback + SPA switch to Day 5 + HUD + Incomplete note + Daylight theme + Zero-refetch revisit
+            day5_check = client.eval_async("""
+                const done = arguments[0];
+                (async () => {
+                    const beforeClock = document.querySelector('#clock-main').textContent;
+                    document.querySelector('#btn-play').click();
+                    await new Promise(r => setTimeout(r, 450));
+                    const afterClock = document.querySelector('#clock-main').textContent;
+                    document.querySelector('#btn-play').click();
+
+                    // Switch via SPA dropdown to Day 5 (2026-07-21)
+                    const sel = document.querySelector('#day-select');
+                    sel.value = '2026-07-21';
+                    sel.dispatchEvent(new Event('change'));
+                    await new Promise(r => setTimeout(r, 400));
+
+                    // Expand Voyage HUD & switch to Daylight theme
+                    document.querySelector('#hud-toggle').click();
+                    document.querySelector('#btn-theme').click();
+                    await new Promise(r => setTimeout(r, 250));
+
+                    const day5Url = location.search;
+                    const noteText = [...document.querySelectorAll('.rider-note')].map(el => el.textContent).join(' | ');
+                    const hudRows = [...document.querySelectorAll('.hud-row')].map(el => el.textContent);
+                    const theme = document.documentElement.dataset.theme;
+                    const fetchesBeforeRevisit = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/days/2026-07-21')).length;
+
+                    // Switch to Day 1 and back to Day 5; Day 5 must hit in-memory cache (0 new fetches)
+                    sel.value = '2026-07-17';
+                    sel.dispatchEvent(new Event('change'));
+                    await new Promise(r => setTimeout(r, 300));
+                    sel.value = '2026-07-21';
+                    sel.dispatchEvent(new Event('change'));
+                    await new Promise(r => setTimeout(r, 300));
+                    const fetchesAfterRevisit = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/days/2026-07-21')).length;
+
+                    done({
+                        played: beforeClock !== afterClock,
+                        beforeClock, afterClock,
+                        day5Url, noteText, hudRows, theme,
+                        fetchesBeforeRevisit, fetchesAfterRevisit,
+                        canvasCount: document.querySelectorAll('#map canvas').length,
+                        riderPinCount: document.querySelectorAll('.rider-marker-icon').length,
+                    });
+                })();
+            """)
+            assert day5_check["played"], f"Playback did not advance clock: {day5_check['beforeClock']} -> {day5_check['afterClock']}"
+            assert "2026-07-21" in day5_check["day5Url"], f"SPA pushState URL missing day: {day5_check['day5Url']}"
+            assert "Kingston" in day5_check["noteText"], f"Expected Day 5 incomplete note, got: {day5_check['noteText']}"
+            assert len(day5_check["hudRows"]) == 2, f"Expected 2 HUD rows, got: {day5_check['hudRows']}"
+            assert day5_check["theme"] == "light"
+            assert day5_check["fetchesAfterRevisit"] == day5_check["fetchesBeforeRevisit"], "Revisiting cached Day 5 triggered redundant network fetch!"
+            assert day5_check["canvasCount"] == 1
+            client.screenshot(shot_dir / "desktop-day5-daylight.png")
+            print(f"[PASS] Playback, SPA navigation, in-memory cache, Day 5 HUD & Daylight theme verified")
+
+            # Reset theme back to dark for mobile screenshots
+            client.eval("localStorage.setItem('salish-playback-theme', 'dark');")
+
+            # Deep link & Legacy ?date= URL verification
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19&t=7200&basemap=nautical"})
+            wait_for_app_ready(client)
+            deep = client.eval("""
+                return {
+                    day: document.querySelector('#day-select').value,
+                    basemap: document.querySelector('#basemap-select').value,
+                    ariaNow: Number(document.querySelector('#scrubber-track').getAttribute('aria-valuenow')),
+                };
+            """)
+            assert deep["day"] == "2026-07-19"
+            assert deep["basemap"] == "nautical"
+            assert abs(deep["ariaNow"] - 7200) <= 5, f"Deep link timestamp mismatch: {deep['ariaNow']}"
+
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?date=2026-07-23&mode=relative"})
+            wait_for_app_ready(client)
+            legacy = client.eval("""
+                return {
+                    day: document.querySelector('#day-select').value,
+                    mode: document.querySelector('#time-mode-select').value,
+                };
+            """)
+            assert legacy["day"] == "2026-07-23" and legacy["mode"] == "aligned"
+            print("[PASS] Deep-link moment sharing (?day&t&basemap) and legacy ?date=&mode=relative verified")
+
+            # ----------------------------------------------------------------
+            # 2. Exact Mobile 360x800 and 390x844 Verification via exact CSS-pixel viewport harness
+            # ----------------------------------------------------------------
+            for label, mw, mh in [("mobile-360x800", 360, 800), ("mobile-390x844", 390, 844)]:
+                client.cmd("WebDriver:SetWindowRect", {"width": max(600, mw + 60), "height": mh + 260})
+                client.cmd("WebDriver:Navigate", {"url": f"{base_url}/"})
+                # Build an exact mw x mh viewport iframe on same origin so true narrow CSS pixels are verified
+                client.eval(
+                    """
+                    const [url, w, h] = arguments;
+                    document.documentElement.style.cssText = 'margin:0;padding:0;height:auto;max-height:none;overflow:visible;background:#000;';
+                    document.body.style.cssText = 'margin:0;padding:0;height:auto;max-height:none;overflow:visible;background:#000;';
+                    document.body.replaceChildren();
+                    const frame = document.createElement('iframe');
+                    frame.id = 'mobile-viewport-frame';
+                    frame.src = url;
+                    frame.style.cssText = `display:block;border:0;width:${w}px;height:${h}px;`;
+                    document.body.append(frame);
+                    """,
+                    [f"{base_url}/", mw, mh],
+                )
+                time.sleep(0.6)
+                attach_error_listeners(client, "document.querySelector('#mobile-viewport-frame').contentWindow")
+                wait_for_app_ready(client, "document.querySelector('#mobile-viewport-frame').contentWindow")
+                time.sleep(0.5)
+
+                mob = client.eval("""
+                    const w = document.querySelector('#mobile-viewport-frame').contentWindow;
+                    const d = w.document;
+                    const playR = d.querySelector('#btn-play').getBoundingClientRect();
+                    const scrubR = d.querySelector('#scrubber-track').getBoundingClientRect();
+                    const mapR = d.querySelector('#map').getBoundingClientRect();
+                    const drawerR = d.querySelector('#btn-drawer-toggle').getBoundingClientRect();
+                    const bannerEl = d.querySelector('#leg-banner');
+                    const bannerStyle = getComputedStyle(bannerEl);
+                    const bannerVisible = bannerStyle.display !== 'none' && !bannerEl.hidden;
+                    const bannerR = bannerEl.getBoundingClientRect();
+                    const hudR = d.querySelector('#voyage-hud').getBoundingClientRect();
+                    const bannerHudOverlap = bannerVisible &&
+                        bannerR.left < hudR.right && bannerR.right > hudR.left &&
+                        bannerR.top < hudR.bottom && bannerR.bottom > hudR.top;
+                    const labels = [...d.querySelectorAll('.rider-pin-label:not(.is-hidden)')].map(el => {
+                        const r = el.getBoundingClientRect();
+                        return { text: el.textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+                    });
+                    let labelOverlap = false;
+                    for (let i = 0; i < labels.length; i++) {
+                        for (let j = i + 1; j < labels.length; j++) {
+                            if (labels[i].left < labels[j].right && labels[i].right > labels[j].left &&
+                                labels[i].top < labels[j].bottom && labels[i].bottom > labels[j].top) {
+                                labelOverlap = true;
+                            }
+                        }
+                    }
+                    return {
+                        errors: w.__testErrors || [],
+                        innerW: w.innerWidth,
+                        innerH: w.innerHeight,
+                        scrollW: d.documentElement.scrollWidth,
+                        scrollY: w.scrollY,
+                        mapHeight: Math.round(mapR.height),
+                        playBottom: Math.round(playR.bottom),
+                        scrubHeight: Math.round(scrubR.height),
+                        scrubBottom: Math.round(scrubR.bottom),
+                        drawerBottom: Math.round(drawerR.bottom),
+                        canvasCount: d.querySelectorAll('#map canvas').length,
+                        riderPinCount: d.querySelectorAll('.rider-marker-icon').length,
+                        labelOverlap,
+                        bannerHudOverlap,
+                    };
+                """)
+                assert mob["errors"] == [], f"{label} JS errors: {mob['errors']}"
+                assert mob["innerW"] == mw and mob["innerH"] == mh, f"{label} viewport mismatch: {mob}"
+                assert mob["scrollW"] <= mob["innerW"], f"{label} horizontal overflow: {mob['scrollW']} > {mob['innerW']}"
+                assert mob["scrollY"] == 0, f"{label} outer window scrolled"
+                assert mob["mapHeight"] >= 450, f"{label} map too short: {mob['mapHeight']}px"
+                assert mob["playBottom"] <= mh, f"{label} Play button below fold: {mob['playBottom']} > {mh}"
+                assert mob["scrubHeight"] >= 44, f"{label} scrubber target < 44px: {mob['scrubHeight']}px"
+                assert mob["scrubBottom"] <= mh, f"{label} scrubber below fold: {mob['scrubBottom']} > {mh}"
+                assert mob["drawerBottom"] <= mh + 1, f"{label} drawer bar clipped: {mob['drawerBottom']} > {mh}"
+                assert mob["canvasCount"] == 1
+                assert not mob["labelOverlap"], f"{label} overlapping rider labels"
+                assert not mob["bannerHudOverlap"], f"{label} leg banner overlaps voyage HUD!"
+
+                # Capture crisp exact-viewport screenshot of the iframe element
+                frame_el = client.cmd("WebDriver:FindElement", {"using": "css selector", "value": "#mobile-viewport-frame"})["value"]
+                elem_id = frame_el.get("element-6066-11e4-a52e-4f735466cecf")
+                client.screenshot(shot_dir / f"{label}-all-days.png", elem_id=elem_id)
+
+                # Persistent-DOM continuous Pointer & Touch Scrubbing Regression Check (outdoor-conditions-pwa!)
+                scrub = client.eval_async("""
+                    const done = arguments[0];
+                    (async () => {
+                        const w = document.querySelector('#mobile-viewport-frame').contentWindow;
+                        const d = w.document;
+                        const track = d.querySelector('#scrubber-track');
+                        const rect = track.getBoundingClientRect();
+                        let sameNode = true;
+                        const pointerValues = [];
+
+                        const steps = [0.05, 0.2, 0.35, 0.55, 0.75, 0.92];
+                        track.dispatchEvent(new w.PointerEvent('pointerdown', {
+                            bubbles: true, cancelable: true, pointerId: 1, button: 0,
+                            clientX: rect.left + rect.width * steps[0], clientY: rect.top + rect.height / 2
+                        }));
+                        for (const f of steps) {
+                            track.dispatchEvent(new w.PointerEvent('pointermove', {
+                                bubbles: true, cancelable: true, pointerId: 1,
+                                clientX: rect.left + rect.width * f, clientY: rect.top + rect.height / 2
+                            }));
+                            await new Promise(r => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+                            if (d.querySelector('#scrubber-track') !== track) sameNode = false;
+                            pointerValues.push(Number(track.getAttribute('aria-valuenow')));
+                        }
+                        track.dispatchEvent(new w.PointerEvent('pointerup', {
+                            bubbles: true, cancelable: true, pointerId: 1,
+                            clientX: rect.left + rect.width * 0.92, clientY: rect.top + rect.height / 2
+                        }));
+
+                        // Cancelable touch scrubbing check (verifies touchmove.defaultPrevented === true)
+                        let touchMovePrevented = false;
+                        let touchStartPrevented = false;
+                        const makeTouchEv = (type, frac) => {
+                            const ev = new w.Event(type, { bubbles: true, cancelable: true });
+                            ev.touches = type === 'touchend' ? [] : [{ clientX: rect.left + rect.width * frac, clientY: rect.top + rect.height / 2 }];
+                            return ev;
+                        };
+                        const ts = makeTouchEv('touchstart', 0.15);
+                        track.dispatchEvent(ts);
+                        touchStartPrevented = ts.defaultPrevented;
+                        const tm = makeTouchEv('touchmove', 0.65);
+                        track.dispatchEvent(tm);
+                        touchMovePrevented = tm.defaultPrevented;
+                        await new Promise(r => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+                        const touchVal = Number(track.getAttribute('aria-valuenow'));
+                        track.dispatchEvent(makeTouchEv('touchend', 0.65));
+                        await new Promise(r => setTimeout(r, 250));
+                        const centerAfterScrub = w.__salishDebug.getMapCenter();
+
+                        // Also test opening bottom drawer on mobile and verifying zero overflow
+                        d.querySelector('#btn-drawer-toggle').click();
+                        await new Promise(r => setTimeout(r, 150));
+                        const drawerOverflow = d.documentElement.scrollWidth > w.innerWidth;
+                        const drawerRiderCards = d.querySelectorAll('.rider-card').length;
+
+                        done({
+                            sameNode,
+                            pointerValues,
+                            touchStartPrevented,
+                            touchMovePrevented,
+                            touchVal,
+                            centerAfterScrub,
+                            drawerOverflow,
+                            drawerRiderCards,
+                            riderPinCountAfterScrub: d.querySelectorAll('.rider-marker-icon').length,
+                        });
+                    })();
+                """)
+                assert scrub["sameNode"], f"{label}: scrubber DOM node was rebuilt during drag!"
+                for i in range(1, len(scrub["pointerValues"])):
+                    assert scrub["pointerValues"][i] > scrub["pointerValues"][i - 1], f"{label}: non-monotonic pointer scrub {scrub['pointerValues']}"
+                assert scrub["touchStartPrevented"] and scrub["touchMovePrevented"], f"{label}: touch scrub did not preventDefault!"
+                assert scrub["touchVal"] > 0, f"{label}: touch scrub did not update aria-valuenow"
+                assert scrub["centerAfterScrub"]["lat"] > 47.45, f"{label}: Follow camera did not pan north to Day 5 after scrub! center={scrub['centerAfterScrub']}"
+                assert not scrub["drawerOverflow"], f"{label}: mobile drawer caused horizontal overflow!"
+                assert scrub["drawerRiderCards"] >= 2
+                assert scrub["riderPinCountAfterScrub"] <= 2, f"{label}: tooltip/marker leak after scrubbing!"
+
+                client.screenshot(shot_dir / f"{label}-drawer-open.png", elem_id=elem_id)
+                print(f"[PASS] {label}: map={mob['mapHeight']}px playBottom={mob['playBottom']}px scrubH={mob['scrubHeight']}px scrubCenterLat={scrub['centerAfterScrub']['lat']:.3f} touchPreventDefault=True drawerOverflow=False")
+
+        finally:
+            client.close()
+            ff.terminate()
+            try:
+                ff.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                ff.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=None, help="Verify an already-running server URL (otherwise starts dev-server.mjs locally)")
+    parser.add_argument("--screenshots", default="/tmp/salish-verify-shots", help="Directory to save verification PNG screenshots")
+    args = parser.parse_args()
+
+    server = None
+    try:
+        if args.url:
+            base_url = args.url.rstrip("/")
+        else:
+            port = find_free_port()
+            env = os.environ.copy()
+            env["PORT"] = str(port)
+            env["HOST"] = "127.0.0.1"
+            server = subprocess.Popen(
+                ["node", str(ROOT / "dev-server.mjs")],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            base_url = f"http://127.0.0.1:{port}"
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base_url}/data/catalog.json", timeout=2) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    time.sleep(0.15)
+            else:
+                raise RuntimeError("dev-server.mjs failed to start")
+
+        run_suite(base_url, args.screenshots)
+        print("\nALL BROWSER UI/UX AND PERFORMANCE CHECKS PASSED.")
+        return 0
+    finally:
+        if server:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

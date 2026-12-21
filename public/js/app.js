@@ -135,7 +135,7 @@ async function shareCurrentMoment() {
   const offset = Math.round(state.currentTime - state.rangeStart);
   const url = buildShareUrl(
     window.location.href,
-    { ...state, timeOffset: offset },
+    { ...state, day: state.activeDay, timeOffset: offset },
     state.catalog,
     { includeTime: true },
   );
@@ -170,7 +170,12 @@ async function shareCurrentMoment() {
 
 function syncUrl(pushHistory = false) {
   if (!state.catalog) return;
-  const href = buildShareUrl(window.location.href, state, state.catalog, { includeTime: false });
+  const href = buildShareUrl(
+    window.location.href,
+    { ...state, day: state.activeDay },
+    state.catalog,
+    { includeTime: false },
+  );
   if (href === window.location.href) return;
   if (pushHistory) window.history.pushState({ day: state.activeDay }, "", href);
   else window.history.replaceState(window.history.state, "", href);
@@ -292,10 +297,15 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
       }).catch(() => {});
     }
 
+    let chapterChanged = false;
     if (state.currentAllDaysChapterId !== chapter.id) {
+      chapterChanged = state.currentAllDaysChapterId !== null;
       state.currentAllDaysChapterId = chapter.id;
       renderer.clearActiveDayTracks();
       updateAllDaysBackgroundRoutes(chapterIndex);
+    }
+    if (chapterChanged && scrubber?.isDragging()) {
+      forceFollow = true;
     }
 
     const sourceTracks =
@@ -395,7 +405,10 @@ function renderFrame(now = performance.now(), { forceHud = false, forceFollow = 
   // Opt-in Follow camera tracks active riders smoothly without fighting manual pan/zoom
   if (state.follow && (state.playing || forceFollow || scrubber?.isDragging())) {
     const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
-    renderer.followPositions(targets, { force: forceFollow });
+    renderer.followPositions(targets, {
+      force: forceFollow,
+      immediate: Boolean(scrubber?.isDragging()),
+    });
   }
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
@@ -693,6 +706,9 @@ async function init() {
         renderFrame(performance.now(), { forceHud: true });
       },
       onScrubEnd: () => {
+        if (state.follow) {
+          renderFrame(performance.now(), { forceHud: true, forceFollow: true });
+        }
         if (state.wasPlayingBeforeScrub && state.currentTime < state.rangeEnd) {
           play();
         }
@@ -702,7 +718,7 @@ async function init() {
         pause();
         const span = Math.max(1, state.rangeEnd - state.rangeStart);
         state.currentTime = state.rangeStart + fraction * span;
-        renderFrame(performance.now(), { forceHud: true });
+        renderFrame(performance.now(), { forceHud: true, forceFollow: state.follow });
       },
     },
   );
@@ -746,6 +762,14 @@ async function init() {
     });
     renderer.renderHarborStops(catalog.stops, catalog.days);
     setFollow(state.follow);
+    // Expose lightweight read-only debug hooks for automated browser tests
+    window.__salishDebug = {
+      getMapCenter: () => {
+        const c = renderer.map.getCenter();
+        return { lat: c.lat, lon: c.lng, zoom: renderer.map.getZoom() };
+      },
+      isFollowing: () => state.follow,
+    };
 
     await activateView(state.activeDay, {
       pushHistory: false,

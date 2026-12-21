@@ -53,7 +53,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     esriLabels: L.tileLayer(ESRI_LABELS_URL, {
       maxZoom: 19,
       keepBuffer: 4,
-      opacity: 0.9,
+      opacity: 0.78,
       pane: "overlayPane",
     }),
     osm: L.tileLayer(OSM_URL, {
@@ -115,25 +115,41 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   let showFullRoutes = false;
   let pinNames = true;
-  let programmaticMoves = 0;
   let followInProgress = false;
   let followGuardTimer = 0;
   let lastFollowAt = 0;
+  let pendingFollow = null;
 
-  function beginProgrammaticMove() {
-    programmaticMoves += 1;
-  }
-
-  function endProgrammaticMove() {
-    programmaticMoves = Math.max(0, programmaticMoves - 1);
-  }
-
+  // Detect strictly user-initiated pan/zoom so programmatic fitBounds animations never
+  // falsely trigger user-override and disengage Follow mode.
+  const mapEl = map.getContainer();
   map.on("dragstart", () => {
-    if (programmaticMoves === 0) onUserCameraMove?.();
+    pendingFollow = null;
+    onUserCameraMove?.();
   });
-
-  map.on("zoomstart", () => {
-    if (programmaticMoves === 0) onUserCameraMove?.();
+  mapEl.addEventListener("wheel", () => {
+    pendingFollow = null;
+    onUserCameraMove?.();
+  }, { passive: true });
+  mapEl.addEventListener("dblclick", () => {
+    pendingFollow = null;
+    onUserCameraMove?.();
+  }, { passive: true });
+  mapEl.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length >= 2) {
+        pendingFollow = null;
+        onUserCameraMove?.();
+      }
+    },
+    { passive: true },
+  );
+  mapEl.addEventListener("click", (e) => {
+    if (e.target?.closest?.(".leaflet-control-zoom")) {
+      pendingFollow = null;
+      onUserCameraMove?.();
+    }
   });
 
   map.on("moveend zoomend", () => {
@@ -143,7 +159,15 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
         clearTimeout(followGuardTimer);
         followGuardTimer = 0;
       }
-      endProgrammaticMove();
+    }
+    if (pendingFollow && !map._animatingZoom) {
+      const next = pendingFollow;
+      pendingFollow = null;
+      map.fitBounds(next.padded, {
+        maxZoom: next.nextZoom,
+        animate: false,
+        padding: [28, 28],
+      });
     }
     deoverlapRiderLabels();
   });
@@ -487,10 +511,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
    * Smooth, hysteresis-guarded camera follow for active riders.
    * Never zooms closer than ~2.2 km span, ignores micro-jitter, and cleans up safely even on no-op moves.
    */
-  function followPositions(latLngs, { force = false } = {}) {
+  function followPositions(latLngs, { force = false, immediate = false } = {}) {
     if (!latLngs || latLngs.length === 0) return;
     const now = performance.now();
-    if (!force && (followInProgress || now - lastFollowAt < FOLLOW_COOLDOWN_MS)) return;
+    if (!force && !immediate && (followInProgress || now - lastFollowAt < FOLLOW_COOLDOWN_MS)) return;
 
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return;
@@ -537,39 +561,58 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       return;
     }
 
-    const nextZoom = force
-      ? desiredZoom
-      : desiredZoom > currentZoom
-        ? Math.min(desiredZoom, currentZoom + 1)
-        : desiredZoom;
+    const nextZoom =
+      force || immediate
+        ? desiredZoom
+        : desiredZoom > currentZoom
+          ? Math.min(desiredZoom, currentZoom + 1)
+          : desiredZoom;
 
     lastFollowAt = now;
-    followInProgress = true;
-    beginProgrammaticMove();
-    if (followGuardTimer) clearTimeout(followGuardTimer);
-    followGuardTimer = setTimeout(() => {
-      if (followInProgress) {
-        followInProgress = false;
+
+    // Leaflet 1.9.4 _onZoomTransitionEnd overwrites any fitBounds called mid-zoom-transition;
+    // defer until zoomend completes so scrubbed targets never teleport back to an older location.
+    if (map._animatingZoom) {
+      pendingFollow = { padded, nextZoom };
+      return;
+    }
+
+    pendingFollow = null;
+    const shouldAnimate = !force && !immediate;
+    if (shouldAnimate) {
+      followInProgress = true;
+      if (followGuardTimer) clearTimeout(followGuardTimer);
+      followGuardTimer = setTimeout(() => {
+        if (followInProgress) {
+          followInProgress = false;
+          followGuardTimer = 0;
+        }
+      }, 1200);
+    } else {
+      followInProgress = false;
+      if (followGuardTimer) {
+        clearTimeout(followGuardTimer);
         followGuardTimer = 0;
-        endProgrammaticMove();
       }
-    }, 1500);
+      map.stop();
+    }
 
     map.fitBounds(padded, {
       maxZoom: nextZoom,
-      animate: !force,
-      duration: 0.9,
+      animate: shouldAnimate,
+      duration: 0.6,
       padding: [28, 28],
     });
+    if (!shouldAnimate) {
+      deoverlapRiderLabels();
+    }
   }
 
   function fitBounds(bounds, { animate = true, maxZoom = 14, padding = [28, 28] } = {}) {
     if (!bounds) return;
     const leafletBounds = L.latLngBounds(bounds);
     if (!leafletBounds.isValid()) return;
-    beginProgrammaticMove();
     map.fitBounds(leafletBounds, { animate, maxZoom, padding });
-    setTimeout(endProgrammaticMove, animate ? 450 : 50);
   }
 
   function invalidateSize() {

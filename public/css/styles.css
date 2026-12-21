@@ -859,18 +859,13 @@ button:disabled {
   }
 
   .leg-banner {
-    top: 8px;
-    left: 48px;
-    max-width: calc(100% - 178px);
-    padding: 4px 8px;
-    font-size: 0.7rem;
-    gap: 5px;
+    display: none;
   }
 
   .voyage-hud {
     top: 8px;
     right: 8px;
-    width: min(176px, calc(100% - 16px));
+    width: min(190px, calc(100% - 64px));
     padding: 7px 9px;
   }
 

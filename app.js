@@ -33,12 +33,15 @@ const TILE_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const TILE_ATTRIBUTION =
   "Tiles &copy; Esri — Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community";
+const TILE_PREFETCH_MARGIN_PX = 256;
 const EARTH_RADIUS_METERS = 6_371_000;
 const GPS_SPIKE_MAX_SPEED_METERS_PER_SECOND = 30;
 const GPS_SPIKE_RETURN_DISTANCE_METERS = 100;
 const GPS_SPIKE_MIN_EXCURSION_METERS = 500;
 const GPS_SPIKE_LOOKAHEAD_POINTS = 60;
 const MIN_FINISH_AFTER_SYNC_SECONDS = 30 * 60;
+const ALL_DAYS_CAMERA_MAX_ZOOM = 15;
+const ALL_DAYS_CAMERA_MARGIN = 0.15;
 const MIN_PLAYBACK_SPEED = 1;
 const PLAYBACK_SPEED_DEFAULT_STEP = 0.25;
 const PLAYBACK_SPEED_SLIDER_STEPS = 1000;
@@ -55,7 +58,66 @@ const map = L.map("map", { preferCanvas: true });
 L.tileLayer(TILE_URL, {
   attribution: TILE_ATTRIBUTION,
   maxZoom: 19,
+  keepBuffer: 3,
+  updateWhenIdle: false,
+  updateWhenZooming: true,
 }).addTo(map);
+let tilePrefetchMap = null;
+
+function updateTilePrefetchMap(center = map.getCenter(), zoom = map.getZoom()) {
+  const visibleSize = map.getSize();
+  if (visibleSize.x <= 0 || visibleSize.y <= 0) return;
+
+  const width = visibleSize.x + TILE_PREFETCH_MARGIN_PX * 2;
+  const height = visibleSize.y + TILE_PREFETCH_MARGIN_PX * 2;
+  let created = false;
+  if (!tilePrefetchMap) {
+    const container = document.createElement("div");
+    container.setAttribute("aria-hidden", "true");
+    Object.assign(container.style, {
+      position: "fixed",
+      left: "-10000px",
+      top: "0",
+      width: `${width}px`,
+      height: `${height}px`,
+      visibility: "hidden",
+      pointerEvents: "none",
+    });
+    document.body.append(container);
+    tilePrefetchMap = L.map(container, {
+      attributionControl: false,
+      boxZoom: false,
+      doubleClickZoom: false,
+      dragging: false,
+      keyboard: false,
+      scrollWheelZoom: false,
+      touchZoom: false,
+      zoomControl: false,
+    });
+    L.tileLayer(TILE_URL, { maxZoom: 19, keepBuffer: 3 }).addTo(tilePrefetchMap);
+    created = true;
+  }
+
+  const container = tilePrefetchMap.getContainer();
+  const resized = container.clientWidth !== width || container.clientHeight !== height;
+  if (resized) {
+    container.style.width = `${width}px`;
+    container.style.height = `${height}px`;
+    tilePrefetchMap.invalidateSize({ pan: false });
+  }
+
+  if (
+    created ||
+    tilePrefetchMap.getZoom() !== zoom ||
+    !tilePrefetchMap.getCenter().equals(center)
+  ) {
+    tilePrefetchMap.setView(center, zoom, { animate: false });
+  }
+}
+
+map.on("moveend zoomend", () => {
+  if (isAllDaysMode()) updateTilePrefetchMap();
+});
 const markerRenderer = L.svg({ pane: "markerPane" });
 
 const ui = {
@@ -106,8 +168,7 @@ let lastFrameAt = null;
 let lastClockSecond = null;
 let lastClockMode = null;
 let lastLeaderboardSignature = null;
-let cameraFollowInProgress = false;
-let pendingCameraFollowCenter = null;
+let cameraFitInProgress = false;
 let allDaysTimelineEvents = [];
 let triangulationContext = null;
 let syncLine = null;
@@ -1581,45 +1642,52 @@ function updateLeaderboard(positionStates) {
   animateLeaderboardRows(rows, previousPositions);
 }
 
-function followCameraTo(center) {
-  pendingCameraFollowCenter = center;
-  if (cameraFollowInProgress) return;
-
-  const size = map.getSize();
-  const mapCenter = size.divideBy(2);
-  const targetPoint = map.latLngToContainerPoint(pendingCameraFollowCenter);
-  const followThreshold = Math.min(size.x, size.y) * 0.18;
-  if (targetPoint.distanceTo(mapCenter) < followThreshold) {
-    pendingCameraFollowCenter = null;
-    return;
-  }
-
-  const target = pendingCameraFollowCenter;
-  pendingCameraFollowCenter = null;
-  cameraFollowInProgress = true;
-  map.once("moveend", () => {
-    cameraFollowInProgress = false;
-    if (pendingCameraFollowCenter) {
-      requestAnimationFrame(() => {
-        if (!cameraFollowInProgress && pendingCameraFollowCenter) {
-          followCameraTo(pendingCameraFollowCenter);
-        }
-      });
-    }
-  });
-  map.panTo(target, { animate: true, duration: 0.7 });
-}
-
 function keepVisibleMarkersInView(positionStates) {
-  const locations = positionStates.map(({ state }) => [
-    state.position.lat,
-    state.position.lon,
-  ]);
+  const locations = positionStates
+    .filter(
+      ({ track }) =>
+        currentTime < pointTime(track, track.points.length - 1, mode),
+    )
+    .map(({ state }) => [state.position.lat, state.position.lon]);
   if (locations.length === 0) return;
 
   const bounds = L.latLngBounds(locations);
-  if (!bounds.isValid()) return;
-  followCameraTo(bounds.getCenter());
+  if (!bounds.isValid() || cameraFitInProgress) return;
+
+  const size = map.getSize();
+  const marginX = size.x * ALL_DAYS_CAMERA_MARGIN;
+  const marginY = size.y * ALL_DAYS_CAMERA_MARGIN;
+  const allMarkersFit = locations.every(([latitude, longitude]) => {
+    const point = map.latLngToContainerPoint([latitude, longitude]);
+    return (
+      point.x >= marginX &&
+      point.x <= size.x - marginX &&
+      point.y >= marginY &&
+      point.y <= size.y - marginY
+    );
+  });
+  const paddedBounds = bounds.pad(ALL_DAYS_CAMERA_MARGIN);
+  const currentZoom = map.getZoom();
+  const fittingZoom = Math.min(
+    ALL_DAYS_CAMERA_MAX_ZOOM,
+    map.getBoundsZoom(paddedBounds),
+  );
+  const zoomingIn = allMarkersFit && fittingZoom > currentZoom;
+  if (allMarkersFit && !zoomingIn) return;
+
+  const targetZoom = zoomingIn
+    ? Math.min(fittingZoom, currentZoom + 1)
+    : Math.min(fittingZoom, currentZoom);
+  updateTilePrefetchMap(bounds.getCenter(), targetZoom);
+  cameraFitInProgress = true;
+  map.once("moveend", () => {
+    cameraFitInProgress = false;
+  });
+  map.fitBounds(paddedBounds, {
+    maxZoom: targetZoom,
+    animate: true,
+    duration: 1.3,
+  });
 }
 
 function updateMap(force = false) {
@@ -1980,12 +2048,19 @@ function fitVisibleTracks() {
           track.timingReady &&
           !track.error,
       )
-      .flatMap((track) => track.points.map((point) => [point.lat, point.lon]));
+      .flatMap((track) => {
+        const state = findPosition(track, currentTime);
+        return state ? [[state.position.lat, state.position.lon]] : [];
+      });
     if (locations.length === 0) return false;
     const bounds = L.latLngBounds(locations);
     if (!bounds.isValid()) return false;
-    map.fitBounds(bounds.pad(0.08), { maxZoom: 15, animate: false });
+    map.fitBounds(bounds.pad(ALL_DAYS_CAMERA_MARGIN), {
+      maxZoom: ALL_DAYS_CAMERA_MAX_ZOOM,
+      animate: false,
+    });
     map.invalidateSize({ pan: false });
+    updateTilePrefetchMap();
     ui.mapArea.classList.add("map-ready");
     return true;
   }

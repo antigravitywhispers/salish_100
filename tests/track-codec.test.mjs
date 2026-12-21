@@ -4,6 +4,7 @@ import {
   METERS_PER_NM,
   bearingDegrees,
   decodeDeltaTrack,
+  desaturateHex,
   distanceMeters,
 } from "../public/js/track-codec.js";
 
@@ -56,6 +57,22 @@ test("decodeDeltaTrack reconstructs coordinates, timestamps, and gap-zeroed spee
   assert.ok(decoded.totalDistanceNm > 200 / METERS_PER_NM);
   assert.ok(decoded.speedsKt[1] > 5 && decoded.speedsKt[1] < 10);
   assert.equal(decoded.speedsKt[3], 0, "Stationary >120s gap should zero out speed");
+});
+
+// Intent: verify desaturateHex lowers color saturation cleanly while preserving valid 6-digit hex formatting.
+test("desaturateHex reduces saturation without losing color channel ordering", () => {
+  const cyan = "#38d9ff";
+  const mutedCyan = desaturateHex(cyan, 0.58);
+  assert.match(mutedCyan, /^#[0-9a-f]{6}$/);
+  assert.notEqual(mutedCyan, cyan);
+  const r = Number.parseInt(mutedCyan.slice(1, 3), 16);
+  const b = Number.parseInt(mutedCyan.slice(5, 7), 16);
+  assert.ok(b > r, "muted cyan should still lean cooler/bluer than red");
+  assert.equal(desaturateHex(cyan, 0), cyan);
+
+  const gray = desaturateHex("#ff6b35", 1);
+  assert.equal(gray.slice(1, 3), gray.slice(3, 5));
+  assert.equal(gray.slice(3, 5), gray.slice(5, 7));
 });
 
 // Intent: verify malformed delta track bundles fail fast with descriptive errors.

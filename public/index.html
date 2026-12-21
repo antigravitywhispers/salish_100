@@ -33,7 +33,7 @@
             <span class="sr-only">Choose voyage leg</span>
             <select id="day-select" aria-label="Choose voyage leg"></select>
           </label>
-          <button id="btn-follow" type="button" class="icon-btn" aria-pressed="true" title="Follow active riders on map">Follow</button>
+          <button id="btn-follow" type="button" class="icon-btn" aria-pressed="true" title="Follow active sailors on map">Follow</button>
           <button id="btn-fit" type="button" class="icon-btn" title="Fit route to screen" aria-label="Fit route to screen">Fit</button>
           <button id="btn-share" type="button" class="icon-btn" title="Copy deep link to this moment" aria-label="Share link">Share</button>
           <button id="btn-theme" type="button" class="icon-btn" title="Toggle Daylight / Dusk theme" aria-label="Toggle Daylight or Dusk theme">☀</button>
@@ -52,19 +52,19 @@
 
             <aside id="voyage-hud" class="voyage-hud" aria-labelledby="hud-heading" hidden>
               <div class="hud-header">
-                <h2 id="hud-heading">On the Water</h2>
+                <h2 id="hud-heading">Sailors</h2>
                 <button
                   id="hud-toggle"
                   type="button"
                   class="hud-collapse-btn"
-                  aria-label="Expand live rider status"
+                  aria-label="Expand live sailor status"
                   aria-expanded="false"
                   aria-controls="hud-body"
                 >+</button>
               </div>
               <div id="hud-body" class="hud-body" hidden>
                 <ol id="hud-list" class="hud-list"></ol>
-                <p id="hud-empty" class="hud-empty" hidden>No riders selected.</p>
+                <p id="hud-empty" class="hud-empty" hidden>No sailors selected.</p>
               </div>
             </aside>
 
@@ -106,7 +106,7 @@
           </section>
         </section>
 
-        <aside id="side-panel" class="side-panel" aria-label="Riders and voyage settings">
+        <aside id="side-panel" class="side-panel" aria-label="Sailors and voyage settings">
           <div class="drawer-handle-bar">
             <button
               id="btn-drawer-toggle"
@@ -116,7 +116,7 @@
               aria-controls="panel-scroll"
             >
               <span class="drawer-grip" aria-hidden="true"></span>
-              <span id="drawer-summary">Riders &amp; Leg Stats</span>
+              <span id="drawer-summary">Sailors &amp; Leg Stats</span>
               <span id="drawer-chevron" class="drawer-chevron" aria-hidden="true">▲</span>
             </button>
           </div>
@@ -124,7 +124,7 @@
           <div id="panel-scroll" class="panel-scroll">
             <section class="panel-card" aria-labelledby="riders-heading">
               <div class="panel-card-header">
-                <h2 id="riders-heading">Riders</h2>
+                <h2 id="riders-heading">Sailors</h2>
                 <span id="rider-count" class="badge-count">0</span>
               </div>
               <div id="rider-list" class="rider-list"></div>
@@ -162,7 +162,7 @@
 
               <label class="toggle-row" for="opt-pin-names">
                 <input id="opt-pin-names" type="checkbox" checked>
-                <span>Show rider name labels</span>
+                <span>Show sailor name labels</span>
               </label>
 
               <div class="setting-row setting-speed-row">

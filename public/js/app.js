@@ -192,8 +192,8 @@ function setFollow(enabled, { syncCamera = false } = {}) {
   state.follow = Boolean(enabled);
   dom.btnFollow.setAttribute("aria-pressed", String(state.follow));
   dom.btnFollow.title = state.follow
-    ? "Following active riders (drag map to stop)"
-    : "Follow active riders on map";
+    ? "Following active sailors (drag map to stop)"
+    : "Follow active sailors on map";
   if (syncCamera && state.follow) {
     renderFrame(performance.now(), { forceHud: false, forceFollow: true });
   }
@@ -480,7 +480,7 @@ function refreshTimelineBounds({
       dom.btnPlay.disabled = true;
       dom.btnReset.disabled = true;
       dom.btnSpeed.disabled = true;
-      setStatus("Select at least one rider to play tracks.");
+      setStatus("Select at least one sailor to play tracks.");
       renderFrame(performance.now(), { forceHud: true });
       return;
     }

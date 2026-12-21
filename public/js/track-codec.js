@@ -32,6 +32,21 @@ export function bearingDegrees(lat1, lon1, lat2, lon2) {
   return ((Math.atan2(y, x) * RAD_TO_DEG) % 360 + 360) % 360;
 }
 
+/**
+ * Blend a 6-digit hex color toward its perceptual luminance so completed previous-day
+ * tracks stay identifiable per sailor while visibly receding behind the active leg.
+ */
+export function desaturateHex(hex, amount = 0.58) {
+  if (typeof hex !== "string" || !/^#[\da-f]{6}$/i.test(hex)) return hex;
+  const t = Math.max(0, Math.min(1, amount));
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  const mix = (c) => Math.max(0, Math.min(255, Math.round(c + (luma - c) * t)));
+  return `#${[mix(r), mix(g), mix(b)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function decodeDeltaTrack(raw) {
   if (!raw || !Array.isArray(raw.lat) || !Array.isArray(raw.lon) || !Array.isArray(raw.dt)) {
     throw new Error("Invalid track bundle: missing lat, lon, or dt arrays.");

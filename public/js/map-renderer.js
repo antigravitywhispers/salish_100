@@ -21,6 +21,7 @@ import {
   createTilePrewarmer,
   formatTileUrl,
 } from "./tile-prefetch.js";
+import { desaturateHex } from "./track-codec.js";
 
 const ESRI_IMAGERY_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -334,8 +335,18 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     }
     let line = byRider.get(rider.id);
     const style = completed
-      ? { color: rider.color, weight: 2.2, opacity: 0.72 }
-      : { color: rider.color, weight: 1.5, opacity: 0.24 };
+      ? {
+          color: desaturateHex(rider.color, 0.58),
+          weight: 2.0,
+          opacity: 0.36,
+          dashArray: null,
+        }
+      : {
+          color: desaturateHex(rider.color, 0.45),
+          weight: 1.4,
+          opacity: 0.22,
+          dashArray: "4 6",
+        };
 
     if (!line) {
       line = L.polyline(coords, {

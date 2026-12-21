@@ -14,8 +14,15 @@ import { computeLabelOffsets } from "./label-layout.js";
 
 const ESRI_IMAGERY_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const ESRI_LABELS_URL =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+const OSM_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OPENSEAMAP_URL = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png";
+
 const ESRI_ATTRIBUTION =
-  "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community";
+  "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics";
+const OSM_ATTRIBUTION =
+  "&copy; OpenStreetMap contributors &middot; Seamarks &copy; OpenSeaMap";
 
 const FOLLOW_MAX_ZOOM = 13.5;
 const FOLLOW_MIN_SPAN_LAT = 0.02; // ~2.2 km floor prevents jarring zoom-15 snap on solo rider
@@ -24,7 +31,7 @@ const FOLLOW_EDGE_MARGIN = 0.2;
 const FOLLOW_COOLDOWN_MS = 850;
 const FOLLOW_ZOOM_DEADBAND = 0.75;
 
-export function createMapRenderer(containerId, { initialBounds, onUserCameraMove } = {}) {
+export function createMapRenderer(containerId, { initialBounds, initialBasemap = "satellite-labels", onUserCameraMove, onSelectDay } = {}) {
   const map = L.map(containerId, {
     preferCanvas: true,
     zoomControl: true,
@@ -35,13 +42,54 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
   // Single shared canvas renderer for every track polyline across all 7 days
   const sharedCanvas = L.canvas({ padding: 0.5 });
 
-  const baseLayer = L.tileLayer(ESRI_IMAGERY_URL, {
-    attribution: ESRI_ATTRIBUTION,
-    maxZoom: 19,
-    keepBuffer: 4,
-    updateWhenIdle: false,
-    updateWhenZooming: true,
-  }).addTo(map);
+  const tileLayers = {
+    esriImagery: L.tileLayer(ESRI_IMAGERY_URL, {
+      attribution: ESRI_ATTRIBUTION,
+      maxZoom: 19,
+      keepBuffer: 4,
+      updateWhenIdle: false,
+      updateWhenZooming: true,
+    }),
+    esriLabels: L.tileLayer(ESRI_LABELS_URL, {
+      maxZoom: 19,
+      keepBuffer: 4,
+      opacity: 0.9,
+      pane: "overlayPane",
+    }),
+    osm: L.tileLayer(OSM_URL, {
+      attribution: OSM_ATTRIBUTION,
+      maxZoom: 18,
+      keepBuffer: 4,
+    }),
+    seamark: L.tileLayer(OPENSEAMAP_URL, {
+      maxZoom: 18,
+      keepBuffer: 3,
+      opacity: 0.9,
+      pane: "overlayPane",
+    }),
+  };
+
+  let currentBasemap = null;
+  function setBasemap(mode) {
+    const target = mode === "satellite" || mode === "nautical" ? mode : "satellite-labels";
+    if (currentBasemap === target) return;
+    currentBasemap = target;
+
+    for (const layer of Object.values(tileLayers)) {
+      if (map.hasLayer(layer)) map.removeLayer(layer);
+    }
+    if (target === "nautical") {
+      tileLayers.osm.addTo(map);
+      tileLayers.seamark.addTo(map);
+    } else if (target === "satellite") {
+      tileLayers.esriImagery.addTo(map);
+    } else {
+      tileLayers.esriImagery.addTo(map);
+      tileLayers.esriLabels.addTo(map);
+    }
+  }
+
+  setBasemap(initialBasemap);
 
   if (initialBounds) {
     map.fitBounds(initialBounds, { padding: [24, 24], animate: false });
@@ -53,6 +101,7 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
   const fullRouteGroup = L.layerGroup().addTo(map);
   const pastDaysGroup = L.layerGroup().addTo(map);
   const activeRouteGroup = L.layerGroup().addTo(map);
+  const stopGroup = L.layerGroup().addTo(map);
   const markerGroup = L.layerGroup().addTo(map);
 
   /** @type {Map<string, { full: L.Polyline, progress: L.Polyline, tip: L.Polyline, builtCoords: Array, lastIndex: number, decoded: object | null }>} */
@@ -134,10 +183,61 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
   function clearActiveDayTracks() {
     for (const entry of activeTracks.values()) {
       fullRouteGroup.removeLayer(entry.full);
+      activeRouteGroup.removeLayer(entry.casing);
       activeRouteGroup.removeLayer(entry.progress);
+      activeRouteGroup.removeLayer(entry.tipCasing);
       activeRouteGroup.removeLayer(entry.tip);
     }
     activeTracks.clear();
+  }
+
+  function renderHarborStops(stops, days) {
+    stopGroup.clearLayers();
+    if (!stops || stops.length === 0) return;
+
+    for (const stop of stops) {
+      const icon = L.divIcon({
+        className: "harbor-marker-icon",
+        html: `<div class="harbor-pin"><span class="harbor-dot"></span><span class="harbor-label">${escapeHtml(stop.shortName)}</span></div>`,
+        iconSize: [10, 10],
+        iconAnchor: [5, 5],
+      });
+      const marker = L.marker([stop.lat, stop.lon], {
+        icon,
+        zIndexOffset: 100,
+      });
+
+      const matchingDays = (days || []).filter(
+        (d) => d.fromStop === stop.id || d.toStop === stop.id,
+      );
+      const popupEl = document.createElement("div");
+      popupEl.className = "harbor-popup";
+      const title = document.createElement("strong");
+      title.textContent = stop.name;
+      const note = document.createElement("p");
+      note.textContent = stop.note || "";
+      popupEl.append(title, note);
+
+      if (matchingDays.length > 0 && onSelectDay) {
+        const actions = document.createElement("div");
+        actions.className = "harbor-popup-actions";
+        for (const day of matchingDays) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "harbor-jump-btn";
+          btn.textContent = `Open Day ${day.dayNumber}`;
+          btn.addEventListener("click", () => {
+            map.closePopup();
+            onSelectDay(day.id);
+          });
+          actions.append(btn);
+        }
+        popupEl.append(actions);
+      }
+
+      marker.bindPopup(popupEl, { maxWidth: 220 });
+      stopGroup.addLayer(marker);
+    }
   }
 
   function clearPastDays() {
@@ -183,36 +283,54 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
     if (!entry) {
       const full = L.polyline(decoded.coords, {
         color: rider.color,
-        weight: 1.5,
-        opacity: 0.3,
+        weight: 1.8,
+        opacity: 0.32,
+        renderer: sharedCanvas,
+        interactive: false,
+      });
+      const casing = L.polyline([], {
+        color: "#061219",
+        weight: 5.5,
+        opacity: 0.65,
         renderer: sharedCanvas,
         interactive: false,
       });
       const progress = L.polyline([], {
         color: rider.color,
-        weight: 2.8,
-        opacity: 0.96,
+        weight: 3.1,
+        opacity: 0.98,
+        renderer: sharedCanvas,
+        interactive: false,
+      });
+      const tipCasing = L.polyline([], {
+        color: "#061219",
+        weight: 5.5,
+        opacity: 0.65,
         renderer: sharedCanvas,
         interactive: false,
       });
       const tip = L.polyline([], {
         color: rider.color,
-        weight: 2.8,
-        opacity: 0.96,
+        weight: 3.1,
+        opacity: 0.98,
         renderer: sharedCanvas,
         interactive: false,
       });
       entry = {
         rider,
         full,
+        casing,
         progress,
+        tipCasing,
         tip,
         builtCoords: [],
         lastIndex: -1,
         decoded,
       };
       activeTracks.set(rider.id, entry);
+      activeRouteGroup.addLayer(casing);
       activeRouteGroup.addLayer(progress);
+      activeRouteGroup.addLayer(tipCasing);
       activeRouteGroup.addLayer(tip);
       if (showFullRoutes) fullRouteGroup.addLayer(full);
     } else if (entry.decoded !== decoded) {
@@ -220,7 +338,9 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
       entry.full.setLatLngs(decoded.coords);
       entry.builtCoords = [];
       entry.lastIndex = -1;
+      entry.casing.setLatLngs([]);
       entry.progress.setLatLngs([]);
+      entry.tipCasing.setLatLngs([]);
       entry.tip.setLatLngs([]);
     }
     return entry;
@@ -235,7 +355,9 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
     const markerRec = ensureRiderMarker(rider);
 
     if (!visible || !state) {
+      if (activeRouteGroup.hasLayer(entry.casing)) activeRouteGroup.removeLayer(entry.casing);
       if (activeRouteGroup.hasLayer(entry.progress)) activeRouteGroup.removeLayer(entry.progress);
+      if (activeRouteGroup.hasLayer(entry.tipCasing)) activeRouteGroup.removeLayer(entry.tipCasing);
       if (activeRouteGroup.hasLayer(entry.tip)) activeRouteGroup.removeLayer(entry.tip);
       if (fullRouteGroup.hasLayer(entry.full)) fullRouteGroup.removeLayer(entry.full);
       if (markerRec.visible) {
@@ -245,7 +367,9 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
       return;
     }
 
+    if (!activeRouteGroup.hasLayer(entry.casing)) activeRouteGroup.addLayer(entry.casing);
     if (!activeRouteGroup.hasLayer(entry.progress)) activeRouteGroup.addLayer(entry.progress);
+    if (!activeRouteGroup.hasLayer(entry.tipCasing)) activeRouteGroup.addLayer(entry.tipCasing);
     if (!activeRouteGroup.hasLayer(entry.tip)) activeRouteGroup.addLayer(entry.tip);
     if (showFullRoutes && !fullRouteGroup.hasLayer(entry.full)) fullRouteGroup.addLayer(entry.full);
     else if (!showFullRoutes && fullRouteGroup.hasLayer(entry.full)) fullRouteGroup.removeLayer(entry.full);
@@ -262,8 +386,10 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
       if (entry.lastIndex !== -1) {
         entry.builtCoords = [];
         entry.lastIndex = -1;
+        entry.casing.setLatLngs([]);
         entry.progress.setLatLngs([]);
       }
+      entry.tipCasing.setLatLngs([]);
       entry.tip.setLatLngs([]);
       return;
     }
@@ -273,11 +399,13 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
       for (let i = entry.lastIndex + 1; i <= state.index; i += 1) {
         const pt = decoded.coords[i];
         entry.builtCoords.push(pt);
+        entry.casing.addLatLng(pt);
         entry.progress.addLatLng(pt);
       }
       entry.lastIndex = state.index;
     } else if (state.index !== entry.lastIndex) {
       entry.builtCoords = decoded.coords.slice(0, state.index + 1);
+      entry.casing.setLatLngs(entry.builtCoords);
       entry.progress.setLatLngs(entry.builtCoords);
       entry.lastIndex = state.index;
     }
@@ -285,8 +413,11 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
     // Live 2-point tip segment keeps the trail seamlessly attached to the moving marker
     const anchor = decoded.coords[state.index];
     if (anchor && (anchor[0] !== state.lat || anchor[1] !== state.lon)) {
-      entry.tip.setLatLngs([anchor, [state.lat, state.lon]]);
+      const tipCoords = [anchor, [state.lat, state.lon]];
+      entry.tipCasing.setLatLngs(tipCoords);
+      entry.tip.setLatLngs(tipCoords);
     } else {
+      entry.tipCasing.setLatLngs([]);
       entry.tip.setLatLngs([]);
     }
   }
@@ -294,7 +425,9 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
   function hideRider(riderId) {
     const entry = activeTracks.get(riderId);
     if (entry) {
+      activeRouteGroup.removeLayer(entry.casing);
       activeRouteGroup.removeLayer(entry.progress);
+      activeRouteGroup.removeLayer(entry.tipCasing);
       activeRouteGroup.removeLayer(entry.tip);
       fullRouteGroup.removeLayer(entry.full);
     }
@@ -447,7 +580,8 @@ export function createMapRenderer(containerId, { initialBounds, onUserCameraMove
   return {
     map,
     sharedCanvas,
-    baseLayer,
+    setBasemap,
+    renderHarborStops,
     clearActiveDayTracks,
     clearPastDays,
     setDayBackgroundRoute,

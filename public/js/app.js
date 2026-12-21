@@ -61,6 +61,7 @@ const dom = {
   estimatedFootnote: document.querySelector("#estimated-footnote"),
   timeModeRow: document.querySelector("#time-mode-row"),
   timeModeSelect: document.querySelector("#time-mode-select"),
+  basemapSelect: document.querySelector("#basemap-select"),
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
   speedSelect: document.querySelector("#speed-select"),
@@ -524,6 +525,12 @@ function bindEvents() {
     syncUrl(false);
   });
 
+  dom.basemapSelect.addEventListener("change", () => {
+    state.basemap = dom.basemapSelect.value;
+    renderer?.setBasemap(state.basemap);
+    syncUrl(false);
+  });
+
   dom.optFullRoute.addEventListener("change", () => {
     renderer?.setShowFullRoutes(dom.optFullRoute.checked);
     if (state.activeDay === "all") {
@@ -610,13 +617,21 @@ async function init() {
 
     populateDaySelect(dom.daySelect, catalog, state.activeDay);
     populateSpeedSelect(dom.speedSelect, state.speed);
+    dom.basemapSelect.value = state.basemap;
 
     renderer = createMapRenderer("map", {
       initialBounds: getCurrentDayBounds(),
+      initialBasemap: state.basemap,
       onUserCameraMove: () => {
         if (state.follow) setFollow(false);
       },
+      onSelectDay: (dayId) => {
+        if (dayId !== state.activeDay) {
+          activateView(dayId, { pushHistory: true }).catch((err) => setStatus(err.message));
+        }
+      },
     });
+    renderer.renderHarborStops(catalog.stops, catalog.days);
     setFollow(state.follow);
 
     await activateView(state.activeDay, {

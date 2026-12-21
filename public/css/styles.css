@@ -727,6 +727,78 @@ button:disabled {
   display: none;
 }
 
+/* Harbor waypoint markers */
+.harbor-marker-icon {
+  border: 0;
+  background: transparent;
+}
+
+.harbor-pin {
+  position: relative;
+  width: 10px;
+  height: 10px;
+}
+
+.harbor-dot {
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0e2430;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.harbor-label {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(11, 20, 27, 0.78);
+  color: #dbe9ee;
+  font-size: 0.62rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.harbor-popup {
+  font-family: inherit;
+  color: #102029;
+  font-size: 0.78rem;
+}
+
+.harbor-popup strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.84rem;
+}
+
+.harbor-popup p {
+  margin: 0 0 8px;
+  color: #3d5563;
+  font-size: 0.73rem;
+}
+
+.harbor-popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.harbor-jump-btn {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: #0e6f8c;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .leaflet-control-attribution {
   font-size: 9px !important;
 }

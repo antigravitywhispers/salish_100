@@ -66,7 +66,7 @@ def distance_meters(lat1, lon1, lat2, lon2):
 
 
 def parse_gpx(path):
-    """Parse GPX track points while stripping private extensions (e.g., heart rate, elevation)."""
+    """Parse GPX track points including optional heart-rate extension values (30-230 bpm)."""
     root = ET.parse(path).getroot()
     if local_name(root.tag) != "gpx":
         raise ValueError(f"{path.name}: root element is not <gpx>")
@@ -83,7 +83,16 @@ def parse_gpx(path):
         ts = parse_iso_timestamp(time_el.text) if time_el is not None else None
         if time_el is not None and ts is None:
             raise ValueError(f"{path.name}: invalid timestamp {time_el.text!r}")
-        points.append([lat, lon, ts])
+        hr_val = None
+        for sub in el.iter():
+            if local_name(sub.tag) == "hr" and sub.text:
+                raw_hr = sub.text.strip()
+                if raw_hr.isdigit():
+                    parsed_hr = int(raw_hr)
+                    if 30 <= parsed_hr <= 230:
+                        hr_val = parsed_hr
+                        break
+        points.append([lat, lon, ts, hr_val])
 
     if len(points) < 2:
         raise ValueError(f"{path.name}: fewer than 2 track points")
@@ -218,13 +227,17 @@ def encode_delta_track(points):
     dlon = [lon_q[0]] + [lon_q[i] - lon_q[i - 1] for i in range(1, len(lon_q))]
     dt = [0] + [ts_i[i] - ts_i[i - 1] for i in range(1, len(ts_i))]
 
-    return {
+    payload = {
         "scale": COORD_SCALE,
         "t0": t0,
         "lat": dlat,
         "lon": dlon,
         "dt": dt,
     }
+    hrs = [(p[3] if len(p) > 3 and p[3] is not None else 0) for p in points]
+    if any(h > 0 for h in hrs):
+        payload["hr"] = hrs
+    return payload
 
 
 def compute_track_stats(points, dest_stop):
@@ -284,6 +297,8 @@ def compute_track_stats(points, dest_stop):
         [round(min(lats), 5), round(min(lons), 5)],
         [round(max(lats), 5), round(max(lons), 5)],
     ]
+    valid_hrs = [p[3] for p in points if len(p) > 3 and p[3] is not None and p[3] > 0]
+    has_hr = len(valid_hrs) > 0
 
     return {
         "rawPoints": len(points),
@@ -297,6 +312,8 @@ def compute_track_stats(points, dest_stop):
         "avgSpeedKt": round(avg_kt, 1),
         "movingAvgSpeedKt": round(moving_avg_kt, 1),
         "maxSpeedKt": round(max_speed_kt, 1),
+        "hasHr": has_hr,
+        **({"avgHr": int(round(sum(valid_hrs) / len(valid_hrs))), "maxHr": max(valid_hrs)} if has_hr else {}),
         "startCoord": [round(points[0][0], 5), round(points[0][1], 5)],
         "endCoord": [round(points[-1][0], 5), round(points[-1][1], 5)],
         "destDistanceKm": round(dest_dist_km, 2) if dest_dist_km is not None else None,
@@ -402,6 +419,7 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
                 "name": override.get("name", name),
                 "color": color.lower(),
                 "gear": gear,
+                "hasHr": False,
                 "totalDistanceNm": 0.0,
                 "totalDurationSeconds": 0,
                 "daysCompleted": 0,
@@ -456,6 +474,9 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
             profile["totalDistanceNm"] = round(profile["totalDistanceNm"] + stats["distanceNm"], 2)
             profile["totalDurationSeconds"] += stats["durationSeconds"]
             profile["daysCompleted"] += 1
+            if stats.get("hasHr"):
+                profile["hasHr"] = True
+                profile["maxHr"] = max(profile.get("maxHr", 0), stats.get("maxHr", 0))
 
             detail_pts = simplify_time_sync_rdp(points, detail_tolerance)
             overview_pts = simplify_time_sync_rdp(points, overview_tolerance)

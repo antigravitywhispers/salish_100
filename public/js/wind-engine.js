@@ -17,9 +17,23 @@ const CARDINALS_16 = [
   "W", "WNW", "NW", "NNW",
 ];
 
-// Slight preference for exposed on-water marine sensors over inland airports at comparable distance
-const AIRPORT_DISTANCE_WEIGHT = 1.35;
 const DEFAULT_MAX_GAP_SECONDS = 5400; // 90 min bracketing limit
+export const WIND_LOCAL_MAX_NM = 4.0;
+export const WIND_NEARBY_MAX_NM = 9.0;
+
+/**
+ * Classify how representative a wind sensor reading is based on distance from the sailors.
+ * Puget Sound winds vary sharply across channels and headlands, so distant sensors are flagged.
+ */
+export function classifySensorReliability(distanceNm) {
+  if (!Number.isFinite(distanceNm) || distanceNm <= WIND_LOCAL_MAX_NM) {
+    return { reliability: "local", reliabilityLabel: "Local" };
+  }
+  if (distanceNm <= WIND_NEARBY_MAX_NM) {
+    return { reliability: "nearby", reliabilityLabel: "Nearby" };
+  }
+  return { reliability: "distant", reliabilityLabel: "Far" };
+}
 
 export function degreesToCardinal(deg) {
   if (!Number.isFinite(deg) || deg < 0) return "Calm";
@@ -200,8 +214,8 @@ function finalizeReading(station, speedKt, gustKt, fromDeg, nearestDeltaSec) {
 }
 
 /**
- * Sample wind for the fleet's current geographic coordinates by picking the nearest active sensor
- * (preferring exposed marine buoys/piers slightly over inland airports at comparable distance).
+ * Sample wind for the fleet's current geographic coordinates by always selecting the strictly
+ * closest active sensor and tagging its proximity reliability (local / nearby / distant).
  */
 export function sampleFleetWind(windBundle, epochSeconds, lat, lon) {
   if (!windBundle || !Array.isArray(windBundle.stations) || windBundle.stations.length === 0) {
@@ -209,20 +223,22 @@ export function sampleFleetWind(windBundle, epochSeconds, lat, lon) {
   }
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
   let best = null;
-  let bestScore = Number.POSITIVE_INFINITY;
+  let bestDistNm = Number.POSITIVE_INFINITY;
 
   for (const station of windBundle.stations) {
     const reading = sampleStationWind(station, epochSeconds);
     if (!reading) continue;
     const distMeters = hasCoords ? distanceMeters(lat, lon, station.lat, station.lon) : 0;
     const distNm = distMeters / METERS_PER_NM;
-    const weight = station.kind === "airport" ? AIRPORT_DISTANCE_WEIGHT : 1.0;
-    const score = distNm * weight;
-    if (score < bestScore) {
-      bestScore = score;
+    if (distNm < bestDistNm) {
+      bestDistNm = distNm;
+      const roundedDist = Math.round(distNm * 10) / 10;
+      const rel = classifySensorReliability(roundedDist);
       best = {
         ...reading,
-        distanceNm: Math.round(distNm * 10) / 10,
+        distanceNm: roundedDist,
+        reliability: rel.reliability,
+        reliabilityLabel: rel.reliabilityLabel,
       };
     }
   }

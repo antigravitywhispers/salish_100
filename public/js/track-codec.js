@@ -7,8 +7,21 @@ export const EARTH_RADIUS_METERS = 6_371_000;
 export const METERS_PER_NM = 1852;
 export const MPS_TO_KNOTS = 1.9438444924406;
 export const GAP_THRESHOLD_SECONDS = 120;
+const ROLLING_SPEED_WINDOW_SECONDS = 40;
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+
+/**
+ * Classify heart rate (beats per minute) into an endurance intensity zone for the HR gauge.
+ */
+export function classifyHeartRateZone(bpm) {
+  if (!Number.isFinite(bpm) || bpm <= 0) return { zone: "none", label: "--" };
+  if (bpm < 110) return { zone: "easy", label: "Easy" };
+  if (bpm < 130) return { zone: "aerobic", label: "Aerobic" };
+  if (bpm < 148) return { zone: "tempo", label: "Tempo" };
+  if (bpm < 164) return { zone: "threshold", label: "Threshold" };
+  return { zone: "peak", label: "Peak" };
+}
 
 export function distanceMeters(lat1, lon1, lat2, lon2) {
   const dLat = (lat2 - lat1) * DEG_TO_RAD;
@@ -66,7 +79,10 @@ export function decodeDeltaTrack(raw) {
   const times = new Float64Array(count);
   const cumDistM = new Float64Array(count);
   const speedsKt = new Float32Array(count);
+  const avgSpeedsKt = new Float32Array(count);
   const coords = new Array(count);
+  const hasRawHr = Array.isArray(raw.hr) && raw.hr.length === count;
+  const heartRates = hasRawHr ? new Uint8Array(count) : null;
 
   let accLat = 0;
   let accLon = 0;
@@ -83,6 +99,10 @@ export function decodeDeltaTrack(raw) {
     lons[i] = lon;
     times[i] = accTime;
     coords[i] = [lat, lon];
+    if (heartRates) {
+      const hrVal = Number(raw.hr[i]) || 0;
+      heartRates[i] = hrVal >= 30 && hrVal <= 230 ? hrVal : 0;
+    }
 
     if (i > 0) {
       const segM = distanceMeters(lats[i - 1], lons[i - 1], lat, lon);
@@ -115,6 +135,37 @@ export function decodeDeltaTrack(raw) {
     speedsKt[0] = speedsKt[1];
   }
 
+  // Compute a ~40-second centered rolling average speed (respecting GPS gaps) for steady on-map labels
+  let winLeft = 0;
+  let winRight = 0;
+  const halfWin = ROLLING_SPEED_WINDOW_SECONDS * 0.5;
+  for (let i = 0; i < count; i += 1) {
+    const t = times[i];
+    while (winLeft < i && t - times[winLeft] > halfWin) winLeft += 1;
+    while (winRight < count - 1 && times[winRight + 1] - t <= halfWin) winRight += 1;
+    // Clamp window to never span across a recording gap
+    let l = winLeft;
+    while (l < i) {
+      if (times[l + 1] - times[l] > GAP_THRESHOLD_SECONDS) {
+        l += 1;
+        winLeft = l;
+      } else {
+        break;
+      }
+    }
+    let r = i;
+    while (r < winRight && times[r + 1] - times[r] <= GAP_THRESHOLD_SECONDS) {
+      r += 1;
+    }
+    const spanDt = times[r] - times[l];
+    if (spanDt > 1) {
+      const spanDist = cumDistM[r] - cumDistM[l];
+      avgSpeedsKt[i] = Math.min(45, (spanDist / spanDt) * MPS_TO_KNOTS);
+    } else {
+      avgSpeedsKt[i] = speedsKt[i];
+    }
+  }
+
   return {
     riderId: raw.riderId ?? null,
     approximate: Boolean(raw.approximate),
@@ -124,6 +175,9 @@ export function decodeDeltaTrack(raw) {
     times,
     cumDistM,
     speedsKt,
+    avgSpeedsKt,
+    heartRates,
+    hasHr: Boolean(heartRates),
     coords,
     startEpoch: times[0],
     endEpoch: times[count - 1],

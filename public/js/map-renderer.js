@@ -200,6 +200,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   let showFullRoutes = false;
   let pinNames = true;
+  let showLabelSpeed = true;
+  let iconType = "windsurfer";
   const followCamera = createFollowCameraState();
 
   // Detect strictly user-initiated pan/zoom so programmatic camera updates never
@@ -263,18 +265,42 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     deoverlapRiderLabels();
   });
 
-  function createRiderMarkerIcon(rider) {
+  function formatRiderLabel(rider, state) {
+    if (showLabelSpeed && state?.active && !state?.inGap) {
+      const spd = Math.round(state.avgSpeedKt ?? state.speedKt ?? 0);
+      return `${rider.name} (${spd}kt)`;
+    }
+    return rider.name;
+  }
+
+  function buildWindsurferSvg(color) {
+    return `
+      <svg class="rider-surfer-svg" viewBox="0 0 28 28" aria-hidden="true">
+        <path d="M 3 22 Q 14 25 25 21.5 Q 15 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M 13 21.5 L 12 4.5 Q 22 9.5 23 19.5 L 13 20.2 Z" fill="${color}" stroke="#08141c" stroke-width="1.7" stroke-linejoin="round"/>
+        <line x1="12.5" y1="14.5" x2="21.5" y2="14.5" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="9.2" cy="11.2" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
+        <path d="M 9.6 13.5 L 11.4 15.2 L 10.6 20.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    `;
+  }
+
+  function createRiderMarkerIcon(rider, labelText = rider.name, facingWest = false) {
+    const isSurfer = iconType === "windsurfer";
+    const glyphHtml = isSurfer
+      ? `<span class="rider-pin-surfer${facingWest ? " is-facing-west" : ""}">${buildWindsurferSvg(rider.color)}</span>`
+      : `<span class="rider-pin-dot" style="background:${rider.color}"></span>`;
     const html = `
-      <div class="rider-pin">
-        <span class="rider-pin-label${pinNames ? "" : " is-hidden"}">${escapeHtml(rider.name)}</span>
-        <span class="rider-pin-dot" style="background:${rider.color}"></span>
+      <div class="rider-pin${isSurfer ? " is-windsurfer" : ""}">
+        <span class="rider-pin-label${pinNames ? "" : " is-hidden"}">${escapeHtml(labelText)}</span>
+        ${glyphHtml}
       </div>
     `;
     return L.divIcon({
       className: "rider-marker-icon",
       html,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8],
+      iconSize: isSurfer ? [26, 26] : [16, 16],
+      iconAnchor: isSurfer ? [13, 20] : [8, 8],
     });
   }
 
@@ -290,6 +316,9 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       marker,
       visible: false,
       lastLatLng: null,
+      lastState: null,
+      lastLabelText: rider.name,
+      lastFacingWest: false,
     };
     riderMarkers.set(rider.id, record);
     return record;
@@ -503,12 +532,29 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     if (showFullRoutes && !fullRouteGroup.hasLayer(entry.full)) fullRouteGroup.addLayer(entry.full);
     else if (!showFullRoutes && fullRouteGroup.hasLayer(entry.full)) fullRouteGroup.removeLayer(entry.full);
 
-    // Update marker position
+    // Update marker position, label speed readout, and windsurfer tack orientation
     markerRec.lastLatLng = [state.lat, state.lon];
+    markerRec.lastState = state;
     markerRec.marker.setLatLng(markerRec.lastLatLng);
     if (!markerRec.visible) {
       markerGroup.addLayer(markerRec.marker);
       markerRec.visible = true;
+    }
+    const nextLabel = formatRiderLabel(rider, state);
+    const markerEl = markerRec.marker.getElement();
+    if (markerEl) {
+      if (nextLabel !== markerRec.lastLabelText) {
+        const lbl = markerEl.querySelector(".rider-pin-label");
+        if (lbl) lbl.textContent = nextLabel;
+        markerRec.lastLabelText = nextLabel;
+      }
+      if (iconType === "windsurfer" && state.active && Number.isFinite(state.bearingDeg)) {
+        const facingWest = state.bearingDeg > 180 && state.bearingDeg < 355;
+        if (facingWest !== markerRec.lastFacingWest) {
+          markerEl.querySelector(".rider-pin-surfer")?.classList.toggle("is-facing-west", facingWest);
+          markerRec.lastFacingWest = facingWest;
+        }
+      }
     }
 
     if (!state.started) {
@@ -580,6 +626,29 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   function setPinNames(enabled) {
     pinNames = Boolean(enabled);
     mapEl.classList.toggle("hide-rider-labels", !pinNames);
+    if (pinNames) deoverlapRiderLabels();
+  }
+
+  function setShowLabelSpeed(enabled) {
+    showLabelSpeed = Boolean(enabled);
+    for (const rec of riderMarkers.values()) {
+      const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
+      rec.lastLabelText = nextLabel;
+      const lbl = rec.marker.getElement()?.querySelector(".rider-pin-label");
+      if (lbl) lbl.textContent = nextLabel;
+    }
+    if (pinNames) deoverlapRiderLabels();
+  }
+
+  function setIconType(nextType) {
+    const normalized = nextType === "dot" ? "dot" : "windsurfer";
+    if (iconType === normalized) return;
+    iconType = normalized;
+    for (const rec of riderMarkers.values()) {
+      const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
+      rec.lastLabelText = nextLabel;
+      rec.marker.setIcon(createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest));
+    }
     if (pinNames) deoverlapRiderLabels();
   }
 
@@ -735,6 +804,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     hideRider,
     setShowFullRoutes,
     setPinNames,
+    setShowLabelSpeed,
+    setIconType,
     deoverlapRiderLabels,
     followPositions,
     fitBounds,

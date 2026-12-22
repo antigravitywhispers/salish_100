@@ -50,172 +50,182 @@
               <span id="leg-banner-route" class="leg-banner-route"></span>
             </div>
 
-            <aside id="voyage-hud" class="voyage-hud" aria-labelledby="hud-heading" hidden>
-              <div class="hud-header">
-                <h2 id="hud-heading">Sailors</h2>
-                <button
-                  id="hud-toggle"
-                  type="button"
-                  class="hud-collapse-btn"
-                  aria-label="Expand live sailor status"
-                  aria-expanded="false"
-                  aria-controls="hud-body"
-                >+</button>
-              </div>
-              <div id="hud-body" class="hud-body" hidden>
-                <ol id="hud-list" class="hud-list"></ol>
-                <p id="hud-empty" class="hud-empty" hidden>No sailors selected.</p>
-              </div>
-            </aside>
-
-            <div
-              id="sun-dial"
-              class="sun-dial"
-              data-phase="morning"
-              aria-label="Time of day and sun position"
-              hidden
-            >
-              <svg class="sun-dial-svg" viewBox="0 0 200 100" role="img" aria-hidden="true">
-                <defs>
-                  <linearGradient id="sun-dial-sky-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--dial-sky-top)"/>
-                    <stop offset="62%" stop-color="var(--dial-sky-mid)"/>
-                    <stop offset="100%" stop-color="var(--dial-sky-horizon)"/>
-                  </linearGradient>
-                  <radialGradient id="sun-dial-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#fff6c7" stop-opacity="1"/>
-                    <stop offset="55%" stop-color="#ffd15c" stop-opacity="0.88"/>
-                    <stop offset="100%" stop-color="#ff9d2e" stop-opacity="0"/>
-                  </radialGradient>
-                  <clipPath id="sun-dial-dome-clip">
-                    <path d="M 24 82 A 76 76 0 0 1 176 82 Z"/>
-                  </clipPath>
-                </defs>
-
-                <!-- Semicircular sky dome -->
-                <path class="sun-dial-dome" d="M 24 82 A 76 76 0 0 1 176 82 Z" fill="url(#sun-dial-sky-grad)"/>
-
-                <!-- Subtle dusk/night starfield -->
-                <g class="sun-dial-stars" clip-path="url(#sun-dial-dome-clip)">
-                  <circle cx="56" cy="48" r="1.0"/>
-                  <circle cx="76" cy="30" r="1.2"/>
-                  <circle cx="102" cy="24" r="1.0"/>
-                  <circle cx="128" cy="32" r="1.1"/>
-                  <circle cx="146" cy="50" r="1.0"/>
-                  <circle cx="88" cy="52" r="0.8"/>
-                  <circle cx="118" cy="48" r="0.9"/>
-                </g>
-
-                <!-- Celestial sun arc track -->
-                <path class="sun-dial-track" d="M 36.6 73.1 A 64 64 0 0 1 163.4 73.1"/>
-
-                <!-- Majora-inspired hour tick marks (6A..9P centered on 1P solar noon) -->
-                <g class="sun-dial-ticks">
-                  <line x1="31.6" y1="59.5" x2="25.9" y2="57.6"/>
-                  <line x1="52.8" y1="27.7" x2="48.8" y2="23.1"/>
-                  <line x1="87.2" y1="11.1" x2="86.1" y2="5.2"/>
-                  <line x1="125.2" y1="14.6" x2="127.3" y2="8.9"/>
-                  <line x1="156.2" y1="36.9" x2="160.8" y2="33.2"/>
-                  <line x1="171.3" y1="72.0" x2="177.2" y2="71.1"/>
-                </g>
-
-                <g class="sun-dial-hour-labels">
-                  <text x="52.5" y="66.3">6A</text>
-                  <text x="67.2" y="44.3">9A</text>
-                  <text x="91.1" y="32.8">12P</text>
-                  <text x="117.5" y="35.2">3P</text>
-                  <text x="139.0" y="50.7">6P</text>
-                  <text x="149.5" y="75.0">9P</text>
-                </g>
-
-                <!-- Sweeping golden time pointer -->
-                <g id="sun-dial-needle" class="sun-dial-needle" transform="rotate(0 100 82)">
-                  <line x1="100" y1="82" x2="100" y2="23"/>
-                  <polygon points="100,17 97.2,24.5 102.8,24.5"/>
-                </g>
-
-                <!-- Sun & Crescent Moon orbs clipped smoothly to sky dome -->
-                <g clip-path="url(#sun-dial-dome-clip)">
-                  <g id="sun-dial-moon" class="sun-dial-moon" transform="translate(154 70)" opacity="0">
-                    <circle cx="0" cy="0" r="6.2" fill="#e8eff7"/>
-                    <circle cx="3.1" cy="-1.6" r="5.3" fill="var(--dial-sky-mid)"/>
-                  </g>
-                  <g id="sun-dial-sun" class="sun-dial-sun" transform="translate(100 18)" opacity="1">
-                    <circle cx="0" cy="0" r="12" fill="url(#sun-dial-glow)"/>
-                    <g class="sun-dial-rays">
-                      <line x1="0" y1="-9.5" x2="0" y2="-6.5"/>
-                      <line x1="0" y1="6.5" x2="0" y2="9.5"/>
-                      <line x1="-9.5" y1="0" x2="-6.5" y2="0"/>
-                      <line x1="6.5" y1="0" x2="9.5" y2="0"/>
-                      <line x1="-6.8" y1="-6.8" x2="-4.7" y2="-4.7"/>
-                      <line x1="4.7" y1="4.7" x2="6.8" y2="6.8"/>
-                      <line x1="6.8" y1="-6.8" x2="4.7" y2="-4.7"/>
-                      <line x1="-4.7" y1="4.7" x2="-6.8" y2="6.8"/>
-                    </g>
-                    <circle cx="0" cy="0" r="5.4" fill="#ffe68a" stroke="#f5a623" stroke-width="1.2"/>
-                  </g>
-                </g>
-
-                <!-- Outer bronze clockwork bezel & Puget Sound horizon line -->
-                <path class="sun-dial-bezel-outer" d="M 21 82 A 79 79 0 0 1 179 82"/>
-                <path class="sun-dial-bezel-inner" d="M 26 82 A 74 74 0 0 1 174 82"/>
-                <path class="sun-dial-horizon" d="M 18 82 Q 59 79.5 100 82 T 182 82"/>
-
-                <!-- Majora-style central diamond day emblem -->
-                <g class="sun-dial-emblem">
-                  <polygon points="100,66 116,81 100,96 84,81"/>
-                  <text id="sun-dial-day" x="100" y="84.5">D1</text>
-                </g>
-              </svg>
-              <div class="sun-dial-readout">
-                <span id="sun-dial-time" class="sun-dial-time">--:--</span>
-                <span class="sun-dial-sep" aria-hidden="true">·</span>
-                <span id="sun-dial-phase" class="sun-dial-phase">Morning</span>
-              </div>
+            <div class="map-hud-stack">
+              <aside id="voyage-hud" class="voyage-hud" aria-labelledby="hud-heading" hidden>
+                <div class="hud-header">
+                  <h2 id="hud-heading">Sailors</h2>
+                  <button
+                    id="hud-toggle"
+                    type="button"
+                    class="hud-collapse-btn"
+                    aria-label="Expand live sailor status"
+                    aria-expanded="false"
+                    aria-controls="hud-body"
+                  >+</button>
+                </div>
+                <div id="hud-body" class="hud-body" hidden>
+                  <ol id="hud-list" class="hud-list"></ol>
+                  <p id="hud-empty" class="hud-empty" hidden>No sailors selected.</p>
+                </div>
+              </aside>
+              <div id="hr-panel" class="hr-panel" aria-label="Sailor heart rate gauges" hidden></div>
             </div>
 
-            <div
-              id="wind-gauge"
-              class="wind-gauge"
-              data-tier="calm"
-              aria-label="Historical wind direction and speed"
-              hidden
-            >
-              <svg class="wind-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
-                <circle class="wind-gauge-disc" cx="50" cy="50" r="44"/>
-                <circle class="wind-gauge-ring-outer" cx="50" cy="50" r="44"/>
-                <circle class="wind-gauge-ring-inner" cx="50" cy="50" r="37"/>
-                <g class="wind-gauge-ticks">
-                  <line x1="50" y1="6" x2="50" y2="11"/>
-                  <line x1="94" y1="50" x2="89" y2="50"/>
-                  <line x1="50" y1="94" x2="50" y2="89"/>
-                  <line x1="6" y1="50" x2="11" y2="50"/>
-                  <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
-                  <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
-                  <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
-                  <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
-                </g>
-                <g class="wind-gauge-cardinals">
-                  <text x="50" y="19.5">N</text>
-                  <text x="81.5" y="52.5">E</text>
-                  <text x="50" y="85.5">S</text>
-                  <text x="18.5" y="52.5">W</text>
-                </g>
-                <circle id="wind-gauge-calm-dot" class="wind-gauge-calm-dot" cx="50" cy="50" r="5"/>
-                <!-- Wind flow vector: rotated to flowDeg (upwind tail at bottom, downwind arrowhead pointing in blow direction) -->
-                <g id="wind-gauge-arrow" class="wind-gauge-arrow" transform="rotate(0 50 50)">
-                  <line class="wind-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
-                  <circle class="wind-arrow-tail" cx="50" cy="73" r="3.4"/>
-                  <polygon class="wind-arrow-head" points="50,21 43,34 50,30.5 57,34"/>
-                </g>
-              </svg>
-              <div class="wind-gauge-readout">
-                <div class="wind-gauge-primary">
-                  <span id="wind-gauge-speed" class="wind-gauge-speed">-- kt</span>
-                  <span id="wind-gauge-dir" class="wind-gauge-dir"></span>
+            <div class="map-instruments">
+              <div
+                id="wind-gauge"
+                class="wind-gauge"
+                data-tier="calm"
+                data-reliability="local"
+                aria-label="Historical wind direction and speed"
+                hidden
+              >
+                <svg class="wind-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
+                  <circle class="wind-gauge-disc" cx="50" cy="50" r="44"/>
+                  <circle class="wind-gauge-ring-outer" cx="50" cy="50" r="44"/>
+                  <circle class="wind-gauge-ring-inner" cx="50" cy="50" r="37"/>
+                  <g class="wind-gauge-ticks">
+                    <line x1="50" y1="6" x2="50" y2="11"/>
+                    <line x1="94" y1="50" x2="89" y2="50"/>
+                    <line x1="50" y1="94" x2="50" y2="89"/>
+                    <line x1="6" y1="50" x2="11" y2="50"/>
+                    <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
+                    <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
+                    <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
+                    <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
+                  </g>
+                  <g class="wind-gauge-cardinals">
+                    <text x="50" y="19.5">N</text>
+                    <text x="81.5" y="52.5">E</text>
+                    <text x="50" y="85.5">S</text>
+                    <text x="18.5" y="52.5">W</text>
+                  </g>
+                  <circle id="wind-gauge-calm-dot" class="wind-gauge-calm-dot" cx="50" cy="50" r="5"/>
+                  <!-- Wind flow vector: rotated to flowDeg (upwind tail at bottom, downwind arrowhead pointing in blow direction) -->
+                  <g id="wind-gauge-arrow" class="wind-gauge-arrow" transform="rotate(0 50 50)">
+                    <line class="wind-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
+                    <circle class="wind-arrow-tail" cx="50" cy="73" r="3.4"/>
+                    <polygon class="wind-arrow-head" points="50,21 43,34 50,30.5 57,34"/>
+                  </g>
+                </svg>
+                <div class="wind-gauge-readout">
+                  <div class="wind-gauge-primary">
+                    <span id="wind-gauge-speed" class="wind-gauge-speed">-- kt</span>
+                    <span id="wind-gauge-dir" class="wind-gauge-dir"></span>
+                  </div>
+                  <span id="wind-gauge-gust" class="wind-gauge-gust" hidden></span>
+                  <div class="wind-gauge-meta">
+                    <span class="wind-rel-dot" aria-hidden="true"></span>
+                    <span id="wind-gauge-station" class="wind-gauge-station"></span>
+                    <span id="wind-gauge-dist" class="wind-gauge-dist"></span>
+                  </div>
                 </div>
-                <span id="wind-gauge-gust" class="wind-gauge-gust" hidden></span>
-                <span id="wind-gauge-station" class="wind-gauge-station"></span>
+              </div>
+
+              <div
+                id="sun-dial"
+                class="sun-dial"
+                data-phase="morning"
+                aria-label="Time of day and sun position"
+                hidden
+              >
+                <svg class="sun-dial-svg" viewBox="0 0 200 100" role="img" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sun-dial-sky-grad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="var(--dial-sky-top)"/>
+                      <stop offset="62%" stop-color="var(--dial-sky-mid)"/>
+                      <stop offset="100%" stop-color="var(--dial-sky-horizon)"/>
+                    </linearGradient>
+                    <radialGradient id="sun-dial-glow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="#fff6c7" stop-opacity="1"/>
+                      <stop offset="55%" stop-color="#ffd15c" stop-opacity="0.88"/>
+                      <stop offset="100%" stop-color="#ff9d2e" stop-opacity="0"/>
+                    </radialGradient>
+                    <clipPath id="sun-dial-dome-clip">
+                      <path d="M 24 82 A 76 76 0 0 1 176 82 Z"/>
+                    </clipPath>
+                  </defs>
+
+                  <!-- Semicircular sky dome -->
+                  <path class="sun-dial-dome" d="M 24 82 A 76 76 0 0 1 176 82 Z" fill="url(#sun-dial-sky-grad)"/>
+
+                  <!-- Subtle dusk/night starfield -->
+                  <g class="sun-dial-stars" clip-path="url(#sun-dial-dome-clip)">
+                    <circle cx="56" cy="48" r="1.0"/>
+                    <circle cx="76" cy="30" r="1.2"/>
+                    <circle cx="102" cy="24" r="1.0"/>
+                    <circle cx="128" cy="32" r="1.1"/>
+                    <circle cx="146" cy="50" r="1.0"/>
+                    <circle cx="88" cy="52" r="0.8"/>
+                    <circle cx="118" cy="48" r="0.9"/>
+                  </g>
+
+                  <!-- Celestial sun arc track -->
+                  <path class="sun-dial-track" d="M 36.6 73.1 A 64 64 0 0 1 163.4 73.1"/>
+
+                  <!-- Majora-inspired hour tick marks (6A..9P centered on 1P solar noon) -->
+                  <g class="sun-dial-ticks">
+                    <line x1="31.6" y1="59.5" x2="25.9" y2="57.6"/>
+                    <line x1="52.8" y1="27.7" x2="48.8" y2="23.1"/>
+                    <line x1="87.2" y1="11.1" x2="86.1" y2="5.2"/>
+                    <line x1="125.2" y1="14.6" x2="127.3" y2="8.9"/>
+                    <line x1="156.2" y1="36.9" x2="160.8" y2="33.2"/>
+                    <line x1="171.3" y1="72.0" x2="177.2" y2="71.1"/>
+                  </g>
+
+                  <g class="sun-dial-hour-labels">
+                    <text x="52.5" y="66.3">6A</text>
+                    <text x="67.2" y="44.3">9A</text>
+                    <text x="91.1" y="32.8">12P</text>
+                    <text x="117.5" y="35.2">3P</text>
+                    <text x="139.0" y="50.7">6P</text>
+                    <text x="149.5" y="75.0">9P</text>
+                  </g>
+
+                  <!-- Sweeping golden time pointer -->
+                  <g id="sun-dial-needle" class="sun-dial-needle" transform="rotate(0 100 82)">
+                    <line x1="100" y1="82" x2="100" y2="23"/>
+                    <polygon points="100,17 97.2,24.5 102.8,24.5"/>
+                  </g>
+
+                  <!-- Sun & Crescent Moon orbs clipped smoothly to sky dome -->
+                  <g clip-path="url(#sun-dial-dome-clip)">
+                    <g id="sun-dial-moon" class="sun-dial-moon" transform="translate(154 70)" opacity="0">
+                      <circle cx="0" cy="0" r="6.2" fill="#e8eff7"/>
+                      <circle cx="3.1" cy="-1.6" r="5.3" fill="var(--dial-sky-mid)"/>
+                    </g>
+                    <g id="sun-dial-sun" class="sun-dial-sun" transform="translate(100 18)" opacity="1">
+                      <circle cx="0" cy="0" r="12" fill="url(#sun-dial-glow)"/>
+                      <g class="sun-dial-rays">
+                        <line x1="0" y1="-9.5" x2="0" y2="-6.5"/>
+                        <line x1="0" y1="6.5" x2="0" y2="9.5"/>
+                        <line x1="-9.5" y1="0" x2="-6.5" y2="0"/>
+                        <line x1="6.5" y1="0" x2="9.5" y2="0"/>
+                        <line x1="-6.8" y1="-6.8" x2="-4.7" y2="-4.7"/>
+                        <line x1="4.7" y1="4.7" x2="6.8" y2="6.8"/>
+                        <line x1="6.8" y1="-6.8" x2="4.7" y2="-4.7"/>
+                        <line x1="-4.7" y1="4.7" x2="-6.8" y2="6.8"/>
+                      </g>
+                      <circle cx="0" cy="0" r="5.4" fill="#ffe68a" stroke="#f5a623" stroke-width="1.2"/>
+                    </g>
+                  </g>
+
+                  <!-- Outer bronze clockwork bezel & Puget Sound horizon line -->
+                  <path class="sun-dial-bezel-outer" d="M 21 82 A 79 79 0 0 1 179 82"/>
+                  <path class="sun-dial-bezel-inner" d="M 26 82 A 74 74 0 0 1 174 82"/>
+                  <path class="sun-dial-horizon" d="M 18 82 Q 59 79.5 100 82 T 182 82"/>
+
+                  <!-- Majora-style central diamond day emblem -->
+                  <g class="sun-dial-emblem">
+                    <polygon points="100,66 116,81 100,96 84,81"/>
+                    <text id="sun-dial-day" x="100" y="84.5">D1</text>
+                  </g>
+                </svg>
+                <div class="sun-dial-readout">
+                  <span id="sun-dial-time" class="sun-dial-time">--:--</span>
+                  <span class="sun-dial-sep" aria-hidden="true">·</span>
+                  <span id="sun-dial-phase" class="sun-dial-phase">Morning</span>
+                </div>
               </div>
             </div>
 
@@ -355,6 +365,14 @@
                 </select>
               </div>
 
+              <div class="setting-row">
+                <label for="icon-type-select">Sailor icon</label>
+                <select id="icon-type-select">
+                  <option value="windsurfer" selected>Windsurfer</option>
+                  <option value="dot">Dot</option>
+                </select>
+              </div>
+
               <label class="toggle-row" for="opt-full-route">
                 <input id="opt-full-route" type="checkbox">
                 <span>Show full route lines</span>
@@ -363,6 +381,11 @@
               <label class="toggle-row" for="opt-pin-names">
                 <input id="opt-pin-names" type="checkbox" checked>
                 <span>Show sailor name labels</span>
+              </label>
+
+              <label class="toggle-row" for="opt-label-speed">
+                <input id="opt-label-speed" type="checkbox" checked>
+                <span>Show speed on sailor labels</span>
               </label>
 
               <label class="toggle-row" for="opt-sun-dial">

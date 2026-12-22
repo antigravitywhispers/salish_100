@@ -27,6 +27,7 @@ import {
   bindMobileViewportLock,
   createTimelineScrubber,
   populateDaySelect,
+  renderHeartRateGauges,
   renderRiderCards,
   renderVoyageHud,
 } from "./ui-controls.js";
@@ -38,6 +39,9 @@ const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
 const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
+const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
+const LABEL_SPEED_STORAGE_KEY = "salish-label-speed";
+const HR_RIDERS_STORAGE_KEY = "salish-hr-riders";
 const OPENING_TITLE_CARD_MS = 2300;
 const INTER_DAY_TITLE_CARD_MS = 3700;
 
@@ -57,6 +61,7 @@ const dom = {
   hudBody: document.querySelector("#hud-body"),
   hudList: document.querySelector("#hud-list"),
   hudEmpty: document.querySelector("#hud-empty"),
+  hrPanel: document.querySelector("#hr-panel"),
   sunDial: document.querySelector("#sun-dial"),
   sunDialNeedle: document.querySelector("#sun-dial-needle"),
   sunDialSun: document.querySelector("#sun-dial-sun"),
@@ -70,6 +75,7 @@ const dom = {
   windGaugeDir: document.querySelector("#wind-gauge-dir"),
   windGaugeGust: document.querySelector("#wind-gauge-gust"),
   windGaugeStation: document.querySelector("#wind-gauge-station"),
+  windGaugeDist: document.querySelector("#wind-gauge-dist"),
   dayTitleCard: document.querySelector("#day-title-card"),
   titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
   titleCardDay: document.querySelector("#title-card-day"),
@@ -97,8 +103,10 @@ const dom = {
   timeModeRow: document.querySelector("#time-mode-row"),
   timeModeSelect: document.querySelector("#time-mode-select"),
   basemapSelect: document.querySelector("#basemap-select"),
+  iconTypeSelect: document.querySelector("#icon-type-select"),
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
+  optLabelSpeed: document.querySelector("#opt-label-speed"),
   optSunDial: document.querySelector("#opt-sun-dial"),
   optWindGauge: document.querySelector("#opt-wind-gauge"),
   optDayTitles: document.querySelector("#opt-day-titles"),
@@ -117,7 +125,10 @@ const state = {
   activeDay: "all",
   mode: "absolute",
   visibleRiders: new Set(),
+  hrRiders: new Set(),
   basemap: "satellite-labels",
+  iconType: "windsurfer",
+  labelSpeedEnabled: true,
   follow: true,
   sunDialEnabled: true,
   windOverlayEnabled: true,
@@ -365,13 +376,17 @@ function updateWindGauge(epochSeconds, positions) {
   const speedLabel = reading.calm ? "Calm" : `${Math.round(reading.speedKt)} kt`;
   const dirLabel = reading.calm ? "" : reading.cardinal;
   const gustLabel = !reading.calm && reading.gustKt > 0 ? `G ${Math.round(reading.gustKt)} kt` : "";
-  const key = `${reading.stationId}|${speedLabel}|${dirLabel}|${gustLabel}|${reading.flowDeg}|${reading.tier}|${reading.hasDirection ? 1 : 0}`;
+  const distText = Number.isFinite(reading.distanceNm) ? `${reading.distanceNm.toFixed(1)}nm` : "";
+  const farTag = reading.reliability === "distant" ? " · far" : "";
+  const distSuffix = distText ? `· ${distText}${farTag}` : "";
+  const key = `${reading.stationId}|${speedLabel}|${dirLabel}|${gustLabel}|${reading.flowDeg}|${reading.tier}|${reading.hasDirection ? 1 : 0}|${reading.reliability}|${distText}`;
   if (dom.windGauge.hidden) dom.windGauge.hidden = false;
   if (key === state.lastWindKey) return;
   state.lastWindKey = key;
 
   dom.windGauge.dataset.tier = reading.tier;
   dom.windGauge.dataset.hasDir = reading.hasDirection ? "1" : "0";
+  dom.windGauge.dataset.reliability = reading.reliability || "local";
   dom.windGaugeArrow?.setAttribute("transform", `rotate(${reading.flowDeg} 50 50)`);
   if (dom.windGaugeSpeed) dom.windGaugeSpeed.textContent = speedLabel;
   if (dom.windGaugeDir) dom.windGaugeDir.textContent = dirLabel;
@@ -380,11 +395,12 @@ function updateWindGauge(epochSeconds, positions) {
     dom.windGaugeGust.hidden = !gustLabel;
   }
   if (dom.windGaugeStation) dom.windGaugeStation.textContent = reading.stationName;
+  if (dom.windGaugeDist) dom.windGaugeDist.textContent = distSuffix;
   dom.windGauge.setAttribute(
     "aria-label",
     reading.calm
-      ? `Historical wind calm at ${reading.stationName}`
-      : `Historical wind ${reading.speedKt} knots from ${reading.cardinal} at ${reading.stationName}`,
+      ? `Historical wind calm at ${reading.stationName} (${distText}, ${reading.reliabilityLabel})`
+      : `Historical wind ${reading.speedKt} knots from ${reading.cardinal} at ${reading.stationName} (${distText}, ${reading.reliabilityLabel})`,
   );
 }
 
@@ -595,6 +611,7 @@ function renderFrame(
   const span = Math.max(1, state.rangeEnd - state.rangeStart);
   const fraction = Math.max(0, Math.min(1, (state.currentTime - state.rangeStart) / span));
   const hudEntries = [];
+  const hrEntries = [];
   const activePositions = [];
   const leadPositions = [];
   const fallbackPositions = [];
@@ -664,6 +681,9 @@ function renderFrame(
             distanceNm: trackState.distanceNm,
             progress: computeLegProgress(trackState.lat, trackState.lon, fromStop, toStop),
           });
+          if (state.hrRiders.has(rider.id) && (decoded.hasHr || rider.hasHr)) {
+            hrEntries.push({ rider, hrBpm: trackState.hrBpm });
+          }
         }
       }
     }
@@ -721,6 +741,9 @@ function renderFrame(
             distanceNm: trackState.distanceNm,
             progress: computeLegProgress(trackState.lat, trackState.lon, fromStop, toStop),
           });
+          if (state.hrRiders.has(rider.id) && (decoded.hasHr || rider.hasHr)) {
+            hrEntries.push({ rider, hrBpm: trackState.hrBpm });
+          }
         }
       }
     }
@@ -773,6 +796,9 @@ function renderFrame(
       immediate: Boolean(scrubber?.isDragging()),
     });
   }
+
+  // Update per-racer heart rate gauges when any sailor has HR enabled
+  renderHeartRateGauges(dom.hrPanel, hrEntries);
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
   if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
@@ -889,6 +915,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   const { anyApproximate } = renderRiderCards(dom.riderList, state.catalog, {
     activeDay: dayId,
     visibleRiders: state.visibleRiders,
+    hrRiders: state.hrRiders,
     onToggleRider: (riderId, checked) => {
       if (checked) state.visibleRiders.add(riderId);
       else state.visibleRiders.delete(riderId);
@@ -898,6 +925,16 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
       }
       refreshTimelineBounds({ preserveTime: true });
       syncUrl(false);
+    },
+    onToggleHr: (riderId, checked) => {
+      if (checked) state.hrRiders.add(riderId);
+      else state.hrRiders.delete(riderId);
+      try {
+        localStorage.setItem(HR_RIDERS_STORAGE_KEY, JSON.stringify([...state.hrRiders]));
+      } catch {
+        // Ignore storage restrictions
+      }
+      renderFrame(performance.now(), { forceHud: false });
     },
   });
   dom.estimatedFootnote.hidden = !anyApproximate;
@@ -1075,6 +1112,16 @@ function bindEvents() {
     syncUrl(false);
   });
 
+  dom.iconTypeSelect?.addEventListener("change", () => {
+    state.iconType = dom.iconTypeSelect.value === "dot" ? "dot" : "windsurfer";
+    renderer?.setIconType(state.iconType);
+    try {
+      localStorage.setItem(ICON_TYPE_STORAGE_KEY, state.iconType);
+    } catch {
+      // Ignore storage restrictions
+    }
+  });
+
   dom.optFullRoute.addEventListener("change", () => {
     renderer?.setShowFullRoutes(dom.optFullRoute.checked);
     if (state.activeDay === "all") {
@@ -1085,6 +1132,16 @@ function bindEvents() {
 
   dom.optPinNames.addEventListener("change", () => {
     renderer?.setPinNames(dom.optPinNames.checked);
+  });
+
+  dom.optLabelSpeed?.addEventListener("change", () => {
+    state.labelSpeedEnabled = dom.optLabelSpeed.checked;
+    renderer?.setShowLabelSpeed(state.labelSpeedEnabled);
+    try {
+      localStorage.setItem(LABEL_SPEED_STORAGE_KEY, state.labelSpeedEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
   });
 
   dom.optSunDial?.addEventListener("change", () => {
@@ -1130,12 +1187,23 @@ async function init() {
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
+    const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
+    if (savedIcon === "dot" || savedIcon === "windsurfer") state.iconType = savedIcon;
+    const savedLabelSpeed = localStorage.getItem(LABEL_SPEED_STORAGE_KEY);
+    if (savedLabelSpeed === "0") state.labelSpeedEnabled = false;
+    const savedHr = localStorage.getItem(HR_RIDERS_STORAGE_KEY);
+    if (savedHr) {
+      const parsedHr = JSON.parse(savedHr);
+      if (Array.isArray(parsedHr)) state.hrRiders = new Set(parsedHr.filter((x) => typeof x === "string"));
+    }
   } catch {
     // Default dark theme & enabled overlays
   }
   if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
+  if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
 
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,
@@ -1210,6 +1278,8 @@ async function init() {
       },
     });
     renderer.renderHarborStops(catalog.stops, catalog.days);
+    renderer.setIconType(state.iconType);
+    renderer.setShowLabelSpeed(state.labelSpeedEnabled);
     setFollow(state.follow);
     // Expose lightweight read-only debug hooks for automated browser tests
     window.__salishDebug = {

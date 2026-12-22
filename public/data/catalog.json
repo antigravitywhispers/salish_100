@@ -5,7 +5,7 @@
   "timezone": "America/Los_Angeles",
   "defaultView": "all",
   "detailToleranceMeters": 3.0,
-  "overviewFile": "overview.6fc6b2ca.json",
+  "overviewFile": "overview.b818c6da.json",
   "windFile": "wind.d8aafa31.json",
   "totalTimelineSeconds": 163711,
   "bounds": [
@@ -90,15 +90,18 @@
       "name": "Thomas M",
       "color": "#38d9ff",
       "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
+      "hasHr": true,
       "totalDistanceNm": 118.27,
       "totalDurationSeconds": 157993,
-      "daysCompleted": 7
+      "daysCompleted": 7,
+      "maxHr": 165
     },
     {
       "id": "Stewart_M",
       "name": "Stewart M",
       "color": "#ff6b35",
       "gear": "Windsurfer LT",
+      "hasHr": false,
       "totalDistanceNm": 113.05,
       "totalDurationSeconds": 150800,
       "daysCompleted": 7
@@ -112,8 +115,8 @@
       "shortLabel": "Day 1 · Olympia → Henderson",
       "fromStop": "olympia",
       "toStop": "henderson",
-      "file": "days/2026-07-17.03bdf72c.json",
-      "bytes": 9353,
+      "file": "days/2026-07-17.81bc2357.json",
+      "bytes": 11435,
       "startEpoch": 1784311276,
       "endEpoch": 1784332407,
       "timelineStart": 0,
@@ -148,6 +151,9 @@
           "avgSpeedKt": 2.0,
           "movingAvgSpeedKt": 2.5,
           "maxSpeedKt": 6.0,
+          "hasHr": true,
+          "avgHr": 110,
+          "maxHr": 160,
           "startCoord": [
             47.05896,
             -122.89719
@@ -178,6 +184,7 @@
           "avgSpeedKt": 2.4,
           "movingAvgSpeedKt": 2.7,
           "maxSpeedKt": 7.2,
+          "hasHr": false,
           "startCoord": [
             47.05891,
             -122.89715
@@ -198,8 +205,8 @@
       "shortLabel": "Day 2 · Henderson → Longbranch",
       "fromStop": "henderson",
       "toStop": "longbranch",
-      "file": "days/2026-07-18.d770b0fd.json",
-      "bytes": 6525,
+      "file": "days/2026-07-18.b4310ef2.json",
+      "bytes": 7635,
       "startEpoch": 1784395200,
       "endEpoch": 1784412297,
       "timelineStart": 21131,
@@ -234,6 +241,9 @@
           "avgSpeedKt": 2.0,
           "movingAvgSpeedKt": 2.1,
           "maxSpeedKt": 4.8,
+          "hasHr": true,
+          "avgHr": 95,
+          "maxHr": 133,
           "startCoord": [
             47.14557,
             -122.83336
@@ -264,6 +274,7 @@
           "avgSpeedKt": 2.3,
           "movingAvgSpeedKt": 2.6,
           "maxSpeedKt": 4.7,
+          "hasHr": false,
           "startCoord": [
             47.14248,
             -122.82846
@@ -284,8 +295,8 @@
       "shortLabel": "Day 3 · Longbranch → Gig Harbor",
       "fromStop": "longbranch",
       "toStop": "gig-harbor",
-      "file": "days/2026-07-19.64ece82f.json",
-      "bytes": 13040,
+      "file": "days/2026-07-19.e9b9e50f.json",
+      "bytes": 15680,
       "startEpoch": 1784475601,
       "endEpoch": 1784501056,
       "timelineStart": 38228,
@@ -320,6 +331,9 @@
           "avgSpeedKt": 3.0,
           "movingAvgSpeedKt": 3.4,
           "maxSpeedKt": 7.9,
+          "hasHr": true,
+          "avgHr": 115,
+          "maxHr": 165,
           "startCoord": [
             47.2097,
             -122.75393
@@ -350,6 +364,7 @@
           "avgSpeedKt": 2.8,
           "movingAvgSpeedKt": 3.6,
           "maxSpeedKt": 9.4,
+          "hasHr": false,
           "startCoord": [
             47.20958,
             -122.75429
@@ -370,8 +385,8 @@
       "shortLabel": "Day 4 · Gig Harbor → Blake Island",
       "fromStop": "gig-harbor",
       "toStop": "blake-island",
-      "file": "days/2026-07-20.fb0776e9.json",
-      "bytes": 12348,
+      "file": "days/2026-07-20.6c7c0518.json",
+      "bytes": 14692,
       "startEpoch": 1784565386,
       "endEpoch": 1784588403,
       "timelineStart": 63683,
@@ -406,6 +421,9 @@
           "avgSpeedKt": 3.2,
           "movingAvgSpeedKt": 3.5,
           "maxSpeedKt": 8.1,
+          "hasHr": true,
+          "avgHr": 103,
+          "maxHr": 164,
           "startCoord": [
             47.33424,
             -122.5887
@@ -436,6 +454,7 @@
           "avgSpeedKt": 3.4,
           "movingAvgSpeedKt": 3.7,
           "maxSpeedKt": 7.2,
+          "hasHr": false,
           "startCoord": [
             47.33421,
             -122.58847
@@ -456,8 +475,8 @@
       "shortLabel": "Day 5 · Blake Island → Kingston",
       "fromStop": "blake-island",
       "toStop": "kingston",
-      "file": "days/2026-07-21.3c8776d4.json",
-      "bytes": 16200,
+      "file": "days/2026-07-21.dc85ee0e.json",
+      "bytes": 19592,
       "startEpoch": 1784654569,
       "endEpoch": 1784690378,
       "timelineStart": 86700,
@@ -492,6 +511,9 @@
           "avgSpeedKt": 2.2,
           "movingAvgSpeedKt": 2.4,
           "maxSpeedKt": 5.2,
+          "hasHr": true,
+          "avgHr": 105,
+          "maxHr": 154,
           "startCoord": [
             47.54209,
             -122.47894
@@ -522,6 +544,7 @@
           "avgSpeedKt": 1.9,
           "movingAvgSpeedKt": 2.4,
           "maxSpeedKt": 4.7,
+          "hasHr": false,
           "startCoord": [
             47.54019,
             -122.4815
@@ -542,8 +565,8 @@
       "shortLabel": "Day 6 · Kingston → Port Ludlow",
       "fromStop": "kingston",
       "toStop": "port-ludlow",
-      "file": "days/2026-07-22.30700f04.json",
-      "bytes": 15507,
+      "file": "days/2026-07-22.94cac603.json",
+      "bytes": 18174,
       "startEpoch": 1784736272,
       "endEpoch": 1784763945,
       "timelineStart": 122509,
@@ -578,6 +601,9 @@
           "avgSpeedKt": 3.2,
           "movingAvgSpeedKt": 3.5,
           "maxSpeedKt": 8.1,
+          "hasHr": true,
+          "avgHr": 99,
+          "maxHr": 162,
           "startCoord": [
             47.79501,
             -122.49221
@@ -608,6 +634,7 @@
           "avgSpeedKt": 3.1,
           "movingAvgSpeedKt": 3.6,
           "maxSpeedKt": 7.5,
+          "hasHr": false,
           "startCoord": [
             47.79392,
             -122.49851
@@ -628,8 +655,8 @@
       "shortLabel": "Day 7 · Port Ludlow → Port Townsend",
       "fromStop": "port-ludlow",
       "toStop": "port-townsend",
-      "file": "days/2026-07-23.26fe303f.json",
-      "bytes": 6323,
+      "file": "days/2026-07-23.f1c05bf7.json",
+      "bytes": 7591,
       "startEpoch": 1784817037,
       "endEpoch": 1784830566,
       "timelineStart": 150182,
@@ -664,6 +691,9 @@
           "avgSpeedKt": 3.3,
           "movingAvgSpeedKt": 3.5,
           "maxSpeedKt": 7.0,
+          "hasHr": true,
+          "avgHr": 113,
+          "maxHr": 162,
           "startCoord": [
             47.92494,
             -122.68138
@@ -694,6 +724,7 @@
           "avgSpeedKt": 3.3,
           "movingAvgSpeedKt": 3.4,
           "maxSpeedKt": 6.5,
+          "hasHr": false,
           "startCoord": [
             47.9248,
             -122.68094

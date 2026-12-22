@@ -179,7 +179,7 @@ export function findChapterAtTime(chapters, timelineTime) {
  * Binary-search a decoded track for the rider's exact interpolated state at targetEpoch.
  */
 export function findTrackState(decoded, targetEpoch) {
-  const { count, lats, lons, times, cumDistM, speedsKt } = decoded;
+  const { count, lats, lons, times, cumDistM, speedsKt, avgSpeedsKt, heartRates } = decoded;
   if (count === 0) return null;
 
   if (targetEpoch < times[0]) {
@@ -188,6 +188,8 @@ export function findTrackState(decoded, targetEpoch) {
       lat: lats[0],
       lon: lons[0],
       speedKt: 0,
+      avgSpeedKt: 0,
+      hrBpm: null,
       distanceNm: 0,
       bearingDeg: count > 1 ? bearingDegrees(lats[0], lons[0], lats[1], lons[1]) : 0,
       started: false,
@@ -204,6 +206,8 @@ export function findTrackState(decoded, targetEpoch) {
       lat: lats[last],
       lon: lons[last],
       speedKt: 0,
+      avgSpeedKt: 0,
+      hrBpm: null,
       distanceNm: cumDistM[last] / METERS_PER_NM,
       bearingDeg:
         last > 0 ? bearingDegrees(lats[last - 1], lons[last - 1], lats[last], lons[last]) : 0,
@@ -233,6 +237,16 @@ export function findTrackState(decoded, targetEpoch) {
   const segM = cumDistM[high] - cumDistM[low];
   const distM = cumDistM[low] + segM * frac;
   const speedKt = inGap ? 0 : speedsKt[low] + (speedsKt[high] - speedsKt[low]) * frac;
+  const avgSrc = avgSpeedsKt ?? speedsKt;
+  const avgSpeedKt = inGap ? 0 : avgSrc[low] + (avgSrc[high] - avgSrc[low]) * frac;
+  let hrBpm = null;
+  if (heartRates && !inGap) {
+    const hr1 = heartRates[low];
+    const hr2 = heartRates[high];
+    if (hr1 > 0 && hr2 > 0) hrBpm = Math.round(hr1 + (hr2 - hr1) * frac);
+    else if (hr1 > 0) hrBpm = hr1;
+    else if (hr2 > 0) hrBpm = hr2;
+  }
   const bearingDeg =
     segM > 1 ? bearingDegrees(lats[low], lons[low], lats[high], lons[high]) : 0;
 
@@ -241,6 +255,8 @@ export function findTrackState(decoded, targetEpoch) {
     lat,
     lon,
     speedKt,
+    avgSpeedKt,
+    hrBpm,
     distanceNm: distM / METERS_PER_NM,
     bearingDeg,
     started: true,

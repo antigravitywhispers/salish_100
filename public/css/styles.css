@@ -274,26 +274,187 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.voyage-hud {
+.map-hud-stack {
   position: absolute;
   top: 12px;
   right: 12px;
   z-index: 440;
-  width: min(230px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.voyage-hud {
+  position: relative;
+  width: min(224px, calc(100vw - 48px));
   padding: 9px 11px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: var(--radius-md);
   background: var(--surface-glass);
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
   transition: opacity 140ms ease;
 }
 
-.map-stage.has-open-popup .voyage-hud,
-.map-stage.has-open-popup .sun-dial,
-.map-stage.has-open-popup .wind-gauge {
+.map-stage.has-open-popup .map-hud-stack,
+.map-stage.has-open-popup .map-instruments {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Per-racer heart rate tachometer gauges (stacked cleanly beneath Sailors HUD) */
+.hr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hr-panel[hidden] {
+  display: none;
+}
+
+.hr-card {
+  --hr-accent: #8fa3b0;
+  width: 152px;
+  padding: 7px 10px 6px;
+  border: 1px solid rgba(229, 190, 107, 0.42);
+  border-radius: 12px;
+  background: rgba(11, 20, 28, 0.86);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+  color: #f3ece0;
+  text-align: center;
+  user-select: none;
+}
+
+:root[data-theme="light"] .hr-card {
+  background: rgba(255, 253, 248, 0.93);
+  border-color: rgba(184, 132, 39, 0.45);
+  color: #142630;
+}
+
+.hr-card[data-zone="easy"] {
+  --hr-accent: #5ed4ff;
+}
+
+.hr-card[data-zone="aerobic"] {
+  --hr-accent: #3ee6a8;
+}
+
+.hr-card[data-zone="tempo"] {
+  --hr-accent: #ffc857;
+}
+
+.hr-card[data-zone="threshold"] {
+  --hr-accent: #ff8c42;
+}
+
+.hr-card[data-zone="peak"] {
+  --hr-accent: #ff4d6d;
+}
+
+.hr-card-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+
+.hr-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+.hr-card-name {
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hr-card-heart {
+  color: var(--hr-accent);
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.hr-gauge-svg {
+  width: 112px;
+  height: 62px;
+  display: block;
+  margin: 0 auto;
+}
+
+.hr-arc-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+:root[data-theme="light"] .hr-arc-bg {
+  stroke: rgba(20, 38, 48, 0.13);
+}
+
+.hr-arc-fill {
+  fill: none;
+  stroke: var(--hr-accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 140ms ease-out, stroke 200ms ease;
+}
+
+.hr-bpm-num {
+  fill: currentColor;
+  font-size: 20px;
+  font-weight: 800;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.hr-bpm-unit {
+  fill: var(--text-muted);
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hr-card-zone {
+  margin-top: -2px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hr-accent);
+}
+
+/* Vertically stacked left-edge cockpit instruments on desktop (keeps center shipping lane clear) */
+.map-instruments {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 435;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.2s ease;
 }
 
 /* Majora's Mask-inspired semicircular sun dial & time-of-day indicator */
@@ -308,17 +469,13 @@ button:disabled {
   --dial-text: #f3ece0;
   --dial-muted: #b7c9d4;
 
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  z-index: 435;
-  width: 264px;
+  position: relative;
+  width: 218px;
   display: flex;
   flex-direction: column;
   align-items: center;
   pointer-events: none;
   user-select: none;
-  transition: opacity 0.2s ease;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
 }
 
@@ -518,27 +675,39 @@ button:disabled {
   --wind-text: #f3ece0;
   --wind-muted: #b0c4d0;
   --wind-vec: #8fa3b0;
+  --wind-rel: #3ee6a8;
 
-  position: absolute;
-  left: 292px;
-  bottom: 14px;
-  z-index: 435;
-  width: 152px;
+  position: relative;
+  min-width: 132px;
+  max-width: 184px;
   display: flex;
   flex-direction: column;
   align-items: center;
   pointer-events: none;
   user-select: none;
-  transition: opacity 0.2s ease, left 0.2s ease;
+  transition: opacity 0.2s ease;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
-}
-
-#sun-dial[hidden] + .wind-gauge {
-  left: 14px;
 }
 
 .wind-gauge[hidden] {
   display: none;
+}
+
+.wind-gauge[data-reliability="local"] {
+  --wind-rel: #3ee6a8;
+}
+
+.wind-gauge[data-reliability="nearby"] {
+  --wind-rel: #ffc857;
+}
+
+.wind-gauge[data-reliability="distant"] {
+  --wind-rel: #ff7b54;
+  opacity: 0.84;
+}
+
+.wind-gauge[data-reliability="distant"] .wind-gauge-ring-outer {
+  stroke-dasharray: 5 3;
 }
 
 .wind-gauge[data-tier="light"] {
@@ -582,8 +751,8 @@ button:disabled {
 }
 
 .wind-gauge-svg {
-  width: 116px;
-  height: 116px;
+  width: 92px;
+  height: 92px;
   display: block;
 }
 
@@ -679,19 +848,19 @@ button:disabled {
 
 .wind-gauge-speed {
   color: var(--wind-text);
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 800;
 }
 
 .wind-gauge-dir {
   color: var(--wind-vec);
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   font-weight: 800;
 }
 
 .wind-gauge-gust {
   color: var(--wind-muted);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 700;
 }
 
@@ -699,13 +868,36 @@ button:disabled {
   display: none;
 }
 
+.wind-gauge-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+  max-width: 164px;
+}
+
+.wind-rel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--wind-rel);
+}
+
 .wind-gauge-station {
+  min-width: 0;
   color: var(--wind-muted);
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   font-weight: 600;
-  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.wind-gauge-dist {
+  flex: 0 0 auto;
+  color: var(--wind-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
 }
 
 /* Inter-day cinematic title card */
@@ -813,44 +1005,57 @@ button:disabled {
   color: rgba(203, 220, 230, 0.65);
 }
 
-@media (max-height: 540px) {
+@media (max-height: 620px) {
+  .map-instruments {
+    left: 10px;
+    bottom: 10px;
+    gap: 6px;
+  }
+
   .sun-dial {
-    width: 218px;
-    left: 12px;
-    bottom: 12px;
+    width: 184px;
   }
 
   .sun-dial-readout {
-    padding: 2px 10px 3px;
-    font-size: 0.72rem;
+    padding: 2px 9px 3px;
+    font-size: 0.68rem;
   }
 
   .wind-gauge {
-    left: 242px;
-    bottom: 12px;
-    width: 130px;
-  }
-
-  #sun-dial[hidden] + .wind-gauge {
-    left: 12px;
+    min-width: 112px;
+    max-width: 164px;
   }
 
   .wind-gauge-svg {
-    width: 96px;
-    height: 96px;
+    width: 74px;
+    height: 74px;
   }
 
   .wind-gauge-speed {
-    font-size: 0.8rem;
-  }
-
-  .wind-gauge-dir {
     font-size: 0.74rem;
   }
 
-  .wind-gauge-station {
-    font-size: 0.64rem;
-    max-width: 120px;
+  .wind-gauge-dir {
+    font-size: 0.68rem;
+  }
+
+  .wind-gauge-meta {
+    max-width: 146px;
+  }
+
+  .wind-gauge-station,
+  .wind-gauge-dist {
+    font-size: 0.58rem;
+  }
+
+  .hr-card {
+    width: 136px;
+    padding: 5px 8px 5px;
+  }
+
+  .hr-gauge-svg {
+    width: 94px;
+    height: 52px;
   }
 
   .title-card-inner {
@@ -1356,12 +1561,64 @@ button:disabled {
   height: 16px;
 }
 
+.rider-pin.is-windsurfer {
+  width: 26px;
+  height: 26px;
+}
+
 .rider-pin-dot {
   position: absolute;
   inset: 1px;
   border-radius: 50%;
   border: 2px solid #ffffff;
   box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.rider-pin-surfer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+  transition: transform 160ms ease;
+}
+
+.rider-pin-surfer.is-facing-west {
+  transform: scaleX(-1);
+}
+
+.rider-surfer-svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.rider-pin.is-windsurfer .rider-pin-label {
+  bottom: 27px;
+}
+
+.rider-hr-toggle {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rider-hr-toggle input {
+  margin: 0;
+  accent-color: #ff4d6d;
+}
+
+.rider-hr-heart {
+  color: #ff4d6d;
+  font-size: 0.78rem;
+  line-height: 1;
 }
 
 .rider-pin-label {
@@ -1509,54 +1766,81 @@ button:disabled {
     display: none;
   }
 
-  .voyage-hud {
+  .map-hud-stack {
     top: 8px;
     right: 8px;
-    width: min(190px, calc(100% - 64px));
+    gap: 6px;
+  }
+
+  .voyage-hud {
+    width: min(190px, calc(100vw - 64px));
     padding: 7px 9px;
   }
 
+  .hr-card {
+    width: 126px;
+    padding: 5px 7px 4px;
+  }
+
+  .hr-gauge-svg {
+    width: 88px;
+    height: 48px;
+  }
+
+  .map-instruments {
+    display: contents;
+  }
+
   .sun-dial {
+    position: absolute;
     left: auto;
     right: 8px;
-    width: 164px;
+    width: 152px;
     bottom: 22px;
+    z-index: 435;
   }
 
   .sun-dial-readout {
     padding: 2px 8px;
-    font-size: 0.65rem;
+    font-size: 0.63rem;
   }
 
-  .wind-gauge,
-  #sun-dial[hidden] + .wind-gauge {
+  .wind-gauge {
+    position: absolute;
     left: 8px;
     right: auto;
     top: 82px;
     bottom: auto;
-    width: 102px;
+    width: auto;
+    min-width: 96px;
+    max-width: 126px;
+    z-index: 435;
   }
 
   .wind-gauge-svg {
-    width: 78px;
-    height: 78px;
+    width: 66px;
+    height: 66px;
   }
 
   .wind-gauge-readout {
-    padding: 3px 7px 4px;
+    padding: 2px 7px 3px;
   }
 
   .wind-gauge-speed {
-    font-size: 0.74rem;
-  }
-
-  .wind-gauge-dir {
     font-size: 0.7rem;
   }
 
-  .wind-gauge-station {
-    font-size: 0.62rem;
-    max-width: 96px;
+  .wind-gauge-dir {
+    font-size: 0.66rem;
+  }
+
+  .wind-gauge-meta {
+    max-width: 112px;
+  }
+
+  .wind-gauge-station,
+  .wind-gauge-dist {
+    font-size: 0.56rem;
   }
 
   .title-card-inner {

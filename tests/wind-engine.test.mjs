@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  classifySensorReliability,
   classifyWindTier,
   decodeWindBundle,
   degreesToCardinal,
@@ -67,6 +68,10 @@ test("degreesToCardinal, classifyWindTier, and calm wind handling behave consist
   assert.equal(varReading.variable, true);
   assert.equal(varReading.hasDirection, false);
   assert.equal(varReading.cardinal, "VRB");
+
+  assert.equal(classifySensorReliability(2.2).reliability, "local");
+  assert.equal(classifySensorReliability(6.5).reliability, "nearby");
+  assert.equal(classifySensorReliability(11.0).reliability, "distant");
 });
 
 // Intent: verify compiled historical public/data/wind.<hash>.json covers all 7 Salish 100 sailing days with physically valid sensor selection.
@@ -88,6 +93,7 @@ test("compiled historical wind bundle decodes cleanly and supplies nearest senso
     const sample = sampleFleetWind(decoded, midEpoch, lat, lon);
     assert.ok(sample, `missing wind sample on Day ${day.dayNumber}`);
     assert.ok(sample.speedKt >= 0 && sample.speedKt <= 45, `implausible Day ${day.dayNumber} wind: ${sample.speedKt}kt`);
+    assert.ok(["local", "nearby", "distant"].includes(sample.reliability), `invalid reliability tier: ${sample.reliability}`);
     assert.ok(sample.distanceNm < 25, `Day ${day.dayNumber} nearest sensor too far: ${sample.stationName} (${sample.distanceNm} nm)`);
   }
 });

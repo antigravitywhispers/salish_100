@@ -4,6 +4,7 @@
  */
 
 import { formatDurationShort } from "./timeline-engine.js";
+import { classifyHeartRateZone } from "./track-codec.js";
 
 /**
  * Lock mobile viewport height to window.visualViewport so Android Chrome/installed PWAs
@@ -233,7 +234,11 @@ export function populateDaySelect(selectEl, catalog, activeDay) {
   selectEl.value = activeDay;
 }
 
-export function renderRiderCards(containerEl, catalog, { activeDay, visibleRiders, onToggleRider }) {
+export function renderRiderCards(
+  containerEl,
+  catalog,
+  { activeDay, visibleRiders, hrRiders = new Set(), onToggleRider, onToggleHr },
+) {
   containerEl.replaceChildren();
   const dayMeta = activeDay === "all" ? null : catalog.days.find((d) => d.id === activeDay);
   let anyApproximate = false;
@@ -241,6 +246,7 @@ export function renderRiderCards(containerEl, catalog, { activeDay, visibleRider
   for (const rider of catalog.riders) {
     const daySummary = dayMeta?.riders.find((r) => r.riderId === rider.id) ?? null;
     if (daySummary?.approximate) anyApproximate = true;
+    const riderHasHr = Boolean(daySummary ? daySummary.hasHr : rider.hasHr);
 
     const card = document.createElement("article");
     card.className = "rider-card";
@@ -311,10 +317,95 @@ export function renderRiderCards(containerEl, catalog, { activeDay, visibleRider
       card.append(noteEl);
     }
 
+    if (riderHasHr && onToggleHr) {
+      const hrToggle = document.createElement("label");
+      hrToggle.className = "rider-hr-toggle";
+      const hrCheck = document.createElement("input");
+      hrCheck.type = "checkbox";
+      hrCheck.className = "rider-hr-check";
+      hrCheck.dataset.riderId = rider.id;
+      hrCheck.checked = hrRiders.has(rider.id);
+      hrCheck.setAttribute("aria-label", `Show ${rider.name} heart rate gauge`);
+      hrCheck.addEventListener("change", () => onToggleHr(rider.id, hrCheck.checked));
+      const heart = document.createElement("span");
+      heart.className = "rider-hr-heart";
+      heart.setAttribute("aria-hidden", "true");
+      heart.textContent = "♥";
+      const txt = document.createElement("span");
+      const maxSuffix = (daySummary?.maxHr ?? rider.maxHr) ? ` (max ${daySummary?.maxHr ?? rider.maxHr})` : "";
+      txt.textContent = `Heart rate gauge${maxSuffix}`;
+      hrToggle.append(hrCheck, heart, txt);
+      card.append(hrToggle);
+    }
+
     containerEl.append(card);
   }
 
   return { anyApproximate };
+}
+
+const HR_ARC_LENGTH = 113.1; // Semicircle arc length for r=36 (pi * 36)
+
+/**
+ * Render and update compact per-racer semicircular heart-rate tachometer gauges without DOM churn.
+ */
+export function renderHeartRateGauges(containerEl, entries) {
+  if (!containerEl) return;
+  if (!entries || entries.length === 0) {
+    containerEl.hidden = true;
+    if (containerEl.childElementCount > 0) containerEl.replaceChildren();
+    return;
+  }
+
+  containerEl.hidden = false;
+  const activeIds = new Set(entries.map((e) => e.rider.id));
+  for (const child of [...containerEl.children]) {
+    if (!activeIds.has(child.dataset.riderId)) child.remove();
+  }
+
+  for (const item of entries) {
+    let card = containerEl.querySelector(`.hr-card[data-rider-id="${CSS.escape(item.rider.id)}"]`);
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "hr-card";
+      card.dataset.riderId = item.rider.id;
+      card.innerHTML = `
+        <div class="hr-card-head">
+          <span class="hr-card-dot"></span>
+          <span class="hr-card-name"></span>
+          <span class="hr-card-heart" aria-hidden="true">♥</span>
+        </div>
+        <svg class="hr-gauge-svg" viewBox="0 0 100 58" aria-hidden="true">
+          <path class="hr-arc-bg" d="M 14 50 A 36 36 0 0 1 86 50"/>
+          <path class="hr-arc-fill" d="M 14 50 A 36 36 0 0 1 86 50" stroke-dasharray="${HR_ARC_LENGTH}" stroke-dashoffset="${HR_ARC_LENGTH}"/>
+          <text class="hr-bpm-num" x="50" y="42">--</text>
+          <text class="hr-bpm-unit" x="50" y="53">bpm</text>
+        </svg>
+        <div class="hr-card-zone">--</div>
+      `;
+      card.querySelector(".hr-card-dot").style.background = item.rider.color;
+      card.querySelector(".hr-card-name").textContent = item.rider.name;
+      containerEl.append(card);
+    }
+
+    const bpm = Number.isFinite(item.hrBpm) && item.hrBpm > 0 ? Math.round(item.hrBpm) : null;
+    const { zone, label } = classifyHeartRateZone(bpm);
+    if (card.dataset.zone !== zone) card.dataset.zone = zone;
+
+    const bpmEl = card.querySelector(".hr-bpm-num");
+    const bpmText = bpm !== null ? String(bpm) : "--";
+    if (bpmEl && bpmEl.textContent !== bpmText) bpmEl.textContent = bpmText;
+
+    const zoneEl = card.querySelector(".hr-card-zone");
+    if (zoneEl && zoneEl.textContent !== label) zoneEl.textContent = label;
+
+    const fillEl = card.querySelector(".hr-arc-fill");
+    if (fillEl) {
+      // Map 45..185 bpm across 0..100% of the semicircular arc
+      const frac = bpm !== null ? Math.max(0.04, Math.min(1, (bpm - 45) / 140)) : 0;
+      fillEl.setAttribute("stroke-dashoffset", (HR_ARC_LENGTH * (1 - frac)).toFixed(1));
+    }
+  }
 }
 
 export function renderVoyageHud(listEl, emptyEl, entries) {

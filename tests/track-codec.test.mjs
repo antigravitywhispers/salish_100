@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   METERS_PER_NM,
   bearingDegrees,
+  classifyHeartRateZone,
   decodeDeltaTrack,
   desaturateHex,
   distanceMeters,
@@ -56,7 +57,33 @@ test("decodeDeltaTrack reconstructs coordinates, timestamps, and gap-zeroed spee
   assert.ok(decoded.cumDistM[2] > 200 && decoded.cumDistM[2] < 240);
   assert.ok(decoded.totalDistanceNm > 200 / METERS_PER_NM);
   assert.ok(decoded.speedsKt[1] > 5 && decoded.speedsKt[1] < 10);
+  assert.ok(decoded.avgSpeedsKt[1] > 5 && decoded.avgSpeedsKt[1] < 10);
   assert.equal(decoded.speedsKt[3], 0, "Stationary >120s gap should zero out speed");
+  assert.equal(decoded.hasHr, false);
+});
+
+// Intent: verify optional heart-rate arrays decode cleanly and classify endurance BPM zones accurately.
+test("decodeDeltaTrack decodes optional heart-rate BPM and classifies zones", () => {
+  const raw = {
+    riderId: "Thomas_M",
+    scale: 100_000,
+    t0: 1_784_311_790,
+    lat: [4_705_896, 50, 50],
+    lon: [-12_289_719, 0, 0],
+    dt: [0, 20, 20],
+    hr: [108, 136, 999],
+  };
+  const decoded = decodeDeltaTrack(raw);
+  assert.equal(decoded.hasHr, true);
+  assert.equal(decoded.heartRates[0], 108);
+  assert.equal(decoded.heartRates[1], 136);
+  assert.equal(decoded.heartRates[2], 0, "out-of-range BPM should be sanitized to 0");
+  assert.equal(classifyHeartRateZone(102).zone, "easy");
+  assert.equal(classifyHeartRateZone(122).zone, "aerobic");
+  assert.equal(classifyHeartRateZone(140).zone, "tempo");
+  assert.equal(classifyHeartRateZone(158).zone, "threshold");
+  assert.equal(classifyHeartRateZone(175).zone, "peak");
+  assert.equal(classifyHeartRateZone(null).zone, "none");
 });
 
 // Intent: verify desaturateHex lowers color saturation cleanly while preserving valid 6-digit hex formatting.

@@ -723,6 +723,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     "#sun-dial",
     "#voyage-hud",
     "#hr-panel",
+    "#closeup-dock",
     "#leg-banner",
     ".leaflet-control-zoom",
   ];

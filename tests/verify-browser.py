@@ -297,6 +297,20 @@ def run_suite(base_url, shot_dir):
                         reliability: document.querySelector('#wind-gauge')?.dataset.reliability,
                     };
                     const safeInsetsDesktop = window.__salishDebug.getSafeInsets();
+                    const closeupRect = document.querySelector('#closeup-dock').getBoundingClientRect();
+                    const closeupBefore = {
+                        visible: !document.querySelector('#closeup-dock').hidden,
+                        cards: document.querySelectorAll('.closeup-card').length,
+                        bottomRightDesktop: closeupRect.right >= mapRectNow.right - 24 && closeupRect.bottom >= mapRectNow.bottom - 36,
+                        clearsSunDial: closeupRect.left >= dialRect.right + 10,
+                    };
+                    const closeupOpt = document.querySelector('#opt-closeup');
+                    closeupOpt.checked = false;
+                    closeupOpt.dispatchEvent(new Event('change'));
+                    const closeupHiddenWhenOff = document.querySelector('#closeup-dock').hidden;
+                    closeupOpt.checked = true;
+                    closeupOpt.dispatchEvent(new Event('change'));
+                    const closeupRestored = !document.querySelector('#closeup-dock').hidden;
                     // Verify windsurfer icon dropdown switches cleanly between Windsurfer, Let's Be Real, and Dot
                     const iconSelect = document.querySelector('#icon-type-select');
                     const iconOptions = [...iconSelect.options].map(o => o.value);
@@ -492,7 +506,7 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, safeInsetsDesktop, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
                         iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
@@ -515,7 +529,8 @@ def run_suite(base_url, shot_dir):
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
             assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 190 <= day5_check["dialBefore"]["width"] <= 245, f"Stacked resized sun dial check failed: {day5_check['dialBefore']}"
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
-            assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 450, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
+            assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
+            assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
             assert any("kt)" in lbl for lbl in day5_check["activeLabels"]) and all("kt)" not in lbl for lbl in day5_check["labelsWithoutSpeed"]), f"Label speed toggle failed: {day5_check['activeLabels']} vs {day5_check['labelsWithoutSpeed']}"

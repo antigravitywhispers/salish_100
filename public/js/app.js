@@ -32,6 +32,7 @@ import {
   renderVoyageHud,
 } from "./ui-controls.js";
 import { buildShareUrl, parseUrlState } from "./url-state.js";
+import { renderWindsurferCloseups } from "./windsurfer-closeup.js";
 
 const MAX_FRAME_DELTA_SECONDS = 0.1;
 const THEME_STORAGE_KEY = "salish-playback-theme";
@@ -39,6 +40,7 @@ const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
 const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
+const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
 const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
 const LABEL_SPEED_STORAGE_KEY = "salish-label-speed";
 const HR_RIDERS_STORAGE_KEY = "salish-hr-riders";
@@ -76,6 +78,7 @@ const dom = {
   windGaugeGust: document.querySelector("#wind-gauge-gust"),
   windGaugeStation: document.querySelector("#wind-gauge-station"),
   windGaugeDist: document.querySelector("#wind-gauge-dist"),
+  closeupDock: document.querySelector("#closeup-dock"),
   dayTitleCard: document.querySelector("#day-title-card"),
   titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
   titleCardDay: document.querySelector("#title-card-day"),
@@ -110,6 +113,7 @@ const dom = {
   optSunDial: document.querySelector("#opt-sun-dial"),
   optWindGauge: document.querySelector("#opt-wind-gauge"),
   optDayTitles: document.querySelector("#opt-day-titles"),
+  optCloseup: document.querySelector("#opt-closeup"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -133,6 +137,8 @@ const state = {
   sunDialEnabled: true,
   windOverlayEnabled: true,
   dayTitlesEnabled: true,
+  closeupEnabled: true,
+  lastSunPhase: "morning",
   windBundle: null,
   titleCardActive: false,
   titleCardTimer: 0,
@@ -308,14 +314,18 @@ function setDayTitlesEnabled(enabled, { persist = true } = {}) {
 }
 
 function updateSunDial(epochSeconds, dayNumber) {
-  if (!dom.sunDial) return;
-  if (!state.sunDialEnabled || !Number.isFinite(epochSeconds)) {
-    dom.sunDial.hidden = true;
+  if (!Number.isFinite(epochSeconds)) {
+    if (dom.sunDial) dom.sunDial.hidden = true;
     return;
   }
-  const dial = computeSunDialState(epochSeconds, { dayNumber });
-  if (!dial) {
-    dom.sunDial.hidden = true;
+  const dial =
+    state.sunDialEnabled || state.closeupEnabled
+      ? computeSunDialState(epochSeconds, { dayNumber })
+      : null;
+  if (dial?.phase) state.lastSunPhase = dial.phase;
+
+  if (!dom.sunDial || !state.sunDialEnabled || !dial) {
+    if (dom.sunDial) dom.sunDial.hidden = true;
     return;
   }
 
@@ -335,6 +345,24 @@ function updateSunDial(epochSeconds, dayNumber) {
   }
   if (dom.sunDialTime) dom.sunDialTime.textContent = dial.shortTime;
   if (dom.sunDialPhase) dom.sunDialPhase.textContent = dial.phaseLabel;
+}
+
+function setCloseupEnabled(enabled, { persist = true } = {}) {
+  state.closeupEnabled = Boolean(enabled);
+  if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(CLOSEUP_STORAGE_KEY, state.closeupEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  renderer?.invalidateOverlayInsets();
+  if (!state.closeupEnabled) {
+    renderWindsurferCloseups(dom.closeupDock, []);
+  } else {
+    renderFrame(performance.now(), { forceHud: false });
+  }
 }
 
 function setWindOverlayEnabled(enabled, { persist = true } = {}) {
@@ -612,6 +640,7 @@ function renderFrame(
   const fraction = Math.max(0, Math.min(1, (state.currentTime - state.rangeStart) / span));
   const hudEntries = [];
   const hrEntries = [];
+  const closeupEntries = [];
   const activePositions = [];
   const leadPositions = [];
   const fallbackPositions = [];
@@ -684,6 +713,15 @@ function renderFrame(
           if (state.hrRiders.has(rider.id) && (decoded.hasHr || rider.hasHr)) {
             hrEntries.push({ rider, hrBpm: trackState.hrBpm });
           }
+          if (state.closeupEnabled) {
+            closeupEntries.push({
+              rider,
+              speedKt: trackState.avgSpeedKt ?? trackState.speedKt ?? 0,
+              hrBpm: trackState.hrBpm,
+              active: trackState.active,
+              inGap: trackState.inGap,
+            });
+          }
         }
       }
     }
@@ -744,6 +782,15 @@ function renderFrame(
           if (state.hrRiders.has(rider.id) && (decoded.hasHr || rider.hasHr)) {
             hrEntries.push({ rider, hrBpm: trackState.hrBpm });
           }
+          if (state.closeupEnabled) {
+            closeupEntries.push({
+              rider,
+              speedKt: trackState.avgSpeedKt ?? trackState.speedKt ?? 0,
+              hrBpm: trackState.hrBpm,
+              active: trackState.active,
+              inGap: trackState.inGap,
+            });
+          }
         }
       }
     }
@@ -786,8 +833,11 @@ function renderFrame(
   // Keep rider name pills cleanly separated when riders are close together
   renderer.deoverlapRiderLabels();
 
-  // Update per-racer heart rate gauges before Follow measures overlay safe insets
+  // Update per-racer heart rate gauges and Windsurfer Closeup portraits before Follow measures safe insets
   renderHeartRateGauges(dom.hrPanel, hrEntries);
+  renderWindsurferCloseups(dom.closeupDock, state.closeupEnabled ? closeupEntries : [], {
+    skyPhase: state.lastSunPhase,
+  });
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
   if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
@@ -982,6 +1032,8 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   }
 
   dom.voyageHud.hidden = false;
+  renderer.invalidateOverlayInsets();
+  renderer.fitBounds(getCurrentDayBounds(), { animate: false, maxZoom: dayId === "all" ? 11 : 13 });
   scheduleRouteTilePrewarm(dayId);
 }
 
@@ -1160,6 +1212,10 @@ function bindEvents() {
     setDayTitlesEnabled(dom.optDayTitles.checked);
   });
 
+  dom.optCloseup?.addEventListener("change", () => {
+    setCloseupEnabled(dom.optCloseup.checked);
+  });
+
   dom.hudToggle.addEventListener("click", () => {
     const open = dom.hudBody.hidden;
     dom.hudBody.hidden = !open;
@@ -1192,6 +1248,8 @@ async function init() {
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
+    const savedCloseup = localStorage.getItem(CLOSEUP_STORAGE_KEY);
+    if (savedCloseup === "0") state.closeupEnabled = false;
     const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
     if (savedIcon === "dot" || savedIcon === "windsurfer" || savedIcon === "lets-be-real") {
       state.iconType = savedIcon;
@@ -1209,6 +1267,7 @@ async function init() {
   if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
   if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
 
@@ -1296,6 +1355,7 @@ async function init() {
       },
       getSafeInsets: () => renderer.getSafeInsets({ forceMeasure: true }),
       renderHrSample: (entries) => renderHeartRateGauges(dom.hrPanel, entries),
+      renderCloseupSample: (entries, opts) => renderWindsurferCloseups(dom.closeupDock, entries, opts),
       isFollowing: () => state.follow,
       isTitleCardActive: () => state.titleCardActive,
     };

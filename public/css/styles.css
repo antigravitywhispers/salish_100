@@ -302,7 +302,8 @@ button:disabled {
 
 .map-stage.has-open-popup .map-hud-stack,
 .map-stage.has-open-popup .wind-gauge,
-.map-stage.has-open-popup .sun-dial {
+.map-stage.has-open-popup .sun-dial,
+.map-stage.has-open-popup .closeup-dock {
   opacity: 0;
   pointer-events: none;
 }
@@ -959,6 +960,464 @@ button:disabled {
   font-weight: 700;
 }
 
+/* Kerbal Space Program-inspired Windsurfer Closeup portrait cam (lower-right desktop) */
+.closeup-dock {
+  --cu-sky-top: #1d5788;
+  --cu-sky-mid: #4a8ec2;
+  --cu-sky-horizon: #a4d2ea;
+  --cu-hills: #274a42;
+  --cu-water-top: #1a5875;
+  --cu-water-deep: #0c2b3d;
+
+  position: absolute;
+  right: 12px;
+  bottom: 24px;
+  z-index: 435;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 7px;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.2s ease;
+}
+
+.closeup-dock[hidden] {
+  display: none;
+}
+
+.closeup-dock[data-phase="dawn"] {
+  --cu-sky-top: #262e59;
+  --cu-sky-mid: #74537c;
+  --cu-sky-horizon: #ee9e6c;
+  --cu-hills: #2b3146;
+  --cu-water-top: #27425c;
+  --cu-water-deep: #112133;
+}
+
+.closeup-dock[data-phase="midday"] {
+  --cu-sky-top: #1962a3;
+  --cu-sky-mid: #469ad4;
+  --cu-sky-horizon: #b5e1f5;
+  --cu-hills: #2b5446;
+  --cu-water-top: #1d6685;
+  --cu-water-deep: #0d3247;
+}
+
+.closeup-dock[data-phase="afternoon"] {
+  --cu-sky-top: #1e578c;
+  --cu-sky-mid: #4c8ec2;
+  --cu-sky-horizon: #c2d6e4;
+  --cu-hills: #284e43;
+  --cu-water-top: #195674;
+  --cu-water-deep: #0b2c3d;
+}
+
+.closeup-dock[data-phase="golden"] {
+  --cu-sky-top: #2b3e6e;
+  --cu-sky-mid: #965b64;
+  --cu-sky-horizon: #f2a957;
+  --cu-hills: #36333d;
+  --cu-water-top: #454a5c;
+  --cu-water-deep: #192534;
+}
+
+.closeup-dock[data-phase="dusk"] {
+  --cu-sky-top: #161f42;
+  --cu-sky-mid: #453363;
+  --cu-sky-horizon: #cc6f58;
+  --cu-hills: #1f2234;
+  --cu-water-top: #242e48;
+  --cu-water-deep: #0e1627;
+}
+
+.closeup-dock[data-phase="night"] {
+  --cu-sky-top: #091024;
+  --cu-sky-mid: #142240;
+  --cu-sky-horizon: #24395c;
+  --cu-hills: #0d1624;
+  --cu-water-top: #0d1d30;
+  --cu-water-deep: #060e18;
+}
+
+.closeup-card {
+  --cu-breath-sec: 2.4s;
+  --cu-hair-sec: 1.6s;
+  --cu-wave-sec: 2.4s;
+
+  width: 112px;
+  padding: 3px 3px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(154, 184, 200, 0.36);
+  background: rgba(11, 20, 28, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+:root[data-theme="light"] .closeup-card {
+  background: rgba(248, 250, 252, 0.94);
+  border-color: rgba(20, 46, 60, 0.25);
+  box-shadow: 0 6px 16px rgba(10, 25, 36, 0.24);
+}
+
+.closeup-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 120 / 124;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+.closeup-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.closeup-telemetry {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(7, 15, 22, 0.72);
+  color: #eef6fa;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.closeup-nameplate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e7f1f6;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+:root[data-theme="light"] .closeup-nameplate {
+  background: rgba(16, 36, 48, 0.08);
+  color: #142630;
+}
+
+.closeup-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+.closeup-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Portrait animation & expression layers */
+.closeup-card .cu-mouth,
+.closeup-card .cu-eye-happy-arc,
+.closeup-card .cu-sweat,
+.closeup-card .cu-puff {
+  display: none;
+}
+
+.closeup-card[data-mood="stoked"] .cu-mouth-stoked,
+.closeup-card[data-mood="happy"] .cu-mouth-happy,
+.closeup-card[data-mood="chill"] .cu-mouth-chill,
+.closeup-card[data-mood="annoyed"] .cu-mouth-annoyed,
+.closeup-card[data-mood="frustrated"] .cu-mouth-frustrated {
+  display: inline;
+}
+
+/* Joyful curved squinting eyes when ripping (unless eyes are wide at redline HR) */
+.closeup-card[data-mood="stoked"]:not([data-exertion="redline"]) .cu-eye-happy-arc {
+  display: inline;
+}
+
+.closeup-card[data-mood="stoked"]:not([data-exertion="redline"]) .cu-sclera,
+.closeup-card[data-mood="stoked"]:not([data-exertion="redline"]) .cu-iris,
+.closeup-card[data-mood="stoked"]:not([data-exertion="redline"]) .cu-pupil {
+  opacity: 0;
+}
+
+/* Eyebrow articulations by speed mood */
+.closeup-card .cu-brow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 220ms ease;
+}
+
+.closeup-card[data-mood="stoked"] .cu-brow-left {
+  transform: translateY(-3px) rotate(-10deg);
+}
+.closeup-card[data-mood="stoked"] .cu-brow-right {
+  transform: translateY(-3px) rotate(10deg);
+}
+
+.closeup-card[data-mood="happy"] .cu-brow-left {
+  transform: translateY(-1.4px) rotate(-4deg);
+}
+.closeup-card[data-mood="happy"] .cu-brow-right {
+  transform: translateY(-1.4px) rotate(4deg);
+}
+
+.closeup-card[data-mood="annoyed"] .cu-brow-left {
+  transform: translateY(1.8px) rotate(12deg);
+}
+.closeup-card[data-mood="annoyed"] .cu-brow-right {
+  transform: translateY(1.8px) rotate(-12deg);
+}
+
+.closeup-card[data-mood="frustrated"] .cu-brow-left {
+  transform: translateY(2.6px) rotate(22deg);
+}
+.closeup-card[data-mood="frustrated"] .cu-brow-right {
+  transform: translateY(2.6px) rotate(-22deg);
+}
+
+/* Wide strained eyes on high HR exertion */
+.closeup-card .cu-eyes {
+  transform-box: view-box;
+  transform-origin: 60px 54px;
+  transition: transform 200ms ease;
+}
+
+.closeup-card[data-exertion="redline"] .cu-eyes {
+  transform: scale(1.12);
+}
+
+.closeup-card[data-mood="frustrated"] .cu-eyes {
+  transform: scaleY(0.84);
+}
+
+/* Natural periodic eye blink */
+.closeup-card .cu-eyelid {
+  transform-box: fill-box;
+  transform-origin: top center;
+  transform: scaleY(0);
+  animation: cu-blink 4.6s ease-in-out infinite;
+}
+
+.closeup-card:nth-child(2n) .cu-eyelid {
+  animation-delay: 1.9s;
+}
+
+.closeup-card[data-mood="stoked"]:not([data-exertion="redline"]) .cu-eyelid {
+  animation: none;
+}
+
+/* Swell bobbing + HR-paced breathing heave */
+.closeup-card .cu-rig {
+  transform-box: view-box;
+  transform-origin: 60px 118px;
+  animation: cu-bob var(--cu-breath-sec) ease-in-out infinite;
+}
+
+.closeup-card:nth-child(2n) .cu-rig {
+  animation-delay: -0.7s;
+}
+
+.closeup-card[data-mood="frustrated"] .cu-head {
+  transform-box: view-box;
+  transform-origin: 60px 78px;
+  animation: cu-head-shake 1.8s ease-in-out infinite;
+}
+
+.closeup-card[data-mood="stoked"] .cu-head {
+  transform-box: view-box;
+  transform-origin: 60px 78px;
+  animation: cu-head-stoked 0.85s ease-in-out infinite alternate;
+}
+
+.closeup-card .cu-horizon {
+  transform-box: view-box;
+  transform-origin: 60px 80px;
+  animation: cu-horizon-roll 3.8s ease-in-out infinite;
+}
+
+.closeup-card .cu-waves {
+  animation: cu-wave-scroll var(--cu-wave-sec) linear infinite;
+}
+
+/* Wind-blown hair flutter */
+.closeup-card .cu-hair-top,
+.closeup-card .cu-bangs {
+  transform-box: view-box;
+  transform-origin: 60px 30px;
+  animation: cu-hair-flutter var(--cu-hair-sec) ease-in-out infinite alternate;
+}
+
+/* Heart-rate sweat droplets */
+.closeup-card[data-sweat="1"] .cu-sweat-1,
+.closeup-card[data-sweat="2"] .cu-sweat-1,
+.closeup-card[data-sweat="2"] .cu-sweat-2,
+.closeup-card[data-sweat="3"] .cu-sweat-1,
+.closeup-card[data-sweat="3"] .cu-sweat-2,
+.closeup-card[data-sweat="3"] .cu-sweat-3 {
+  display: inline;
+  animation: cu-sweat-drop 1.45s ease-in infinite;
+}
+
+.closeup-card .cu-sweat-2 {
+  animation-delay: 0.55s;
+}
+
+.closeup-card .cu-sweat-3 {
+  animation-delay: 0.95s;
+}
+
+.closeup-card[data-exertion="redline"] .cu-sweat {
+  animation-duration: 0.85s;
+}
+
+/* Exasperation / panting puff */
+.closeup-card[data-exertion="redline"] .cu-puff,
+.closeup-card[data-mood="frustrated"] .cu-puff {
+  display: inline;
+  animation: cu-puff-out 1.4s ease-out infinite;
+}
+
+/* High-speed sea spray shimmer */
+.closeup-card .cu-spray {
+  animation: cu-spray-flash 0.52s linear infinite;
+}
+
+@keyframes cu-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-0.8deg);
+  }
+  50% {
+    transform: translateY(-2.4px) rotate(1.1deg);
+  }
+}
+
+@keyframes cu-head-shake {
+  0%, 60%, 100% {
+    transform: rotate(0deg);
+  }
+  70% {
+    transform: rotate(-4.5deg);
+  }
+  82% {
+    transform: rotate(4deg);
+  }
+  92% {
+    transform: rotate(-2.5deg);
+  }
+}
+
+@keyframes cu-head-stoked {
+  0% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  100% {
+    transform: translateY(-1.8px) rotate(2.4deg);
+  }
+}
+
+@keyframes cu-horizon-roll {
+  0%, 100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg);
+  }
+}
+
+@keyframes cu-wave-scroll {
+  0% {
+    transform: translateX(0px);
+  }
+  100% {
+    transform: translateX(-30px);
+  }
+}
+
+@keyframes cu-hair-flutter {
+  0% {
+    transform: skewX(-2.5deg) rotate(-1deg);
+  }
+  100% {
+    transform: skewX(5deg) rotate(2.2deg);
+  }
+}
+
+@keyframes cu-blink {
+  0%, 92%, 100% {
+    transform: scaleY(0);
+  }
+  96% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes cu-sweat-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.7);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translateY(0px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.85);
+  }
+}
+
+@keyframes cu-puff-out {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(0.7);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(8px, -6px) scale(1.2);
+  }
+}
+
+@keyframes cu-spray-flash {
+  0% {
+    transform: translate(4px, 0px);
+  }
+  100% {
+    transform: translate(-10px, 3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .closeup-card .cu-rig,
+  .closeup-card .cu-head,
+  .closeup-card .cu-horizon,
+  .closeup-card .cu-waves,
+  .closeup-card .cu-hair-top,
+  .closeup-card .cu-bangs,
+  .closeup-card .cu-eyelid,
+  .closeup-card .cu-sweat,
+  .closeup-card .cu-puff,
+  .closeup-card .cu-spray {
+    animation: none !important;
+  }
+}
+
 /* Inter-day cinematic title card */
 .day-title-card {
   position: absolute;
@@ -1119,6 +1578,21 @@ button:disabled {
   .hr-gauge-svg {
     width: 94px;
     height: 52px;
+  }
+
+  .closeup-dock {
+    right: 10px;
+    bottom: 20px;
+    gap: 5px;
+  }
+
+  .closeup-card {
+    width: 92px;
+    padding: 2px 2px 3px;
+  }
+
+  .closeup-nameplate {
+    font-size: 0.6rem;
   }
 
   .title-card-inner {
@@ -1963,6 +2437,38 @@ button:disabled {
   .sun-dial-readout {
     padding: 2px 8px;
     font-size: 0.63rem;
+  }
+
+  /* Dock mobile portraits neatly at bottom-left opposite the bottom-right Sun Dial */
+  .closeup-dock {
+    left: 8px;
+    right: auto;
+    bottom: 22px;
+    gap: 4px;
+  }
+
+  .closeup-card {
+    width: 72px;
+    padding: 2px 2px 3px;
+    border-radius: 8px;
+  }
+
+  .closeup-telemetry {
+    top: 2px;
+    right: 2px;
+    padding: 0 3px;
+    font-size: 0.48rem;
+  }
+
+  .closeup-nameplate {
+    font-size: 0.54rem;
+    gap: 3px;
+    padding: 1px 2px;
+  }
+
+  .closeup-dot {
+    width: 5px;
+    height: 5px;
   }
 
   .wind-gauge {

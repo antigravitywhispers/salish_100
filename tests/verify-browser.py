@@ -103,7 +103,10 @@ def check_http_headers_and_compression(base_url):
 
     catalog = json.loads((ROOT / "public" / "data" / "catalog.json").read_text(encoding="utf-8"))
     total_data_br = catalog_br_bytes
-    for rel in [catalog["overviewFile"], *[d["file"] for d in catalog["days"]]]:
+    data_files = [catalog["overviewFile"], *[d["file"] for d in catalog["days"]]]
+    if catalog.get("windFile"):
+        data_files.append(catalog["windFile"])
+    for rel in data_files:
         req = urllib.request.Request(f"{base_url}/data/{rel}", headers={"Accept-Encoding": "br"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             assert resp.status == 200, f"{rel} returned {resp.status}"
@@ -271,9 +274,22 @@ def run_suite(base_url, shot_dir):
                     const beforeClock = document.querySelector('#clock-main').textContent;
                     const dialBefore = {
                         visible: !document.querySelector('#sun-dial').hidden,
+                        width: Math.round(document.querySelector('#sun-dial').getBoundingClientRect().width),
                         needle: document.querySelector('#sun-dial-needle')?.getAttribute('transform'),
                         day: document.querySelector('#sun-dial-day')?.textContent,
                     };
+                    const windBefore = {
+                        visible: !document.querySelector('#wind-gauge').hidden,
+                        speed: document.querySelector('#wind-gauge-speed')?.textContent,
+                        station: document.querySelector('#wind-gauge-station')?.textContent,
+                    };
+                    const windOpt = document.querySelector('#opt-wind-gauge');
+                    windOpt.checked = false;
+                    windOpt.dispatchEvent(new Event('change'));
+                    const windHiddenWhenOff = document.querySelector('#wind-gauge').hidden;
+                    windOpt.checked = true;
+                    windOpt.dispatchEvent(new Event('change'));
+                    const windRestored = !document.querySelector('#wind-gauge').hidden;
                     document.querySelector('#btn-play').click();
                     await new Promise(r => setTimeout(r, 120));
                     // Verify opening Day 1 title card appears & shows day + route, then click to skip cleanly
@@ -401,7 +417,8 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff,
+                        dialBefore, windBefore, windHiddenWhenOff, windRestored,
+                        openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff,
                         dialRestored, dialNeedleAfter, interDayCard,
                         offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
@@ -418,7 +435,8 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
-            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1", f"Sun dial missing on load: {day5_check['dialBefore']}"
+            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and day5_check["dialBefore"]["width"] >= 240, f"Enlarged sun dial check failed: {day5_check['dialBefore']}"
+            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["station"] and day5_check["windHiddenWhenOff"] and day5_check["windRestored"], f"Historical wind gauge check failed: {day5_check['windBefore']}"
             assert day5_check["openingCard"]["active"] and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card failed: {day5_check['openingCard']}"
             assert day5_check["cardDismissedOnClick"], "Clicking day title card did not dismiss it!"
             assert day5_check["dialHiddenWhenToggledOff"] and day5_check["dialRestored"], "Sun dial toggle failed!"

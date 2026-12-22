@@ -6,6 +6,7 @@
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
 import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
+import { sampleFleetWind } from "./wind-engine.js";
 import {
   SPEED_SLIDER_MAX,
   buildAllDaysChapters,
@@ -34,8 +35,9 @@ import { buildShareUrl, parseUrlState } from "./url-state.js";
 const MAX_FRAME_DELTA_SECONDS = 0.1;
 const THEME_STORAGE_KEY = "salish-playback-theme";
 const STORY_OVERLAY_STORAGE_KEY = "salish-story-overlay";
-const OPENING_TITLE_CARD_MS = 1150;
-const INTER_DAY_TITLE_CARD_MS = 1850;
+const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
+const OPENING_TITLE_CARD_MS = 2300;
+const INTER_DAY_TITLE_CARD_MS = 3700;
 
 const dom = {
   metaThemeColor: document.querySelector("#meta-theme-color"),
@@ -60,6 +62,12 @@ const dom = {
   sunDialDay: document.querySelector("#sun-dial-day"),
   sunDialTime: document.querySelector("#sun-dial-time"),
   sunDialPhase: document.querySelector("#sun-dial-phase"),
+  windGauge: document.querySelector("#wind-gauge"),
+  windGaugeArrow: document.querySelector("#wind-gauge-arrow"),
+  windGaugeSpeed: document.querySelector("#wind-gauge-speed"),
+  windGaugeDir: document.querySelector("#wind-gauge-dir"),
+  windGaugeGust: document.querySelector("#wind-gauge-gust"),
+  windGaugeStation: document.querySelector("#wind-gauge-station"),
   dayTitleCard: document.querySelector("#day-title-card"),
   titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
   titleCardDay: document.querySelector("#title-card-day"),
@@ -90,6 +98,7 @@ const dom = {
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
   optStoryOverlay: document.querySelector("#opt-story-overlay"),
+  optWindGauge: document.querySelector("#opt-wind-gauge"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -108,11 +117,14 @@ const state = {
   basemap: "satellite-labels",
   follow: true,
   storyOverlayEnabled: true,
+  windOverlayEnabled: true,
+  windBundle: null,
   titleCardActive: false,
   titleCardTimer: 0,
   titleCardFadeTimer: 0,
   shownTitleCardDayId: null,
   lastSunDialKey: "",
+  lastWindKey: "",
   speed: 360,
   playing: false,
   wasPlayingBeforeScrub: false,
@@ -297,6 +309,68 @@ function updateSunDial(epochSeconds, dayNumber) {
   }
   if (dom.sunDialTime) dom.sunDialTime.textContent = dial.shortTime;
   if (dom.sunDialPhase) dom.sunDialPhase.textContent = dial.phaseLabel;
+}
+
+function setWindOverlayEnabled(enabled, { persist = true } = {}) {
+  state.windOverlayEnabled = Boolean(enabled);
+  if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(WIND_OVERLAY_STORAGE_KEY, state.windOverlayEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  state.lastWindKey = "";
+  if (!state.windOverlayEnabled) {
+    if (dom.windGauge) dom.windGauge.hidden = true;
+  } else {
+    renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
+function updateWindGauge(epochSeconds, positions) {
+  if (!dom.windGauge) return;
+  if (!state.windOverlayEnabled || !state.windBundle || !Number.isFinite(epochSeconds)) {
+    dom.windGauge.hidden = true;
+    return;
+  }
+  let lat = null;
+  let lon = null;
+  if (positions && positions.length > 0) {
+    lat = positions.reduce((sum, p) => sum + p[0], 0) / positions.length;
+    lon = positions.reduce((sum, p) => sum + p[1], 0) / positions.length;
+  }
+  const reading = sampleFleetWind(state.windBundle, epochSeconds, lat, lon);
+  if (!reading) {
+    dom.windGauge.hidden = true;
+    return;
+  }
+
+  const speedLabel = reading.calm ? "Calm" : `${Math.round(reading.speedKt)} kt`;
+  const dirLabel = reading.calm ? "" : reading.cardinal;
+  const gustLabel = !reading.calm && reading.gustKt > 0 ? `G ${Math.round(reading.gustKt)} kt` : "";
+  const key = `${reading.stationId}|${speedLabel}|${dirLabel}|${gustLabel}|${reading.flowDeg}|${reading.tier}|${reading.hasDirection ? 1 : 0}`;
+  if (dom.windGauge.hidden) dom.windGauge.hidden = false;
+  if (key === state.lastWindKey) return;
+  state.lastWindKey = key;
+
+  dom.windGauge.dataset.tier = reading.tier;
+  dom.windGauge.dataset.hasDir = reading.hasDirection ? "1" : "0";
+  dom.windGaugeArrow?.setAttribute("transform", `rotate(${reading.flowDeg} 50 50)`);
+  if (dom.windGaugeSpeed) dom.windGaugeSpeed.textContent = speedLabel;
+  if (dom.windGaugeDir) dom.windGaugeDir.textContent = dirLabel;
+  if (dom.windGaugeGust) {
+    dom.windGaugeGust.textContent = gustLabel;
+    dom.windGaugeGust.hidden = !gustLabel;
+  }
+  if (dom.windGaugeStation) dom.windGaugeStation.textContent = reading.stationName;
+  dom.windGauge.setAttribute(
+    "aria-label",
+    reading.calm
+      ? `Historical wind calm at ${reading.stationName}`
+      : `Historical wind ${reading.speedKt} knots from ${reading.cardinal} at ${reading.stationName}`,
+  );
 }
 
 function dismissDayTitleCard({ resume = false, immediate = false } = {}) {
@@ -591,6 +665,10 @@ function renderFrame(
       valueText: `Day ${chapter.dayNumber}, ${clockText}`,
     });
     updateSunDial(epochSeconds, chapter.dayNumber);
+    updateWindGauge(
+      epochSeconds,
+      activePositions.length > 0 ? activePositions : fallbackPositions,
+    );
   } else {
     const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
     const fromStop = state.stopsById.get(dayMeta?.fromStop);
@@ -661,6 +739,10 @@ function renderFrame(
       solarEpoch = avgAnchor + state.currentTime;
     }
     updateSunDial(solarEpoch, dayMeta?.dayNumber ?? null);
+    updateWindGauge(
+      solarEpoch,
+      activePositions.length > 0 ? activePositions : fallbackPositions,
+    );
   }
 
   // Keep rider name pills cleanly separated when riders are close together
@@ -994,6 +1076,10 @@ function bindEvents() {
     setStoryOverlayEnabled(dom.optStoryOverlay.checked);
   });
 
+  dom.optWindGauge?.addEventListener("change", () => {
+    setWindOverlayEnabled(dom.optWindGauge.checked);
+  });
+
   dom.hudToggle.addEventListener("click", () => {
     const open = dom.hudBody.hidden;
     dom.hudBody.hidden = !open;
@@ -1020,10 +1106,13 @@ async function init() {
     if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
     const savedStory = localStorage.getItem(STORY_OVERLAY_STORAGE_KEY);
     if (savedStory === "0") state.storyOverlayEnabled = false;
+    const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
+    if (savedWind === "0") state.windOverlayEnabled = false;
   } catch {
-    // Default dark theme & enabled story overlay
+    // Default dark theme & enabled overlays
   }
   if (dom.optStoryOverlay) dom.optStoryOverlay.checked = state.storyOverlayEnabled;
+  if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
 
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,
@@ -1109,10 +1198,19 @@ async function init() {
       isTitleCardActive: () => state.titleCardActive,
     };
 
+    // Kick off historical Puget Sound wind bundle fetch concurrently with initial track load
+    const windPromise = loader.loadWind(catalog).then((bundle) => {
+      if (!bundle) return;
+      state.windBundle = bundle;
+      state.lastWindKey = "";
+      renderFrame(performance.now(), { forceHud: false });
+    });
+
     await activateView(state.activeDay, {
       pushHistory: false,
       initialOffset: initial.timeOffset,
     });
+    await windPromise;
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not load Salish 100 tracks.");
   }

@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TRIP_PATH = ROOT / "trip.json"
 BY_DATE_DIR = ROOT / "by-date"
+WIND_SOURCE_PATH = ROOT / "data" / "wind-observations.json"
 OUT_DATA_DIR = ROOT / "public" / "data"
 OUT_DAYS_DIR = OUT_DATA_DIR / "days"
 
@@ -319,6 +320,53 @@ def short_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
+def encode_wind_payload(source_path):
+    """Compile data/wind-observations.json into a compact delta-encoded static JSON bundle."""
+    if not source_path.is_file():
+        return None, None
+    raw = json.loads(source_path.read_text(encoding="utf-8"))
+    stations_encoded = []
+    for st in raw.get("stations", []):
+        obs = st.get("observations", [])
+        if not obs:
+            continue
+        t0 = int(obs[0]["t"])
+        dt = []
+        speeds = []
+        gusts = []
+        dirs = []
+        prev_t = t0
+        for row in obs:
+            cur_t = int(row["t"])
+            dt.append(cur_t - prev_t)
+            prev_t = cur_t
+            speeds.append(int(round(float(row["s"]) * 10)))
+            gusts.append(int(round(float(row.get("g", 0.0)) * 10)))
+            dirs.append(int(row["d"]))
+        stations_encoded.append({
+            "id": st["id"],
+            "name": st["name"],
+            "shortName": st.get("shortName", st["name"]),
+            "source": st.get("source", ""),
+            "kind": st.get("kind", "marine"),
+            "lat": round(float(st["lat"]), 4),
+            "lon": round(float(st["lon"]), 4),
+            "t0": t0,
+            "dt": dt,
+            "s10": speeds,
+            "g10": gusts,
+            "d": dirs,
+        })
+    wind_payload = {
+        "schemaVersion": 1,
+        "units": raw.get("units", {"speed": "knots", "direction": "degrees_from_true_north"}),
+        "stations": stations_encoded,
+    }
+    wind_text = canonical_json(wind_payload)
+    wind_hash = short_hash(wind_text)
+    return f"wind.{wind_hash}.json", wind_text
+
+
 def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     trip = json.loads(TRIP_PATH.read_text(encoding="utf-8"))
     stops_by_id = {s["id"]: s for s in trip["stops"]}
@@ -497,6 +545,7 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     overview_text = canonical_json(overview_payload)
     overview_hash = short_hash(overview_text)
     overview_rel = f"overview.{overview_hash}.json"
+    wind_rel, wind_text = encode_wind_payload(WIND_SOURCE_PATH)
 
     # Order riders: explicit order from trip.json first, then alphabetical
     explicit_order = list(rider_overrides.keys())
@@ -513,6 +562,7 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
         "defaultView": trip.get("defaultView", "all"),
         "detailToleranceMeters": detail_tolerance,
         "overviewFile": overview_rel,
+        **({"windFile": wind_rel} if wind_rel else {}),
         "totalTimelineSeconds": timeline_cursor,
         "bounds": merge_bounds(all_bounds),
         "stops": trip["stops"],
@@ -521,10 +571,10 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     }
     catalog_text = json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"
 
-    return catalog_text, overview_rel, overview_text, day_bundles
+    return catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles
 
 
-def check_outputs(catalog_text, overview_rel, overview_text, day_bundles):
+def check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles):
     stale = []
     catalog_path = OUT_DATA_DIR / "catalog.json"
     if not catalog_path.is_file() or catalog_path.read_text(encoding="utf-8") != catalog_text:
@@ -534,11 +584,21 @@ def check_outputs(catalog_text, overview_rel, overview_text, day_bundles):
     if not overview_path.is_file() or overview_path.read_text(encoding="utf-8") != overview_text:
         stale.append(f"public/data/{overview_rel}")
 
+    if wind_rel and wind_text is not None:
+        wind_path = OUT_DATA_DIR / wind_rel
+        if not wind_path.is_file() or wind_path.read_text(encoding="utf-8") != wind_text:
+            stale.append(f"public/data/{wind_rel}")
+
     if OUT_DATA_DIR.is_dir():
         extra_overviews = [
             p.name for p in OUT_DATA_DIR.glob("overview.*.json") if p.name != overview_rel
         ]
         for extra in extra_overviews:
+            stale.append(f"stale file public/data/{extra}")
+        extra_winds = [
+            p.name for p in OUT_DATA_DIR.glob("wind.*.json") if p.name != wind_rel
+        ]
+        for extra in extra_winds:
             stale.append(f"stale file public/data/{extra}")
 
     expected_day_files = set()
@@ -556,15 +616,19 @@ def check_outputs(catalog_text, overview_rel, overview_text, day_bundles):
     return stale
 
 
-def write_outputs(catalog_text, overview_rel, overview_text, day_bundles):
+def write_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles):
     OUT_DAYS_DIR.mkdir(parents=True, exist_ok=True)
     for old in OUT_DATA_DIR.glob("overview.*.json"):
+        old.unlink()
+    for old in OUT_DATA_DIR.glob("wind.*.json"):
         old.unlink()
     for old in OUT_DAYS_DIR.glob("*.json"):
         old.unlink()
 
     (OUT_DATA_DIR / "catalog.json").write_text(catalog_text, encoding="utf-8")
     (OUT_DATA_DIR / overview_rel).write_text(overview_text, encoding="utf-8")
+    if wind_rel and wind_text is not None:
+        (OUT_DATA_DIR / wind_rel).write_text(wind_text, encoding="utf-8")
     for rel, text in day_bundles.items():
         (OUT_DATA_DIR / rel).write_text(text, encoding="utf-8")
 
@@ -590,28 +654,31 @@ def main():
     )
     args = parser.parse_args()
 
-    catalog_text, overview_rel, overview_text, day_bundles = build_payloads(
+    catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles = build_payloads(
         detail_tolerance=args.tolerance,
         overview_tolerance=args.overview_tolerance,
     )
 
     if args.check:
-        stale = check_outputs(catalog_text, overview_rel, overview_text, day_bundles)
+        stale = check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles)
         if stale:
             print("build_tracks check failed (run python3 scripts/build_tracks.py):", file=sys.stderr)
             for item in stale:
                 print(f"- {item}", file=sys.stderr)
             return 1
-        print(f"public/data/ is up to date ({len(day_bundles)} day bundles + {overview_rel}).")
+        extra = f" + {wind_rel}" if wind_rel else ""
+        print(f"public/data/ is up to date ({len(day_bundles)} day bundles + {overview_rel}{extra}).")
         return 0
 
-    write_outputs(catalog_text, overview_rel, overview_text, day_bundles)
+    write_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, day_bundles)
     total_detail_kb = sum(len(t.encode("utf-8")) for t in day_bundles.values()) / 1024.0
     overview_kb = len(overview_text.encode("utf-8")) / 1024.0
+    wind_kb = len(wind_text.encode("utf-8")) / 1024.0 if wind_text else 0.0
     catalog_kb = len(catalog_text.encode("utf-8")) / 1024.0
+    wind_msg = f", {wind_rel} ({wind_kb:.1f} KB)" if wind_rel else ""
     print(
         f"Built {len(day_bundles)} day bundles ({total_detail_kb:.1f} KB total), "
-        f"{overview_rel} ({overview_kb:.1f} KB), and catalog.json ({catalog_kb:.1f} KB)."
+        f"{overview_rel} ({overview_kb:.1f} KB){wind_msg}, and catalog.json ({catalog_kb:.1f} KB)."
     )
     return 0
 

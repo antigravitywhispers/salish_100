@@ -175,6 +175,51 @@
             </div>
 
             <div
+              id="wind-gauge"
+              class="wind-gauge"
+              data-tier="calm"
+              aria-label="Historical wind direction and speed"
+              hidden
+            >
+              <svg class="wind-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
+                <circle class="wind-gauge-disc" cx="50" cy="50" r="44"/>
+                <circle class="wind-gauge-ring-outer" cx="50" cy="50" r="44"/>
+                <circle class="wind-gauge-ring-inner" cx="50" cy="50" r="37"/>
+                <g class="wind-gauge-ticks">
+                  <line x1="50" y1="6" x2="50" y2="11"/>
+                  <line x1="94" y1="50" x2="89" y2="50"/>
+                  <line x1="50" y1="94" x2="50" y2="89"/>
+                  <line x1="6" y1="50" x2="11" y2="50"/>
+                  <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
+                  <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
+                  <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
+                  <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
+                </g>
+                <g class="wind-gauge-cardinals">
+                  <text x="50" y="19.5">N</text>
+                  <text x="81.5" y="52.5">E</text>
+                  <text x="50" y="85.5">S</text>
+                  <text x="18.5" y="52.5">W</text>
+                </g>
+                <circle id="wind-gauge-calm-dot" class="wind-gauge-calm-dot" cx="50" cy="50" r="5"/>
+                <!-- Wind flow vector: rotated to flowDeg (upwind tail at bottom, downwind arrowhead pointing in blow direction) -->
+                <g id="wind-gauge-arrow" class="wind-gauge-arrow" transform="rotate(0 50 50)">
+                  <line class="wind-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
+                  <circle class="wind-arrow-tail" cx="50" cy="73" r="3.4"/>
+                  <polygon class="wind-arrow-head" points="50,21 43,34 50,30.5 57,34"/>
+                </g>
+              </svg>
+              <div class="wind-gauge-readout">
+                <div class="wind-gauge-primary">
+                  <span id="wind-gauge-speed" class="wind-gauge-speed">-- kt</span>
+                  <span id="wind-gauge-dir" class="wind-gauge-dir"></span>
+                </div>
+                <span id="wind-gauge-gust" class="wind-gauge-gust" hidden></span>
+                <span id="wind-gauge-station" class="wind-gauge-station"></span>
+              </div>
+            </div>
+
+            <div
               id="day-title-card"
               class="day-title-card"
               role="button"
@@ -323,6 +368,11 @@
               <label class="toggle-row" for="opt-story-overlay">
                 <input id="opt-story-overlay" type="checkbox" checked>
                 <span>Sun dial &amp; day title cards</span>
+              </label>
+
+              <label class="toggle-row" for="opt-wind-gauge">
+                <input id="opt-wind-gauge" type="checkbox" checked>
+                <span>Show historical wind</span>
               </label>
 
               <div class="setting-row setting-speed-row">

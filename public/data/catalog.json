@@ -6,6 +6,7 @@
   "defaultView": "all",
   "detailToleranceMeters": 3.0,
   "overviewFile": "overview.6fc6b2ca.json",
+  "windFile": "wind.d8aafa31.json",
   "totalTimelineSeconds": 163711,
   "bounds": [
     [

@@ -4,12 +4,15 @@
  */
 
 import { decodeDeltaTrack } from "./track-codec.js";
+import { decodeWindBundle } from "./wind-engine.js";
 
 export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), baseUrl = "./data/" } = {}) {
   let catalogCache = null;
   let catalogPromise = null;
   let overviewCache = null;
   let overviewPromise = null;
+  let windCache = null;
+  let windPromise = null;
   const dayCache = new Map();
   const dayPromises = new Map();
 
@@ -136,9 +139,32 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
     }
   }
 
+  async function loadWind(catalog) {
+    if (!catalog?.windFile) return null;
+    if (windCache) return windCache;
+    if (!windPromise) {
+      windPromise = fetchJson(catalog.windFile)
+        .then((raw) => {
+          windCache = decodeWindBundle(raw);
+          return windCache;
+        })
+        .catch(() => {
+          windPromise = null;
+          return null;
+        });
+    }
+    return windPromise;
+  }
+
+  function getCachedWind() {
+    return windCache;
+  }
+
   return {
     loadCatalog,
     loadOverview,
+    loadWind,
+    getCachedWind,
     loadDay,
     getCachedDay,
     prefetchAllDays,

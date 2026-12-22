@@ -233,6 +233,72 @@ def run_suite(base_url, shot_dir):
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
             assert desktop["followPressed"] == "true"
 
+            # Initial-state coherence check across EVERY checkbox in the Display & Time + Sailors panels
+            init_boxes = client.eval("""
+                const boxes = [...document.querySelectorAll('#side-panel input[type="checkbox"]')];
+                const allAutocompleteOff = boxes.every(b => b.getAttribute('autocomplete') === 'off');
+                return {
+                    allAutocompleteOff,
+                    fullRoute: document.querySelector('#opt-full-route').checked,
+                    pinNames: document.querySelector('#opt-pin-names').checked,
+                    pinNamesDomVisible: !document.querySelector('#map').classList.contains('hide-rider-labels'),
+                    labelSpeed: document.querySelector('#opt-label-speed').checked,
+                    sunDial: document.querySelector('#opt-sun-dial').checked,
+                    sunDialDomVisible: !document.querySelector('#sun-dial').hidden,
+                    windGauge: document.querySelector('#opt-wind-gauge').checked,
+                    windGaugeDomVisible: !document.querySelector('#wind-gauge').hidden,
+                    dayTitles: document.querySelector('#opt-day-titles').checked,
+                    closeup: document.querySelector('#opt-closeup').checked,
+                    closeupDomVisible: !document.querySelector('#closeup-dock').hidden,
+                    closeupStyleRowVisible: !document.querySelector('#closeup-style-row').hidden,
+                };
+            """)
+            assert init_boxes["allAutocompleteOff"], f"Missing autocomplete=off on checkboxes: {init_boxes}"
+            assert init_boxes["fullRoute"] is False, f"opt-full-route default should be False: {init_boxes}"
+            assert init_boxes["pinNames"] is True and init_boxes["pinNamesDomVisible"] is True
+            assert init_boxes["labelSpeed"] is True
+            assert init_boxes["sunDial"] is True and init_boxes["sunDialDomVisible"] is True
+            assert init_boxes["windGauge"] is True and init_boxes["windGaugeDomVisible"] is True
+            assert init_boxes["dayTitles"] is True
+            assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
+
+            # Verify toggling checkboxes OFF persists cleanly across a real page reload with zero UI/DOM drift
+            client.eval("""
+                const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
+                setCk('#opt-closeup', false);
+                setCk('#opt-wind-gauge', false);
+                setCk('#opt-full-route', true);
+            """)
+            client.cmd("WebDriver:Refresh")
+            wait_for_app_ready(client)
+            reloaded_boxes = client.eval("""
+                return {
+                    closeupChecked: document.querySelector('#opt-closeup').checked,
+                    closeupHidden: document.querySelector('#closeup-dock').hidden,
+                    closeupStyleHidden: document.querySelector('#closeup-style-row').hidden,
+                    windChecked: document.querySelector('#opt-wind-gauge').checked,
+                    windHidden: document.querySelector('#wind-gauge').hidden,
+                    fullRouteChecked: document.querySelector('#opt-full-route').checked,
+                };
+            """)
+            assert reloaded_boxes == {
+                "closeupChecked": False,
+                "closeupHidden": True,
+                "closeupStyleHidden": True,
+                "windChecked": False,
+                "windHidden": True,
+                "fullRouteChecked": True,
+            }, f"Checkbox reload coherence failed: {reloaded_boxes}"
+            # Restore defaults and reload cleanly for the rest of the suite
+            client.eval("""
+                const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
+                setCk('#opt-closeup', true);
+                setCk('#opt-wind-gauge', true);
+                setCk('#opt-full-route', false);
+            """)
+            client.cmd("WebDriver:Refresh")
+            wait_for_app_ready(client)
+
             # Camera-mode coherence invariant: when Follow is active on initial load, after the brief overview
             # establishing shot and smooth glide-in settle, the map must actually be zoomed into Follow range
             # with sailors inside the unobstructed viewport (not stuck at full 7-day Fit bounds).
@@ -346,9 +412,19 @@ def run_suite(base_url, shot_dir):
                     closeupOpt.dispatchEvent(new Event('change'));
                     const closeupRestored = !document.querySelector('#closeup-dock').hidden;
                     const cuStyleSel = document.querySelector('#closeup-style-select');
+                    const closeupStyleOptions = [...cuStyleSel.options].map(o => [o.value, o.textContent.trim()]);
                     cuStyleSel.value = 'action';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     const closeupActionRendered = document.querySelector('#closeup-dock').dataset.style === 'action' && document.querySelectorAll('.cu-action-sail').length >= 2;
+                    cuStyleSel.value = 'action-real';
+                    cuStyleSel.dispatchEvent(new Event('change'));
+                    window.__salishDebug.renderCloseupSample([
+                        { rider: { id: 'T1', name: 'Slow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false },
+                        { rider: { id: 'T2', name: 'ThreeKt', color: '#ff6f3c' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false },
+                    ], { skyPhase: 'morning', style: 'action-real' });
+                    const cuRealCards = [...document.querySelectorAll('.closeup-card')].map(c => ({
+                        id: c.dataset.riderId, mood: c.dataset.mood, paddling: c.dataset.paddling
+                    }));
                     cuStyleSel.value = 'portrait';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     // Verify windsurfer icon dropdown switches cleanly between Windsurfer, Let's Be Real, and Dot
@@ -556,7 +632,7 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupActionRendered, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
                         iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
@@ -581,6 +657,8 @@ def run_suite(base_url, shot_dir):
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
             assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
             assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
+            assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
+            assert day5_check["cuRealCards"] == [{"id": "T1", "mood": "annoyed", "paddling": "1"}, {"id": "T2", "mood": "chill", "paddling": "0"}], f"Board-bow Let's Be Real SUP/3kt-neutral check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"

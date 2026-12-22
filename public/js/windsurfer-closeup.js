@@ -7,9 +7,12 @@
  * - Sky backdrop syncs live with the Sun Dial phase (dawn, morning, midday, afternoon, golden, dusk, night).
  */
 
+import { PADDLING_SPEED_THRESHOLD_KT, isPaddlingSpeed } from "./timeline-engine.js";
+
 export const CLOSEUP_SPEED_THRESHOLDS = Object.freeze({
-  frustratedMax: 1.5,
-  annoyedMax: 3.5,
+  frustratedMax: 1.3,
+  annoyedMax: PADDLING_SPEED_THRESHOLD_KT, // <= 2.5 mph (~2.17 kt)
+  neutralMax: 3.8, // 3.0 knots sits squarely in neutral (neither happy nor unhappy)
   happyMax: 6.2,
 });
 
@@ -96,16 +99,20 @@ export function computeCloseupState({
 
   let mood = "chill";
   let moodLabel = "Ready";
+  const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed));
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
       mood = "stoked";
       moodLabel = "Ripping!";
-    } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.annoyedMax) {
+    } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.neutralMax) {
       mood = "happy";
       moodLabel = "Sailing";
+    } else if (safeSpeed > CLOSEUP_SPEED_THRESHOLDS.annoyedMax) {
+      mood = "chill";
+      moodLabel = "Cruising";
     } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.frustratedMax) {
       mood = "annoyed";
-      moodLabel = "Light air";
+      moodLabel = "Paddling";
     } else {
       mood = "frustrated";
       moodLabel = "Doldrums";
@@ -150,6 +157,7 @@ export function computeCloseupState({
   return {
     mood,
     moodLabel,
+    paddling,
     exertion,
     sweatDrops,
     flushOpacity: Number(flushOpacity.toFixed(2)),
@@ -344,7 +352,7 @@ function buildPortraitSvg(rider, index) {
               <path d="M 53.5 71.4 Q 60 74.6 66.5 71.4" fill="#ffffff" opacity="0.88"/>
             </g>
             <g class="cu-mouth cu-mouth-chill">
-              <path d="M 53 71.5 Q 60.5 73.6 67 71" fill="none" stroke="#4a261d" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M 53.5 72 Q 60 72.3 66.5 72" fill="none" stroke="#4a261d" stroke-width="1.9" stroke-linecap="round"/>
             </g>
             <g class="cu-mouth cu-mouth-annoyed">
               <path d="M 52 73.8 Q 60 70.2 68 74.2" fill="none" stroke="#4a261d" stroke-width="2.1" stroke-linecap="round"/>
@@ -461,6 +469,8 @@ function buildActionWindsurferSvg(rider, index) {
           </g>
         </g>
 
+        <!-- Sailing pose: full windsurf sail stepped on board centerline + sideways stance -->
+        <g class="cu-action-sailing">
         <!-- Full windsurf sail & mast stepped DEAD-CENTER on the board's centerline (validated vs. bow-view reference photos) -->
         <g class="cu-action-sail">
           <!-- Colored sail body sweeping aft/leeward (left) from the centered mast -->
@@ -566,7 +576,7 @@ function buildActionWindsurferSvg(rider, index) {
               <path d="M 53.5 71.4 Q 60 74.6 66.5 71.4" fill="#ffffff" opacity="0.88"/>
             </g>
             <g class="cu-mouth cu-mouth-chill">
-              <path d="M 53 71.5 Q 60.5 73.6 67 71" fill="none" stroke="#4a261d" stroke-width="2" stroke-linecap="round"/>
+              <path d="M 53.5 72 Q 60 72.3 66.5 72" fill="none" stroke="#4a261d" stroke-width="2" stroke-linecap="round"/>
             </g>
             <g class="cu-mouth cu-mouth-annoyed">
               <path d="M 52 73.8 Q 60 70.2 68 74.2" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
@@ -596,6 +606,126 @@ function buildActionWindsurferSvg(rider, index) {
               <circle cx="94" cy="64" r="2.2" fill="rgba(255,255,255,0.58)"/>
             </g>
             </g>
+          </g>
+        </g>
+        </g>
+
+        <!-- "Let's Be Real" Stand-Up Paddling (SUP) bow-cam pose shown when <= 2.5 mph -->
+        <g class="cu-action-sup">
+          <!-- Centered white Windsurfer LT bow deck with downed sail rolled along aft deck -->
+          <path d="M 22 126 Q 32 103 60 101 Q 88 103 98 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
+          <path d="M 49 126 L 53 104 L 67 104 L 71 126 Z" fill="${accent}" opacity="0.22"/>
+          <!-- Rolled/downed sail resting flat across back of board -->
+          <path d="M 74 102 Q 96 97 118 104 L 116 112 Q 94 108 78 110 Z" fill="${accent}" stroke="#0c1820" stroke-width="1.2"/>
+          <line x1="76" y1="106" x2="117" y2="108" stroke="#1a2730" stroke-width="2"/>
+
+          <!-- Animated upright SUP sailor standing centered on board digging paddle strokes -->
+          <g class="cu-sup-rig">
+            <!-- Legs planted squarely on centered deck -->
+            <path d="M 46 116 L 51 87 L 69 87 L 74 116 L 64 116 L 60 97 L 56 116 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+            <!-- Upright torso + PFD life vest facing forward -->
+            <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+            <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <!-- Neck -->
+            <path d="M 55 54 L 55 63 Q 60 66 65 63 L 65 54 Z" fill="${preset.skinShadow}"/>
+
+            <!-- Centered expressive face looking straight forward -->
+            <g transform="translate(22 1) scale(0.64)">
+              <g class="cu-head">
+                <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                ${buildHairPaths(preset.hairStyle, ids, preset)}
+                <path d="M 37 52 C 37 33 46 26 60 26 C 74 26 83 33 83 52 C 83 68 74 83 60 84 C 46 83 37 68 37 52 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.3"/>
+                <ellipse cx="56" cy="39" rx="11" ry="4.5" fill="#ffffff" opacity="0.14"/>
+                <path d="M 41 65 Q 60 87 79 65 Q 74 82 60 84 Q 46 82 41 65 Z" fill="#4f3728" opacity="${preset.stubbleOpacity}"/>
+                <g class="cu-flush" style="opacity:0">
+                  <ellipse cx="46" cy="63" rx="10" ry="6.5" fill="url(#${ids.blush})"/>
+                  <ellipse cx="74" cy="63" rx="10" ry="6.5" fill="url(#${ids.blush})"/>
+                  <ellipse cx="60" cy="59" rx="6" ry="3.5" fill="url(#${ids.blush})" opacity="0.55"/>
+                </g>
+                <g class="cu-eyes">
+                  <g class="cu-eye cu-eye-left">
+                    <ellipse class="cu-sclera" cx="49.5" cy="54" rx="5.3" ry="4.6" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                    <circle class="cu-iris" cx="49.5" cy="54.2" r="2.7" fill="${preset.iris}"/>
+                    <circle class="cu-pupil" cx="49.5" cy="54.2" r="1.4" fill="#10151a"/>
+                    <circle cx="50.8" cy="52.8" r="1.05" fill="#ffffff"/>
+                    <path class="cu-eye-happy-arc" d="M 44 55 Q 49.5 50 55 55" fill="none" stroke="#2d1e15" stroke-width="2.2" stroke-linecap="round"/>
+                    <rect class="cu-eyelid" x="43.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+                  </g>
+                  <g class="cu-eye cu-eye-right">
+                    <ellipse class="cu-sclera" cx="70.5" cy="54" rx="5.3" ry="4.6" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                    <circle class="cu-iris" cx="70.5" cy="54.2" r="2.7" fill="${preset.iris}"/>
+                    <circle class="cu-pupil" cx="70.5" cy="54.2" r="1.4" fill="#10151a"/>
+                    <circle cx="71.8" cy="52.8" r="1.05" fill="#ffffff"/>
+                    <path class="cu-eye-happy-arc" d="M 65 55 Q 70.5 50 76 55" fill="none" stroke="#2d1e15" stroke-width="2.2" stroke-linecap="round"/>
+                    <rect class="cu-eyelid" x="64.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+                  </g>
+                </g>
+                <path class="cu-brow cu-brow-left" d="M 43 46.5 Q 49.5 44.2 55.5 46.2" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
+                <path class="cu-brow cu-brow-right" d="M 64.5 46.2 Q 70.5 44.2 77 46.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                <g class="cu-mouth cu-mouth-stoked">
+                  <path d="M 48.5 68.5 Q 60 71 71.5 68.5 Q 70.5 79 60 79.5 Q 49.5 79 48.5 68.5 Z" fill="#82232c" stroke="#3a1c19" stroke-width="1.2" stroke-linejoin="round"/>
+                  <path d="M 50 69.2 Q 60 71.2 70 69.2 L 69 72.8 Q 60 73.6 51 72.8 Z" fill="#ffffff"/>
+                </g>
+                <g class="cu-mouth cu-mouth-happy">
+                  <path d="M 50.5 69.8 Q 60 76.8 69.5 69.8" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
+                </g>
+                <g class="cu-mouth cu-mouth-chill">
+                  <path d="M 53.5 72 Q 60 72.3 66.5 72" fill="none" stroke="#4a261d" stroke-width="2" stroke-linecap="round"/>
+                </g>
+                <g class="cu-mouth cu-mouth-annoyed">
+                  <path d="M 52 73.8 Q 60 70.2 68 74.2" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
+                </g>
+                <g class="cu-mouth cu-mouth-frustrated">
+                  <rect x="50.5" y="69.5" width="19" height="6.2" rx="2.6" fill="#ffffff" stroke="#3b1f1a" stroke-width="1.4"/>
+                  <line x1="51" y1="72.6" x2="69" y2="72.6" stroke="#3b1f1a" stroke-width="1"/>
+                  <line x1="56.5" y1="69.8" x2="56.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+                  <line x1="63.5" y1="69.8" x2="63.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+                </g>
+                ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
+                <g class="cu-sweat cu-sweat-1">
+                  <path d="M 79 44 Q 82.4 49 79 51.5 Q 75.6 49 79 44 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.7"/>
+                  <circle cx="78.2" cy="48.5" r="0.8" fill="#ffffff"/>
+                </g>
+                <g class="cu-sweat cu-sweat-2">
+                  <path d="M 41 47 Q 43.8 51.4 41 53.6 Q 38.2 51.4 41 47 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.7"/>
+                  <circle cx="40.3" cy="51" r="0.7" fill="#ffffff"/>
+                </g>
+                <g class="cu-sweat cu-sweat-3">
+                  <path d="M 74 37 Q 76.6 41 74 43 Q 71.4 41 74 37 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.65"/>
+                </g>
+                <g class="cu-puff">
+                  <path d="M 78 71 Q 87 69 91 65" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.8" stroke-linecap="round"/>
+                  <circle cx="94" cy="64" r="2.2" fill="rgba(255,255,255,0.58)"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- Animated Stand-Up Paddle (SUP) shaft, arms, and dipping blade (clears chin cleanly) -->
+            <g class="cu-sup-paddle-group">
+              <!-- Upper arm reaching across chest to T-grip, lower arm gripping mid-shaft -->
+              <path d="M 72 67 Q 60 63 46 61" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+              <path d="M 47 68 Q 37 76 32 84" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+              <!-- SUP shaft from T-grip down into water on port side -->
+              <line x1="43" y1="59" x2="49" y2="62" stroke="#101b24" stroke-width="3.6" stroke-linecap="round"/>
+              <line x1="46" y1="61" x2="20" y2="105" stroke="#0f1a22" stroke-width="4.2" stroke-linecap="round"/>
+              <line x1="46" y1="61" x2="20" y2="105" stroke="#f1f5f9" stroke-width="2" stroke-linecap="round"/>
+              <!-- Colored SUP blade plunging into water -->
+              <path d="M 22 99 L 13 111 Q 9 116 15 118 Q 20 119 24 112 L 27 103 Z" fill="${accent}" stroke="#0c1820" stroke-width="1.4" stroke-linejoin="round"/>
+              <!-- Hands gripping T-grip & lower shaft -->
+              <circle cx="46" cy="61" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+              <circle cx="32" cy="84" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+            </g>
+          </g>
+
+          <!-- Animated water splashes flying off the dipping SUP blade -->
+          <g class="cu-sup-splash">
+            <circle cx="13" cy="108" r="2.2" fill="#b4f0ff"/>
+            <circle cx="8" cy="102" r="1.6" fill="#ffffff"/>
+            <circle cx="24" cy="115" r="1.9" fill="#9ee7ff"/>
+            <path d="M 10 112 Q 17 109 22 114" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="1.5" stroke-linecap="round"/>
           </g>
         </g>
 
@@ -630,13 +760,18 @@ export function renderWindsurferCloseups(
     return;
   }
 
-  const normalizedStyle = style === "action" ? "action" : "portrait";
+  const normalizedStyle =
+    style === "action" || style === "action-real" ? style : "portrait";
+  const svgKind = normalizedStyle === "portrait" ? "portrait" : "action";
   containerEl.hidden = false;
   if (containerEl.dataset.phase !== skyPhase) {
     containerEl.dataset.phase = skyPhase;
   }
   if (containerEl.dataset.style !== normalizedStyle) {
     containerEl.dataset.style = normalizedStyle;
+  }
+  if (containerEl.dataset.svgKind !== svgKind) {
+    containerEl.dataset.svgKind = svgKind;
     containerEl.replaceChildren();
   }
 
@@ -654,9 +789,8 @@ export function renderWindsurferCloseups(
       card = document.createElement("div");
       card.className = "closeup-card";
       card.dataset.riderId = item.rider.id;
-      card.dataset.style = normalizedStyle;
       const svgMarkup =
-        normalizedStyle === "action"
+        svgKind === "action"
           ? buildActionWindsurferSvg(item.rider, i)
           : buildPortraitSvg(item.rider, i);
       card.innerHTML = `
@@ -681,6 +815,11 @@ export function renderWindsurferCloseups(
       inGap: item.inGap,
     });
 
+    const isPaddling = normalizedStyle === "action-real" && moodState.paddling;
+    if (card.dataset.style !== normalizedStyle) card.dataset.style = normalizedStyle;
+    if (card.dataset.paddling !== (isPaddling ? "1" : "0")) {
+      card.dataset.paddling = isPaddling ? "1" : "0";
+    }
     if (card.dataset.mood !== moodState.mood) card.dataset.mood = moodState.mood;
     if (card.dataset.exertion !== moodState.exertion) card.dataset.exertion = moodState.exertion;
     if (card.dataset.sweat !== String(moodState.sweatDrops)) {
@@ -691,10 +830,12 @@ export function renderWindsurferCloseups(
     card.style.setProperty("--cu-hair-sec", `${moodState.hairFlutterSec}s`);
     card.style.setProperty("--cu-wave-sec", `${moodState.waveSpeedSec}s`);
 
-    const flushEl = card.querySelector(".cu-flush");
-    if (flushEl) flushEl.style.opacity = String(moodState.flushOpacity);
-    const sprayEl = card.querySelector(".cu-spray");
-    if (sprayEl) sprayEl.style.opacity = String(moodState.sprayOpacity);
+    for (const flushEl of card.querySelectorAll(".cu-flush")) {
+      flushEl.style.opacity = String(moodState.flushOpacity);
+    }
+    for (const sprayEl of card.querySelectorAll(".cu-spray")) {
+      sprayEl.style.opacity = String(isPaddling ? 0 : moodState.sprayOpacity);
+    }
 
     const telEl = card.querySelector(".closeup-telemetry");
     if (telEl) {

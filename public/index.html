@@ -31,7 +31,7 @@
         <div class="top-controls">
           <label class="day-select-wrap" for="day-select">
             <span class="sr-only">Choose voyage leg</span>
-            <select id="day-select" aria-label="Choose voyage leg"></select>
+            <select id="day-select" aria-label="Choose voyage leg" autocomplete="off"></select>
           </label>
           <button id="btn-follow" type="button" class="icon-btn" aria-pressed="true" title="Follow active sailors on map">Follow</button>
           <button id="btn-fit" type="button" class="icon-btn" title="Fit route to screen" aria-label="Fit route to screen">Fit</button>
@@ -358,7 +358,7 @@
 
               <div id="time-mode-row" class="setting-row">
                 <label for="time-mode-select">Time alignment</label>
-                <select id="time-mode-select">
+                <select id="time-mode-select" autocomplete="off">
                   <option value="absolute" selected>Pacific clock (actual)</option>
                   <option value="aligned">Align launch departures</option>
                 </select>
@@ -366,7 +366,7 @@
 
               <div class="setting-row">
                 <label for="basemap-select">Map layer</label>
-                <select id="basemap-select">
+                <select id="basemap-select" autocomplete="off">
                   <option value="satellite-labels" selected>Satellite + Place Labels</option>
                   <option value="satellite">Clean Satellite</option>
                   <option value="nautical">Nautical Chart (OpenSeaMap)</option>
@@ -375,7 +375,7 @@
 
               <div class="setting-row">
                 <label for="icon-type-select">Sailor icon</label>
-                <select id="icon-type-select">
+                <select id="icon-type-select" autocomplete="off">
                   <option value="windsurfer" selected>Windsurfer</option>
                   <option value="lets-be-real">Let's Be Real</option>
                   <option value="dot">Dot</option>
@@ -383,45 +383,46 @@
               </div>
 
               <label class="toggle-row" for="opt-full-route">
-                <input id="opt-full-route" type="checkbox">
+                <input id="opt-full-route" type="checkbox" autocomplete="off">
                 <span>Show full route lines</span>
               </label>
 
               <label class="toggle-row" for="opt-pin-names">
-                <input id="opt-pin-names" type="checkbox" checked>
+                <input id="opt-pin-names" type="checkbox" checked autocomplete="off">
                 <span>Show sailor name labels</span>
               </label>
 
               <label class="toggle-row" for="opt-label-speed">
-                <input id="opt-label-speed" type="checkbox" checked>
+                <input id="opt-label-speed" type="checkbox" checked autocomplete="off">
                 <span>Show speed on sailor labels</span>
               </label>
 
               <label class="toggle-row" for="opt-sun-dial">
-                <input id="opt-sun-dial" type="checkbox" checked>
+                <input id="opt-sun-dial" type="checkbox" checked autocomplete="off">
                 <span>Show sun dial</span>
               </label>
 
               <label class="toggle-row" for="opt-wind-gauge">
-                <input id="opt-wind-gauge" type="checkbox" checked>
+                <input id="opt-wind-gauge" type="checkbox" checked autocomplete="off">
                 <span>Show wind dial</span>
               </label>
 
               <label class="toggle-row" for="opt-day-titles">
-                <input id="opt-day-titles" type="checkbox" checked>
+                <input id="opt-day-titles" type="checkbox" checked autocomplete="off">
                 <span>Show day title cards</span>
               </label>
 
               <label class="toggle-row" for="opt-closeup">
-                <input id="opt-closeup" type="checkbox" checked>
+                <input id="opt-closeup" type="checkbox" checked autocomplete="off">
                 <span>Show windsurfer closeup</span>
               </label>
 
               <div id="closeup-style-row" class="setting-row">
-                <label for="closeup-style-select">Closeup angle</label>
-                <select id="closeup-style-select">
+                <label for="closeup-style-select">Closeup animation</label>
+                <select id="closeup-style-select" autocomplete="off">
                   <option value="portrait" selected>Face cam</option>
-                  <option value="action">Board bow (windsurfing)</option>
+                  <option value="action">Windsurfing</option>
+                  <option value="action-real">Let's Be Real</option>
                 </select>
               </div>
 

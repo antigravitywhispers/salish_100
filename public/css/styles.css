@@ -1267,6 +1267,37 @@ button:disabled {
   animation: cu-sail-luff var(--cu-hair-sec) ease-in-out infinite alternate;
 }
 
+/* Toggle between Windsurfing and Stand-Up Paddling (SUP) inside Board-Bow "Let's Be Real" mode */
+.closeup-card .cu-action-sup {
+  display: none;
+}
+
+.closeup-card[data-paddling="1"] .cu-action-sailing {
+  display: none;
+}
+
+.closeup-card[data-paddling="1"] .cu-action-sup {
+  display: inline;
+}
+
+.closeup-card[data-paddling="1"] .cu-sup-rig {
+  transform-box: view-box;
+  transform-origin: 60px 116px;
+  animation: cu-sup-rock 0.38s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-paddling="1"] .cu-sup-paddle-group {
+  transform-box: view-box;
+  transform-origin: 54px 66px;
+  animation: cu-sup-stroke 0.38s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-paddling="1"] .cu-sup-splash {
+  transform-box: view-box;
+  transform-origin: 18px 110px;
+  animation: cu-sup-splash 0.38s linear infinite;
+}
+
 /* Heart-rate sweat droplets */
 .closeup-card[data-sweat="1"] .cu-sweat-1,
 .closeup-card[data-sweat="2"] .cu-sweat-1,
@@ -1371,6 +1402,39 @@ button:disabled {
   }
 }
 
+@keyframes cu-sup-rock {
+  0% {
+    transform: rotate(-3deg) translateY(0px);
+  }
+  100% {
+    transform: rotate(4.5deg) translateY(-1.8px);
+  }
+}
+
+@keyframes cu-sup-stroke {
+  0% {
+    transform: rotate(-14deg) translate(3px, -3px);
+  }
+  100% {
+    transform: rotate(18deg) translate(-4px, 4px);
+  }
+}
+
+@keyframes cu-sup-splash {
+  0% {
+    opacity: 0.95;
+    transform: translate(0px, 0px) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-3px, -4px) scale(1.18);
+  }
+  100% {
+    opacity: 0.15;
+    transform: translate(-6px, -2px) scale(0.75);
+  }
+}
+
 @keyframes cu-blink {
   0%, 92%, 100% {
     transform: scaleY(0);
@@ -1420,6 +1484,9 @@ button:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .closeup-card .cu-rig,
+  .closeup-card .cu-sup-rig,
+  .closeup-card .cu-sup-paddle-group,
+  .closeup-card .cu-sup-splash,
   .closeup-card .cu-head,
   .closeup-card .cu-horizon,
   .closeup-card .cu-waves,

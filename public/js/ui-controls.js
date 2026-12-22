@@ -258,6 +258,7 @@ export function renderRiderCards(
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.className = "rider-check";
+    checkbox.autocomplete = "off";
     checkbox.checked = visibleRiders.has(rider.id);
     checkbox.setAttribute("aria-label", `Show ${rider.name}`);
     checkbox.addEventListener("change", () => onToggleRider(rider.id, checkbox.checked));
@@ -323,6 +324,7 @@ export function renderRiderCards(
       const hrCheck = document.createElement("input");
       hrCheck.type = "checkbox";
       hrCheck.className = "rider-hr-check";
+      hrCheck.autocomplete = "off";
       hrCheck.dataset.riderId = rider.id;
       hrCheck.checked = hrRiders.has(rider.id);
       hrCheck.setAttribute("aria-label", `Show ${rider.name} heart rate gauge`);

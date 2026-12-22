@@ -122,10 +122,11 @@ test("sliderValueToSpeed and speedToSliderValue map smoothly on a logarithmic sc
   }
 });
 
-// Intent: verify "Let's Be Real" icon mode activates frantic paddling strictly when active speed < 3 knots.
-test("shouldShowPaddlingIcon activates only in lets-be-real mode below 3 knots", () => {
-  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.9, speedKt: 4.0 }), true);
+// Intent: verify "Let's Be Real" icon mode activates paddling strictly at or below 2.5 mph (~2.172 knots).
+test("shouldShowPaddlingIcon activates only in lets-be-real mode at or below 2.5 mph", () => {
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.17, speedKt: 4.0 }), true);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 0.4, speedKt: 0.4 }), true);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.2, speedKt: 2.2 }), false);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 3.0, speedKt: 2.1 }), false);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 6.2, speedKt: 6.2 }), false);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: false, avgSpeedKt: 0, speedKt: 0 }), false);

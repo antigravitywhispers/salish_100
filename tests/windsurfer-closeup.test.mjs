@@ -2,25 +2,36 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { computeCloseupState } from "../public/js/windsurfer-closeup.js";
 
-// Intent: verify Windsurfer Closeup mood responds monotonically to sailing speed (frustrated -> annoyed -> happy -> stoked).
-test("computeCloseupState maps sailing speed cleanly to facial mood and spray intensity", () => {
+// Intent: verify Windsurfer Closeup maps <=2.5 mph to paddling/unhappy, 3 knots to neutral (neither happy nor unhappy), and fast speeds to happy/stoked.
+test("computeCloseupState maps sailing speed cleanly to facial mood, paddling flag, and spray intensity", () => {
   const idle = computeCloseupState({ speedKt: 0, active: false });
   assert.equal(idle.mood, "chill");
+  assert.equal(idle.paddling, false);
   assert.equal(idle.sprayOpacity, 0);
 
   const doldrums = computeCloseupState({ speedKt: 0.9, active: true });
   assert.equal(doldrums.mood, "frustrated");
+  assert.equal(doldrums.paddling, true);
   assert.equal(doldrums.sprayOpacity, 0);
 
-  const lightAir = computeCloseupState({ speedKt: 2.6, active: true });
+  // 2.0 kt (~2.30 mph <= 2.5 mph) -> annoyed + paddling
+  const lightAir = computeCloseupState({ speedKt: 2.0, active: true });
   assert.equal(lightAir.mood, "annoyed");
+  assert.equal(lightAir.paddling, true);
+
+  // 3.0 kt (~3.45 mph > 2.5 mph) -> neutral (chill: neither happy nor unhappy) + NOT paddling
+  const threeKnots = computeCloseupState({ speedKt: 3.0, active: true });
+  assert.equal(threeKnots.mood, "chill");
+  assert.equal(threeKnots.paddling, false);
 
   const sailing = computeCloseupState({ speedKt: 4.8, active: true });
   assert.equal(sailing.mood, "happy");
+  assert.equal(sailing.paddling, false);
   assert.ok(sailing.sprayOpacity > 0 && sailing.sprayOpacity < 1);
 
   const ripping = computeCloseupState({ speedKt: 8.2, active: true });
   assert.equal(ripping.mood, "stoked");
+  assert.equal(ripping.paddling, false);
   assert.equal(ripping.sprayOpacity, 1);
   assert.ok(
     ripping.hairFlutterSec < doldrums.hairFlutterSec,
@@ -46,6 +57,7 @@ test("computeCloseupState maps heart rate BPM to calm, warm, flustered, and redl
 
   const flustered = computeCloseupState({ speedKt: 2.0, hrBpm: 138, active: true });
   assert.equal(flustered.mood, "annoyed");
+  assert.equal(flustered.paddling, true);
   assert.equal(flustered.exertion, "flustered");
   assert.equal(flustered.sweatDrops, 2);
   assert.ok(flustered.flushOpacity > warm.flushOpacity);

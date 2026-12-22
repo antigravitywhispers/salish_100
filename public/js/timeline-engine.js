@@ -313,13 +313,19 @@ export function computeDefaultPlaybackSpeed(totalDurationSeconds, isAllDays = fa
 }
 
 /**
- * In "Let's Be Real" icon mode, show a frantic paddling animation whenever an active sailor
- * is moving slower than 3 knots (doldrums hand/paddle slogging on Puget Sound).
+ * In "Let's Be Real" modes, switch to stand-up paddling whenever an active sailor
+ * is moving at or below 2.5 mph (~2.172 knots).
  */
-export const PADDLING_SPEED_THRESHOLD_KT = 3.0;
+export const MPH_PER_KNOT = 1.150779448;
+export const PADDLING_SPEED_THRESHOLD_MPH = 2.5;
+export const PADDLING_SPEED_THRESHOLD_KT = PADDLING_SPEED_THRESHOLD_MPH / MPH_PER_KNOT;
+
+export function isPaddlingSpeed(speedKt) {
+  return Number.isFinite(speedKt) && speedKt * MPH_PER_KNOT <= PADDLING_SPEED_THRESHOLD_MPH + 1e-9;
+}
 
 export function shouldShowPaddlingIcon(iconType, trackState) {
   if (iconType !== "lets-be-real" || !trackState || !trackState.active) return false;
   const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
-  return Number.isFinite(speed) && speed < PADDLING_SPEED_THRESHOLD_KT;
+  return isPaddlingSpeed(speed);
 }

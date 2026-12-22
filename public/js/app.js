@@ -43,6 +43,8 @@ const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
 const CLOSEUP_STYLE_STORAGE_KEY = "salish-closeup-style";
 const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
+const FULL_ROUTE_STORAGE_KEY = "salish-full-route";
+const PIN_NAMES_STORAGE_KEY = "salish-pin-names";
 const LABEL_SPEED_STORAGE_KEY = "salish-label-speed";
 const HR_RIDERS_STORAGE_KEY = "salish-hr-riders";
 const OPENING_TITLE_CARD_MS = 2300;
@@ -135,6 +137,8 @@ const state = {
   hrRiders: new Set(),
   basemap: "satellite-labels",
   iconType: "windsurfer",
+  fullRouteEnabled: false,
+  pinNamesEnabled: true,
   labelSpeedEnabled: true,
   follow: true,
   sunDialEnabled: true,
@@ -383,7 +387,8 @@ function setCloseupEnabled(enabled, { persist = true } = {}) {
 }
 
 function setCloseupStyle(nextStyle, { persist = true } = {}) {
-  state.closeupStyle = nextStyle === "action" ? "action" : "portrait";
+  state.closeupStyle =
+    nextStyle === "action" || nextStyle === "action-real" ? nextStyle : "portrait";
   if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
   if (persist) {
     try {
@@ -395,6 +400,20 @@ function setCloseupStyle(nextStyle, { persist = true } = {}) {
   if (state.closeupEnabled) {
     renderFrame(performance.now(), { forceHud: false });
   }
+}
+
+function syncControlsFromState() {
+  if (dom.optFullRoute) dom.optFullRoute.checked = state.fullRouteEnabled;
+  if (dom.optPinNames) dom.optPinNames.checked = state.pinNamesEnabled;
+  if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
+  if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
+  if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
+  if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
+  if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
+  if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
+  if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
+  if (dom.basemapSelect) dom.basemapSelect.value = state.basemap;
 }
 
 function setWindOverlayEnabled(enabled, { persist = true } = {}) {
@@ -1221,7 +1240,13 @@ function bindEvents() {
   });
 
   dom.optFullRoute.addEventListener("change", () => {
-    renderer?.setShowFullRoutes(dom.optFullRoute.checked);
+    state.fullRouteEnabled = dom.optFullRoute.checked;
+    renderer?.setShowFullRoutes(state.fullRouteEnabled);
+    try {
+      localStorage.setItem(FULL_ROUTE_STORAGE_KEY, state.fullRouteEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
     if (state.activeDay === "all") {
       const loc = findChapterAtTime(state.chapters, state.currentTime);
       if (loc) updateAllDaysBackgroundRoutes(loc.index);
@@ -1229,7 +1254,13 @@ function bindEvents() {
   });
 
   dom.optPinNames.addEventListener("change", () => {
-    renderer?.setPinNames(dom.optPinNames.checked);
+    state.pinNamesEnabled = dom.optPinNames.checked;
+    renderer?.setPinNames(state.pinNamesEnabled);
+    try {
+      localStorage.setItem(PIN_NAMES_STORAGE_KEY, state.pinNamesEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
   });
 
   dom.optLabelSpeed?.addEventListener("change", () => {
@@ -1283,6 +1314,11 @@ function bindEvents() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && state.playing) pause();
   });
+
+  // Prevent browser form-history restoration (soft reload / bfcache) from desyncing checkboxes from live state
+  window.addEventListener("pageshow", () => {
+    syncControlsFromState();
+  });
 }
 
 async function init() {
@@ -1299,13 +1335,21 @@ async function init() {
     const savedCloseup = localStorage.getItem(CLOSEUP_STORAGE_KEY);
     if (savedCloseup === "0") state.closeupEnabled = false;
     const savedCloseupStyle = localStorage.getItem(CLOSEUP_STYLE_STORAGE_KEY);
-    if (savedCloseupStyle === "action" || savedCloseupStyle === "portrait") {
+    if (
+      savedCloseupStyle === "action" ||
+      savedCloseupStyle === "action-real" ||
+      savedCloseupStyle === "portrait"
+    ) {
       state.closeupStyle = savedCloseupStyle;
     }
     const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
     if (savedIcon === "dot" || savedIcon === "windsurfer" || savedIcon === "lets-be-real") {
       state.iconType = savedIcon;
     }
+    const savedFullRoute = localStorage.getItem(FULL_ROUTE_STORAGE_KEY);
+    if (savedFullRoute === "1") state.fullRouteEnabled = true;
+    const savedPinNames = localStorage.getItem(PIN_NAMES_STORAGE_KEY);
+    if (savedPinNames === "0") state.pinNamesEnabled = false;
     const savedLabelSpeed = localStorage.getItem(LABEL_SPEED_STORAGE_KEY);
     if (savedLabelSpeed === "0") state.labelSpeedEnabled = false;
     const savedHr = localStorage.getItem(HR_RIDERS_STORAGE_KEY);
@@ -1316,14 +1360,7 @@ async function init() {
   } catch {
     // Default dark theme & enabled overlays
   }
-  if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
-  if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
-  if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
-  if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
-  if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
-  if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
-  if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
-  if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
+  syncControlsFromState();
 
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,
@@ -1399,8 +1436,11 @@ async function init() {
       },
     });
     renderer.renderHarborStops(catalog.stops, catalog.days);
+    renderer.setShowFullRoutes(state.fullRouteEnabled);
+    renderer.setPinNames(state.pinNamesEnabled);
     renderer.setIconType(state.iconType);
     renderer.setShowLabelSpeed(state.labelSpeedEnabled);
+    syncControlsFromState();
     setFollow(state.follow);
     // Expose lightweight read-only debug hooks for automated browser tests
     window.__salishDebug = {

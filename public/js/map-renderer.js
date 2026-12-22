@@ -302,11 +302,15 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     return `
       <svg class="rider-surfer-svg" viewBox="0 0 28 28" aria-hidden="true">
         <g class="surfer-sailing">
-          <path d="M 3 22 Q 14 25 25 21.5 Q 15 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
-          <path d="M 13 21.5 L 12 4.5 Q 22 9.5 23 19.5 L 13 20.2 Z" fill="${color}" stroke="#08141c" stroke-width="1.7" stroke-linejoin="round"/>
-          <line x1="12.5" y1="14.5" x2="21.5" y2="14.5" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
-          <circle cx="9.2" cy="11.2" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
-          <path d="M 9.6 13.5 L 11.4 15.2 L 10.6 20.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Long Windsurfer LT board with upturned bow pointing right (east); mast stepped at exact center x=15 -->
+          <path d="M 3 22 Q 15 24.8 26 20.8 Q 16 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <!-- Mast stepped at center (15, 21.5) raking slightly aft; sail sweeps aft over the board tail -->
+          <path d="M 15 21.5 Q 14.3 12.6 12.6 4.2 Q 7.4 9.2 5.4 16.4 Q 8.4 20.3 15 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <!-- Wishbone boom from centered mast back to clew -->
+          <line x1="14.2" y1="14.2" x2="6.2" y2="15.8" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
+          <!-- Sailor standing behind centered mast on the boom side, leaning back while gripping boom -->
+          <circle cx="10.8" cy="11.2" r="2.0" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
+          <path d="M 11.4 13.4 L 13.6 14.2 M 11.0 13.5 L 10.2 17.2 L 12.4 21.3" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
         </g>
         <g class="surfer-paddling">
           <!-- Long Windsurfer LT hull + downed sail stowed flat on tail -->

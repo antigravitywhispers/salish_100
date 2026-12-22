@@ -1263,7 +1263,7 @@ button:disabled {
 
 .closeup-card .cu-action-sail {
   transform-box: view-box;
-  transform-origin: 34px 108px;
+  transform-origin: 52px 108px;
   animation: cu-sail-luff var(--cu-hair-sec) ease-in-out infinite alternate;
 }
 

@@ -461,54 +461,63 @@ function buildActionWindsurferSvg(rider, index) {
           </g>
         </g>
 
-        <!-- Full windsurf sail, mast, monofilm window, and battens sweeping behind sailor -->
+        <!-- Full windsurf sail & mast stepped DEAD-CENTER on the board's centerline (validated vs. bow-view reference photos) -->
         <g class="cu-action-sail">
-          <!-- Colored main sail body -->
-          <path d="M 32 -4 L 4 -4 L -2 98 Q 16 100 32 95 Q 40 50 32 -4 Z" fill="${accent}" opacity="0.92" stroke="#0c1820" stroke-width="1.3"/>
-          <!-- Translucent monofilm sail window -->
-          <path d="M 4 28 L 32 32 Q 33 56 30 72 L 2 69 Z" fill="rgba(230,248,255,0.34)" stroke="#11222d" stroke-width="1.1"/>
-          <!-- Horizontal battens -->
-          <line x1="2" y1="22" x2="32" y2="26" stroke="#10202b" stroke-width="1.5"/>
-          <line x1="1" y1="48" x2="32" y2="52" stroke="#10202b" stroke-width="1.5"/>
-          <line x1="0" y1="74" x2="31" y2="77" stroke="#10202b" stroke-width="1.5"/>
-          <!-- Mast pole curving up to top-left -->
-          <path d="M 34 108 Q 37 52 33 -4" fill="none" stroke="#1f2d38" stroke-width="4.2" stroke-linecap="round"/>
-          <path d="M 34 108 Q 37 52 33 -4" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.1" stroke-linecap="round"/>
+          <!-- Colored sail body sweeping aft/leeward (left) from the centered mast -->
+          <path d="M 48 -4 Q 24 0 6 12 Q 2 52 8 92 Q 28 96 51 98 Q 52 48 48 -4 Z" fill="${accent}" opacity="0.92" stroke="#0c1820" stroke-width="1.3" stroke-linejoin="round"/>
+          <!-- Translucent monofilm window showing Puget Sound sky & hills through the sail -->
+          <path d="M 10 26 L 47 30 Q 48 54 47 72 L 9 68 Q 7 48 10 26 Z" fill="rgba(228,248,255,0.42)" stroke="#11222d" stroke-width="1.1"/>
+          <!-- Colored luff sleeve hugging the centered mast -->
+          <path d="M 45 -4 L 51 -4 Q 54 48 53 102 L 47 102 Q 49 48 45 -4 Z" fill="${accent}" stroke="#0c1820" stroke-width="1.1"/>
+          <!-- Horizontal battens spanning from centered mast across sail -->
+          <line x1="9" y1="22" x2="47" y2="26" stroke="#10202b" stroke-width="1.5"/>
+          <line x1="7" y1="47" x2="48" y2="51" stroke="#10202b" stroke-width="1.5"/>
+          <line x1="9" y1="72" x2="48" y2="75" stroke="#10202b" stroke-width="1.5"/>
+          <!-- Mast pole stepping squarely into the centerline mast base at (52, 108) -->
+          <path d="M 52 108 Q 52 52 47 -4" fill="none" stroke="#1b2833" stroke-width="3.8" stroke-linecap="round"/>
+          <path d="M 52 108 Q 52 52 47 -4" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1.1" stroke-linecap="round"/>
+          <!-- Leeward/aft half of wishbone boom extending across sail from centered mast -->
+          <path d="M 8 60 Q 28 62 51 64" fill="none" stroke="#18252f" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M 8 60 Q 28 62 51 64" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-linecap="round"/>
+          <!-- U-shaped harness loop hanging from boom -->
+          <path d="M 32 62 Q 35 76 41 63" fill="none" stroke="#101b24" stroke-width="1.5" stroke-linecap="round"/>
         </g>
 
-        <!-- Bow-cam Windsurfer LT board deck in foreground -->
-        <path d="M 24 126 Q 34 104 62 103 Q 92 104 102 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
-        <path d="M 48 126 L 54 107 L 68 107 L 74 126 Z" fill="${accent}" opacity="0.28"/>
-        <circle cx="35" cy="110" r="3" fill="#182630" stroke="#7d97a6" stroke-width="0.9"/>
+        <!-- Bow-cam Windsurfer LT board deck centered at x=52 matching exact mast base centerline -->
+        <path d="M 14 126 Q 24 103 52 101 Q 80 103 90 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
+        <path d="M 41 126 L 45 104 L 59 104 L 63 126 Z" fill="${accent}" opacity="0.24"/>
+        <!-- Centerline mast track & universal joint base directly under mast foot (52, 108) -->
+        <rect x="49.5" y="105" width="5" height="9" rx="2" fill="#182630" stroke="#7d97a6" stroke-width="0.9"/>
+        <circle cx="52" cy="108" r="2.6" fill="#2c3e4c" stroke="#cbdbe4" stroke-width="0.8"/>
         <!-- Bow chop spray along board rails -->
-        <path d="M 16 116 Q 28 112 34 119 M 90 118 Q 100 112 110 117" fill="none" stroke="rgba(225,248,255,0.65)" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M 6 116 Q 18 111 25 119 M 80 118 Q 91 111 102 117" fill="none" stroke="rgba(225,248,255,0.68)" stroke-width="1.6" stroke-linecap="round"/>
 
-        <!-- Sideways-leaning windsurfer body + boom grip + head turned toward front camera -->
+        <!-- Sideways-leaning windsurfer body standing behind centered mast, gripping boom, head turned forward -->
         <g class="cu-rig">
-          <!-- Back leg & front leg braced in sideways sailing stance on deck -->
-          <path d="M 55 114 L 68 86 L 83 88 L 78 114 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
-          <!-- Sideways angled torso leaning slightly out to starboard (right) -->
-          <path d="M 65 89 Q 72 68 84 62 Q 95 66 92 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+          <!-- Front foot near centerline behind mast base & back leg braced aft on deck -->
+          <path d="M 59 115 L 70 86 L 86 88 L 80 115 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+          <!-- Sideways angled torso leaning slightly out to starboard (right) counterbalancing sail -->
+          <path d="M 68 89 Q 76 68 88 61 Q 99 66 95 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
           <!-- Side-profile PFD life vest panel in sailor's color -->
-          <path d="M 68 84 L 74 64 L 88 66 L 86 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
-          <!-- Harness line hooking from boom to waist -->
-          <path d="M 49 69 Q 62 82 72 86" fill="none" stroke="#dbe7ee" stroke-width="1.3" opacity="0.82"/>
+          <path d="M 71 84 L 77 63 L 91 65 L 89 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
+          <!-- Harness line hooking sailor waist to centered boom -->
+          <path d="M 55 65 Q 66 79 74 85" fill="none" stroke="#dbe7ee" stroke-width="1.3" opacity="0.82"/>
 
-          <!-- Wishbone boom stretching across from mast into sailor's hands -->
-          <path d="M 34 65 Q 52 67 74 71" fill="none" stroke="#18252f" stroke-width="4.2" stroke-linecap="round"/>
-          <path d="M 34 65 Q 52 67 74 71" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-linecap="round"/>
+          <!-- Windward boom head curving from centered mast (51,64) into sailor's grip -->
+          <path d="M 50 64 Q 58 65 72 69" fill="none" stroke="#18252f" stroke-width="4" stroke-linecap="round"/>
+          <path d="M 50 64 Q 58 65 72 69" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-linecap="round"/>
 
           <!-- Front & back arms reaching forward from sideways torso to grip the boom -->
-          <path d="M 79 68 Q 66 72 56 68" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
-          <path d="M 88 71 Q 78 76 68 71" fill="none" stroke="#223340" stroke-width="5" stroke-linecap="round"/>
-          <circle cx="55" cy="68" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
-          <circle cx="68" cy="71" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+          <path d="M 81 67 Q 68 69 55 65" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+          <path d="M 91 70 Q 81 74 68 69" fill="none" stroke="#223340" stroke-width="4.8" stroke-linecap="round"/>
+          <circle cx="55" cy="65" r="3" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+          <circle cx="68" cy="69" r="3" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
 
           <!-- Neck -->
-          <path d="M 74 56 L 74 66 Q 80 68 85 65 L 84 55 Z" fill="${preset.skinShadow}"/>
+          <path d="M 77 55 L 77 65 Q 83 67 88 64 L 87 54 Z" fill="${preset.skinShadow}"/>
 
           <!-- Head turned toward the front bow camera (outer wrapper preserves scale across CSS head animations) -->
-          <g transform="translate(40 4) scale(0.64)">
+          <g transform="translate(43 3) scale(0.64)">
             <g class="cu-head">
             <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
             <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>

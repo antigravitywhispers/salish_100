@@ -8,6 +8,7 @@ Writes normalized photo metadata to data/photos.json so build_tracks.py can comp
 content-hashed public/data/photos.<hash>.json manifest for zero-rot Cloudflare Pages hosting.
 """
 
+import argparse
 import concurrent.futures
 import hashlib
 import io
@@ -114,6 +115,100 @@ def resolve_fleet_track_pos(day_info, epoch_sec):
     return (round(lat, 5), round(lon, 5))
 
 
+MAX_EXIF_TRACK_DIST_M = 1800.0
+MAX_EXIF_ROUTE_DIST_M = 1200.0
+EXIF_NEIGHBOR_WINDOW_S = 300
+
+
+def min_rider_dist_at_epoch(day_info, lat, lon, epoch_sec):
+    best_dist = float("inf")
+    best_rider = None
+    for tr in day_info["tracks"]:
+        res = interpolate_track_pos(tr["pts"], epoch_sec)
+        if not res:
+            continue
+        d = haversine_m(lat, lon, res[0], res[1])
+        if d < best_dist:
+            best_dist = d
+            best_rider = tr
+    return best_dist, best_rider
+
+
+def min_route_dist(day_info, lat, lon):
+    best = float("inf")
+    for tr in day_info["tracks"]:
+        for _, plat, plon in tr["pts"]:
+            d = haversine_m(lat, lon, plat, plon)
+            if d < best:
+                best = d
+    return best
+
+
+def sanitize_underway_exif_outliers(photos_out, days_by_id):
+    """
+    Reject coarse cell-tower / cold-start phone EXIF GPS fixes that sit > 1.8 km from all
+    riders at capture time AND > 1.2 km from the entire day's route. Replace with the exact
+    rider track position anchored by a locked EXIF neighbor within ±5 min (if present), or
+    otherwise the fleet track interpolation at the capture timestamp.
+    """
+    trusted_exif = []
+    outliers = []
+    for p in photos_out:
+        if p.get("phase") != "water" or p.get("locSource") != "exif":
+            continue
+        day_info = days_by_id.get(p["dayId"])
+        if not day_info:
+            continue
+        d_time, _ = min_rider_dist_at_epoch(day_info, p["lat"], p["lon"], p["triggerEpoch"])
+        d_route = min_route_dist(day_info, p["lat"], p["lon"])
+        if d_time <= MAX_EXIF_TRACK_DIST_M or d_route <= MAX_EXIF_ROUTE_DIST_M:
+            trusted_exif.append(p)
+        else:
+            outliers.append((p, d_time, d_route))
+
+    repaired = 0
+    for p, d_time, d_route in outliers:
+        day_info = days_by_id[p["dayId"]]
+        old_lat, old_lon = p["lat"], p["lon"]
+
+        # Look for a nearby trusted EXIF shot within ±5 min on the same day to identify the photographer's rider
+        nearest_neighbor = None
+        nearest_dt = EXIF_NEIGHBOR_WINDOW_S + 1
+        for nb in trusted_exif:
+            if nb["dayId"] != p["dayId"]:
+                continue
+            dt = abs(nb["epoch"] - p["epoch"])
+            if dt <= EXIF_NEIGHBOR_WINDOW_S and dt < nearest_dt:
+                nearest_dt = dt
+                nearest_neighbor = nb
+
+        new_pos = None
+        if nearest_neighbor is not None:
+            _, nb_rider = min_rider_dist_at_epoch(
+                day_info, nearest_neighbor["lat"], nearest_neighbor["lon"], nearest_neighbor["triggerEpoch"]
+            )
+            if nb_rider is not None:
+                res = interpolate_track_pos(nb_rider["pts"], p["triggerEpoch"])
+                if res:
+                    new_pos = (round(res[0], 5), round(res[1], 5))
+            if new_pos is None:
+                new_pos = (nearest_neighbor["lat"], nearest_neighbor["lon"])
+
+        if new_pos is None:
+            new_pos = resolve_fleet_track_pos(day_info, p["triggerEpoch"])
+
+        if new_pos is not None:
+            p["lat"], p["lon"] = new_pos
+            p["locSource"] = "track-exif-repaired"
+            repaired += 1
+            print(
+                f"  [EXIF outlier repaired] {p['file']}: "
+                f"({old_lat:.5f}, {old_lon:.5f}) was {d_time:.0f}m from tracks / {d_route:.0f}m from route "
+                f"-> snapped to ({p['lat']:.5f}, {p['lon']:.5f})"
+            )
+    return repaired
+
+
 def fetch_album_items():
     req = urllib.request.Request(ALBUM_URL, headers={"User-Agent": USER_AGENT})
     html = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", errors="replace")
@@ -190,7 +285,24 @@ def process_one(idx, item):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--recompute",
+        action="store_true",
+        help="Re-run EXIF-vs-GPX outlier sanitization against existing data/photos.json without re-downloading images.",
+    )
+    args = parser.parse_args()
+
     catalog, days_by_id = load_decoded_day_tracks()
+
+    if args.recompute:
+        payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
+        photos_out = payload.get("photos", [])
+        repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
+        OUT_META_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Recomputed {len(photos_out)} photos in {OUT_META_PATH.relative_to(ROOT)} ({repaired} EXIF outliers repaired).")
+        return 0
+
     items = fetch_album_items()
     print(f"Found {len(items)} photos in shared album. Downloading & converting to {MAX_EDGE_PX}px WebP...")
 
@@ -269,6 +381,10 @@ def main():
             "height": r["height"],
             "bytes": r["bytes"],
         })
+
+    repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
+    if repaired:
+        print(f"Repaired {repaired} coarse/stale cell-tower EXIF GPS outliers using GPX tracks.")
 
     total_kb = sum(p["bytes"] for p in photos_out) / 1024.0
     print(f"\nImported {len(photos_out)} WebP photos ({total_kb/1024:.2f} MB total, avg {total_kb/max(1,len(photos_out)):.1f} KB/photo)")

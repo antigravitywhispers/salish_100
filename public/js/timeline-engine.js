@@ -9,8 +9,8 @@ import {
   distanceMeters,
 } from "./track-codec.js";
 
-export const SPEED_PRESETS = [1, 15, 60, 100, 180, 360, 720, 1200, 2400, 3600];
-export const DEFAULT_PLAYBACK_SPEED = 100;
+export const SPEED_PRESETS = [1, 15, 60, 100, 180, 300, 360, 720, 1200, 2400, 3600];
+export const DEFAULT_PLAYBACK_SPEED = 300;
 export const MIN_PLAYBACK_SPEED = 1;
 export const MAX_PLAYBACK_SPEED = 5000;
 export const SPEED_SLIDER_MAX = 1000;
@@ -310,7 +310,7 @@ export function computeLegProgress(lat, lon, fromStop, toStop) {
 }
 
 /**
- * Default playback speed for both single-leg and 7-day voyage views (100× real time).
+ * Default playback speed for both single-leg and 7-day voyage views (300× real time).
  */
 export function computeDefaultPlaybackSpeed() {
   return DEFAULT_PLAYBACK_SPEED;

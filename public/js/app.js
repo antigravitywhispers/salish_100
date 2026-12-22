@@ -189,7 +189,7 @@ const state = {
   windOverlayEnabled: true,
   tideOverlayEnabled: true,
   dayTitlesEnabled: true,
-  titleCardWaitForClick: false,
+  titleCardWaitForClick: true,
   photosEnabled: true,
   closeupEnabled: true,
   closeupStyle: "action-real",
@@ -222,7 +222,7 @@ const state = {
   lastSunDialKey: "",
   lastWindKey: "",
   lastTideKey: "",
-  speed: 100,
+  speed: 300,
   playing: false,
   wasPlayingBeforeScrub: false,
   rangeStart: 0,
@@ -1939,7 +1939,7 @@ async function init() {
     const savedTitles = localStorage.getItem(DAY_TITLES_STORAGE_KEY);
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedTitleWait = localStorage.getItem(TITLE_CARD_WAIT_STORAGE_KEY);
-    if (savedTitleWait === "1") state.titleCardWaitForClick = true;
+    if (savedTitleWait === "0") state.titleCardWaitForClick = false;
     const savedPhotos = localStorage.getItem(PHOTOS_STORAGE_KEY);
     if (savedPhotos === "0") state.photosEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);

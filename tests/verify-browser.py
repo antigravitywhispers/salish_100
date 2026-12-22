@@ -245,7 +245,7 @@ def run_suite(base_url, shot_dir):
             assert not desktop["labelOverlap"], f"Rider labels overlapped: {desktop['labels']}"
             assert desktop["dupData"] == 0, f"Duplicate /data/ fetches: {desktop['dupData']}"
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
-            assert desktop["speedText"] == "100×", f"Expected default speed 100×, got {desktop['speedText']!r}"
+            assert desktop["speedText"] == "300×", f"Expected default speed 300×, got {desktop['speedText']!r}"
             assert desktop["followPressed"] == "true"
 
             # Initial-state coherence check across EVERY checkbox & dropdown in the Display & Time + Sailors panels
@@ -285,7 +285,7 @@ def run_suite(base_url, shot_dir):
             assert init_boxes["sunDial"] is True and init_boxes["sunDialDomVisible"] is True
             assert init_boxes["windGauge"] is True and init_boxes["windGaugeDomVisible"] is True
             assert init_boxes["tideGauge"] is True and init_boxes["tideGaugeDomVisible"] is True
-            assert init_boxes["dayTitles"] is True and init_boxes["titleCardWait"] is False and init_boxes["titleCardPauseRowVisible"] is True
+            assert init_boxes["dayTitles"] is True and init_boxes["titleCardWait"] is True and init_boxes["titleCardPauseRowVisible"] is True
             assert init_boxes["photos"] is True and init_boxes["photoPinCount"] >= 1, f"Expected trip photos ON with camera pins: {init_boxes}"
             assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
 
@@ -295,7 +295,7 @@ def run_suite(base_url, shot_dir):
                 setCk('#opt-closeup', false);
                 setCk('#opt-wind-gauge', false);
                 setCk('#opt-tide-gauge', false);
-                setCk('#opt-title-card-wait', true);
+                setCk('#opt-title-card-wait', false);
                 setCk('#opt-photos', false);
                 setCk('#opt-full-route', true);
             """)
@@ -324,7 +324,7 @@ def run_suite(base_url, shot_dir):
                 "windHidden": True,
                 "tideChecked": False,
                 "tideHidden": True,
-                "titleCardWaitChecked": True,
+                "titleCardWaitChecked": False,
                 "photosChecked": False,
                 "photoPinsAfterOff": 0,
                 "fullRouteChecked": True,
@@ -335,7 +335,7 @@ def run_suite(base_url, shot_dir):
                 setCk('#opt-closeup', true);
                 setCk('#opt-wind-gauge', true);
                 setCk('#opt-tide-gauge', true);
-                setCk('#opt-title-card-wait', false);
+                setCk('#opt-title-card-wait', true);
                 setCk('#opt-photos', true);
                 setCk('#opt-full-route', false);
             """)
@@ -557,10 +557,8 @@ def run_suite(base_url, shot_dir):
                     windOpt.checked = true;
                     windOpt.dispatchEvent(new Event('change'));
                     const windRestored = !document.querySelector('#wind-gauge').hidden;
-                    // Enable "Pause day cards until clicked", verify card holds past auto-dismiss window (2.6s), then click to continue
+                    // Default is "Pause day cards until clicked" ON: verify card holds past auto-dismiss window (2.6s), then click to continue
                     const waitOpt = document.querySelector('#opt-title-card-wait');
-                    waitOpt.checked = true;
-                    waitOpt.dispatchEvent(new Event('change'));
                     document.querySelector('#btn-play').click();
                     await new Promise(r => setTimeout(r, 120));
                     const openingCard = {
@@ -575,6 +573,7 @@ def run_suite(base_url, shot_dir):
                     document.querySelector('#day-title-card').click();
                     await new Promise(r => setTimeout(r, 80));
                     const cardDismissedOnClick = !window.__salishDebug.isTitleCardActive();
+                    // Also leave waitOpt ON or verify inter-day triggers cleanly
                     waitOpt.checked = false;
                     waitOpt.dispatchEvent(new Event('change'));
 

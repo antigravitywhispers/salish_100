@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { decodeDeltaTrack, distanceMeters } from "../public/js/track-codec.js";
 import {
   FINISH_GRACE_SECONDS,
   PHOTO_BUCKET_GAP_SECONDS,
@@ -252,6 +253,33 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
   // Verify Day 3 underway clusters are cleanly consolidated (<= 7 well-spaced clusters instead of 10)
   const day3Buckets = timeline.underwayBucketsByDay.get("2026-07-19") ?? [];
   assert.ok(day3Buckets.length <= 7, `Expected Day 3 underway clusters <=7, got ${day3Buckets.length}`);
+
+  // Regression guard: every compiled underway photo must lie within 2.0 km of at least one sailor's GPX route for that day
+  const decodedByDay = new Map();
+  for (const day of catalog.days) {
+    const rawDay = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "public", "data", day.file), "utf8"),
+    );
+    decodedByDay.set(
+      day.id,
+      rawDay.tracks.map((tr) => decodeDeltaTrack(tr)),
+    );
+  }
+  for (const photo of timeline.allPhotos) {
+    if (photo.phase !== "water") continue;
+    const tracks = decodedByDay.get(photo.dayId) ?? [];
+    let minRouteDistM = Number.POSITIVE_INFINITY;
+    for (const tr of tracks) {
+      for (let i = 0; i < tr.count; i += 1) {
+        const d = distanceMeters(photo.lat, photo.lon, tr.lats[i], tr.lons[i]);
+        if (d < minRouteDistM) minRouteDistM = d;
+      }
+    }
+    assert.ok(
+      minRouteDistM <= 2000,
+      `Underway photo ${photo.file} (${photo.lat}, ${photo.lon}) is ${Math.round(minRouteDistM)} m off all Day ${photo.dayNumber} GPX routes (stale EXIF GPS?)`,
+    );
+  }
 
   // Verify Day 5 Blake Island camp title card has the rich multi-photo collage
   const blakeCamp = timeline.campPhotosByDay.get("2026-07-21") ?? [];

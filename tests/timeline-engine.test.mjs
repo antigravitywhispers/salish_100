@@ -124,8 +124,8 @@ test("sliderValueToSpeed and speedToSliderValue map smoothly on a logarithmic sc
   }
 });
 
-// Intent: verify "Let's Be Real" icon mode activates paddling at <=2.5 mph unless sailing within ±100° of straight downwind.
-test("shouldShowPaddlingIcon respects <=2.5 mph threshold and ±100° downwind sailing override", () => {
+// Intent: verify "Let's Be Real" icon mode activates paddling at <=2.5 mph unless sailing within a 100° downwind arc (±50°).
+test("shouldShowPaddlingIcon respects <=2.5 mph threshold and 100° (±50°) downwind sailing override", () => {
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.17, speedKt: 4.0 }), true);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 0.4, speedKt: 0.4 }), true);
   assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.2, speedKt: 2.2 }), false);
@@ -138,30 +138,31 @@ test("shouldShowPaddlingIcon respects <=2.5 mph threshold and ±100° downwind s
   // Circular angle wrap-around around North (0°/360°)
   assert.equal(angularDifferenceDeg(350, 10), 20);
   assert.equal(angularDifferenceDeg(10, 350), 20);
-  assert.equal(angularDifferenceDeg(270, 10), 100);
-  assert.equal(angularDifferenceDeg(269, 10), 101);
+  assert.equal(angularDifferenceDeg(320, 10), 50);
+  assert.equal(angularDifferenceDeg(319, 10), 51);
 
-  // Wind blowing toward North (flowDeg = 0°): within ±100° (260°..100°) is ALWAYS sailing, even at 1.2 kt!
+  // Wind blowing toward North (flowDeg = 0°): within ±50° (310°..50°, 100° total arc) is ALWAYS sailing!
   assert.equal(isSailingDownwind(0, 0), true);
-  assert.equal(isSailingDownwind(100, 0), true);
-  assert.equal(isSailingDownwind(260, 0), true);
-  assert.equal(isSailingDownwind(101, 0), false);
+  assert.equal(isSailingDownwind(50, 0), true);
+  assert.equal(isSailingDownwind(310, 0), true);
+  assert.equal(isSailingDownwind(51, 0), false);
+  assert.equal(isSailingDownwind(90, 0), false);
   assert.equal(isSailingDownwind(180, 0), false);
 
   assert.equal(
     shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 350 }, 10),
     false,
-    "downwind drift within ±100° should sail, not paddle",
+    "downwind drift within ±50° should sail, not paddle",
   );
   assert.equal(
-    shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 100 }, 0),
+    shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 50 }, 0),
     false,
-    "exact 100° boundary should still sail",
+    "exact 50° half-angle boundary should still sail",
   );
   assert.equal(
-    shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 115 }, 0),
+    shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 55 }, 0),
     true,
-    "upwind grind >100° from downwind at <=2.5 mph should paddle",
+    "outside ±50° downwind cone at <=2.5 mph should paddle",
   );
   assert.equal(
     shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 180 }, 0),

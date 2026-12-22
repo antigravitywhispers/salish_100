@@ -330,12 +330,12 @@ export function computeDefaultPlaybackSpeed(totalDurationSeconds, isAllDays = fa
 /**
  * In "Let's Be Real" modes, switch to stand-up paddling whenever an active sailor
  * is moving at or below 2.5 mph (~2.172 knots) AND is not sailing downwind
- * (within ±100° of straight downwind, where sailors keep the sail up and drift/sail).
+ * (within a 100° total arc / ±50° on either side of straight downwind).
  */
 export const MPH_PER_KNOT = 1.150779448;
 export const PADDLING_SPEED_THRESHOLD_MPH = 2.5;
 export const PADDLING_SPEED_THRESHOLD_KT = PADDLING_SPEED_THRESHOLD_MPH / MPH_PER_KNOT;
-export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 100;
+export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 50;
 
 export function angularDifferenceDeg(aDeg, bDeg) {
   if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return Number.NaN;

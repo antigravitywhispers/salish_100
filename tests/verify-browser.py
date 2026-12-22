@@ -419,7 +419,7 @@ def run_suite(base_url, shot_dir):
                     cuStyleSel.value = 'action-real';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     window.__salishDebug.renderCloseupSample([
-                        { rider: { id: 'T1', name: 'UpwindSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
+                        { rider: { id: 'T1', name: 'BeamSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, bearingDeg: 75, windFlowDeg: 0 },
                         { rider: { id: 'T2', name: 'DownwindSlow', color: '#ff6f3c' }, speedKt: 1.5, hrBpm: 95, active: true, inGap: false, bearingDeg: 45, windFlowDeg: 0 },
                         { rider: { id: 'T3', name: 'ThreeKt', color: '#3ee6a8' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
                     ], { skyPhase: 'morning', style: 'action-real' });

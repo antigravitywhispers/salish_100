@@ -41,6 +41,7 @@ const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
+const CLOSEUP_STYLE_STORAGE_KEY = "salish-closeup-style";
 const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
 const LABEL_SPEED_STORAGE_KEY = "salish-label-speed";
 const HR_RIDERS_STORAGE_KEY = "salish-hr-riders";
@@ -114,6 +115,8 @@ const dom = {
   optWindGauge: document.querySelector("#opt-wind-gauge"),
   optDayTitles: document.querySelector("#opt-day-titles"),
   optCloseup: document.querySelector("#opt-closeup"),
+  closeupStyleRow: document.querySelector("#closeup-style-row"),
+  closeupStyleSelect: document.querySelector("#closeup-style-select"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -138,7 +141,9 @@ const state = {
   windOverlayEnabled: true,
   dayTitlesEnabled: true,
   closeupEnabled: true,
+  closeupStyle: "portrait",
   lastSunPhase: "morning",
+  lastTargetPositions: [],
   windBundle: null,
   titleCardActive: false,
   titleCardTimer: 0,
@@ -249,14 +254,25 @@ function getCurrentDayBounds() {
   return meta?.bounds ?? state.catalog.bounds;
 }
 
-function setFollow(enabled, { syncCamera = false } = {}) {
+function setFollow(enabled, { syncCamera = false, smooth = false } = {}) {
   state.follow = Boolean(enabled);
   dom.btnFollow.setAttribute("aria-pressed", String(state.follow));
   dom.btnFollow.title = state.follow
     ? "Following active sailors (drag map to stop)"
     : "Follow active sailors on map";
-  if (syncCamera && state.follow) {
-    renderFrame(performance.now(), { forceHud: false, forceFollow: true });
+  if (!state.follow) {
+    renderer?.cancelFollowGlide();
+    return;
+  }
+  if (syncCamera) {
+    if (smooth && !state.playing && state.lastTargetPositions.length > 0) {
+      renderer?.glideToFollowPositions(state.lastTargetPositions, {
+        delayMs: 0,
+        durationMs: 850,
+      });
+    } else {
+      renderFrame(performance.now(), { forceHud: false, forceFollow: true });
+    }
   }
 }
 
@@ -350,6 +366,7 @@ function updateSunDial(epochSeconds, dayNumber) {
 function setCloseupEnabled(enabled, { persist = true } = {}) {
   state.closeupEnabled = Boolean(enabled);
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
+  if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
   if (persist) {
     try {
       localStorage.setItem(CLOSEUP_STORAGE_KEY, state.closeupEnabled ? "1" : "0");
@@ -361,6 +378,21 @@ function setCloseupEnabled(enabled, { persist = true } = {}) {
   if (!state.closeupEnabled) {
     renderWindsurferCloseups(dom.closeupDock, []);
   } else {
+    renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
+function setCloseupStyle(nextStyle, { persist = true } = {}) {
+  state.closeupStyle = nextStyle === "action" ? "action" : "portrait";
+  if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
+  if (persist) {
+    try {
+      localStorage.setItem(CLOSEUP_STYLE_STORAGE_KEY, state.closeupStyle);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  if (state.closeupEnabled) {
     renderFrame(performance.now(), { forceHud: false });
   }
 }
@@ -529,6 +561,7 @@ function pause() {
 
 function play() {
   if (state.playing) return;
+  renderer?.cancelFollowGlide();
   const span = Math.max(1, state.rangeEnd - state.rangeStart);
   const nearEnd = state.currentTime >= state.rangeEnd - Math.max(1, span * 0.005);
   if (nearEnd) {
@@ -837,6 +870,7 @@ function renderFrame(
   renderHeartRateGauges(dom.hrPanel, hrEntries);
   renderWindsurferCloseups(dom.closeupDock, state.closeupEnabled ? closeupEntries : [], {
     skyPhase: state.lastSunPhase,
+    style: state.closeupStyle,
   });
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
@@ -845,9 +879,11 @@ function renderFrame(
     renderVoyageHud(dom.hudList, dom.hudEmpty, hudEntries);
   }
 
+  const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
+  state.lastTargetPositions = targets;
+
   // Opt-in Follow camera tracks active sailors inside the unobstructed overlay safe area
   if (state.follow && (state.playing || forceFollow || scrubber?.isDragging())) {
-    const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
     renderer.followPositions(targets, {
       leadPositions: activePositions.length > 0 ? leadPositions : [],
       dtSeconds,
@@ -1035,6 +1071,14 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   renderer.invalidateOverlayInsets();
   renderer.fitBounds(getCurrentDayBounds(), { animate: false, maxZoom: dayId === "all" ? 11 : 13 });
   scheduleRouteTilePrewarm(dayId);
+
+  // Brief Puget Sound / leg overview establishing shot, then smooth glide into sailors when Follow is selected
+  if (state.follow && !state.playing && state.lastTargetPositions.length > 0) {
+    renderer.glideToFollowPositions(state.lastTargetPositions, {
+      delayMs: dayId === "all" ? 650 : 400,
+      durationMs: dayId === "all" ? 1650 : 1100,
+    });
+  }
 }
 
 function bindEvents() {
@@ -1098,7 +1142,7 @@ function bindEvents() {
   });
 
   dom.btnFollow.addEventListener("click", () => {
-    setFollow(!state.follow, { syncCamera: true });
+    setFollow(!state.follow, { syncCamera: true, smooth: true });
   });
 
   dom.btnFit.addEventListener("click", () => {
@@ -1216,6 +1260,10 @@ function bindEvents() {
     setCloseupEnabled(dom.optCloseup.checked);
   });
 
+  dom.closeupStyleSelect?.addEventListener("change", () => {
+    setCloseupStyle(dom.closeupStyleSelect.value);
+  });
+
   dom.hudToggle.addEventListener("click", () => {
     const open = dom.hudBody.hidden;
     dom.hudBody.hidden = !open;
@@ -1250,6 +1298,10 @@ async function init() {
     if (savedWind === "0") state.windOverlayEnabled = false;
     const savedCloseup = localStorage.getItem(CLOSEUP_STORAGE_KEY);
     if (savedCloseup === "0") state.closeupEnabled = false;
+    const savedCloseupStyle = localStorage.getItem(CLOSEUP_STYLE_STORAGE_KEY);
+    if (savedCloseupStyle === "action" || savedCloseupStyle === "portrait") {
+      state.closeupStyle = savedCloseupStyle;
+    }
     const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
     if (savedIcon === "dot" || savedIcon === "windsurfer" || savedIcon === "lets-be-real") {
       state.iconType = savedIcon;
@@ -1268,6 +1320,8 @@ async function init() {
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
+  if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
+  if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
   if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
   if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
 
@@ -1278,6 +1332,7 @@ async function init() {
     dom.scrubberChapters,
     {
       onScrubStart: () => {
+        renderer?.cancelFollowGlide();
         state.wasPlayingBeforeScrub = state.playing;
         state.shownTitleCardDayId = null;
         if (state.playing) pause();
@@ -1357,6 +1412,7 @@ async function init() {
       renderHrSample: (entries) => renderHeartRateGauges(dom.hrPanel, entries),
       renderCloseupSample: (entries, opts) => renderWindsurferCloseups(dom.closeupDock, entries, opts),
       isFollowing: () => state.follow,
+      isFollowGlideActive: () => renderer.isFollowGlideActive(),
       isTitleCardActive: () => state.titleCardActive,
     };
 

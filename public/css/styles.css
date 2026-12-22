@@ -1255,10 +1255,16 @@ button:disabled {
 
 /* Wind-blown hair flutter */
 .closeup-card .cu-hair-top,
-.closeup-card .cu-bangs {
+.closeup-card .cu-hair-front {
   transform-box: view-box;
   transform-origin: 60px 30px;
   animation: cu-hair-flutter var(--cu-hair-sec) ease-in-out infinite alternate;
+}
+
+.closeup-card .cu-action-sail {
+  transform-box: view-box;
+  transform-origin: 34px 108px;
+  animation: cu-sail-luff var(--cu-hair-sec) ease-in-out infinite alternate;
 }
 
 /* Heart-rate sweat droplets */
@@ -1356,6 +1362,15 @@ button:disabled {
   }
 }
 
+@keyframes cu-sail-luff {
+  0% {
+    transform: rotate(-1.2deg);
+  }
+  100% {
+    transform: rotate(1.8deg);
+  }
+}
+
 @keyframes cu-blink {
   0%, 92%, 100% {
     transform: scaleY(0);
@@ -1409,7 +1424,8 @@ button:disabled {
   .closeup-card .cu-horizon,
   .closeup-card .cu-waves,
   .closeup-card .cu-hair-top,
-  .closeup-card .cu-bangs,
+  .closeup-card .cu-hair-front,
+  .closeup-card .cu-action-sail,
   .closeup-card .cu-eyelid,
   .closeup-card .cu-sweat,
   .closeup-card .cu-puff,
@@ -2143,54 +2159,39 @@ button:disabled {
   display: inline;
 }
 
-.rider-pin-surfer.is-paddling .paddle-body {
+.rider-pin-surfer.is-paddling .sup-body {
   transform-box: view-box;
-  transform-origin: 15px 19px;
-  animation: paddle-rock 0.28s ease-in-out infinite alternate;
+  transform-origin: 14px 22px;
+  animation: sup-rock 0.3s ease-in-out infinite alternate;
 }
 
-.rider-pin-surfer.is-paddling .paddle-arm-front {
+.rider-pin-surfer.is-paddling .sup-paddle {
   transform-box: view-box;
-  transform-origin: 16.5px 14.5px;
-  animation: paddle-stroke-front 0.24s ease-in-out infinite alternate;
-}
-
-.rider-pin-surfer.is-paddling .paddle-arm-back {
-  transform-box: view-box;
-  transform-origin: 15.6px 14.5px;
-  animation: paddle-stroke-back 0.24s ease-in-out infinite alternate;
+  transform-origin: 16.5px 12.5px;
+  animation: sup-stroke 0.3s ease-in-out infinite alternate;
 }
 
 .rider-pin-surfer.is-paddling .paddle-splash {
   transform-box: view-box;
-  transform-origin: 20px 23px;
-  animation: paddle-splash 0.24s linear infinite;
+  transform-origin: 15px 24px;
+  animation: paddle-splash 0.3s linear infinite;
 }
 
-@keyframes paddle-rock {
+@keyframes sup-rock {
   0% {
-    transform: rotate(-7deg) translateY(0px);
+    transform: rotate(-4deg);
   }
   100% {
-    transform: rotate(9deg) translateY(-0.7px);
-  }
-}
-
-@keyframes paddle-stroke-front {
-  0% {
-    transform: rotate(-38deg);
-  }
-  100% {
-    transform: rotate(36deg);
+    transform: rotate(9deg);
   }
 }
 
-@keyframes paddle-stroke-back {
+@keyframes sup-stroke {
   0% {
-    transform: rotate(34deg);
+    transform: rotate(-28deg) translateY(-0.8px);
   }
   100% {
-    transform: rotate(-34deg);
+    transform: rotate(30deg) translateY(0.8px);
   }
 }
 
@@ -2210,9 +2211,8 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rider-pin-surfer.is-paddling .paddle-body,
-  .rider-pin-surfer.is-paddling .paddle-arm-front,
-  .rider-pin-surfer.is-paddling .paddle-arm-back,
+  .rider-pin-surfer.is-paddling .sup-body,
+  .rider-pin-surfer.is-paddling .sup-paddle,
   .rider-pin-surfer.is-paddling .paddle-splash {
     animation: none;
   }

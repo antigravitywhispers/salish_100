@@ -232,8 +232,42 @@ def run_suite(base_url, shot_dir):
             assert desktop["dupData"] == 0, f"Duplicate /data/ fetches: {desktop['dupData']}"
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
             assert desktop["followPressed"] == "true"
+
+            # Camera-mode coherence invariant: when Follow is active on initial load, after the brief overview
+            # establishing shot and smooth glide-in settle, the map must actually be zoomed into Follow range
+            # with sailors inside the unobstructed viewport (not stuck at full 7-day Fit bounds).
+            settled_follow = client.eval_async("""
+                const done = arguments[0];
+                (async () => {
+                    const t0 = performance.now();
+                    while (window.__salishDebug.isFollowGlideActive() && performance.now() - t0 < 4500) {
+                        await new Promise(r => setTimeout(r, 80));
+                    }
+                    const c = window.__salishDebug.getMapCenter();
+                    const mapR = document.querySelector('#map').getBoundingClientRect();
+                    const pins = [...document.querySelectorAll('.rider-marker-icon')];
+                    let inside = pins.length > 0;
+                    for (const p of pins) {
+                        const r = p.getBoundingClientRect();
+                        const cx = (r.left + r.right) / 2;
+                        const cy = (r.top + r.bottom) / 2;
+                        if (cx < mapR.left + 8 || cx > mapR.right - 8 || cy < mapR.top + 8 || cy > mapR.bottom - 8) {
+                            inside = false;
+                        }
+                    }
+                    done({
+                        followPressed: document.querySelector('#btn-follow')?.getAttribute('aria-pressed'),
+                        glideActive: window.__salishDebug.isFollowGlideActive(),
+                        zoom: Number(c.zoom.toFixed(2)),
+                        pinsInsideMap: inside,
+                    });
+                })();
+            """)
+            assert settled_follow["followPressed"] == "true" and not settled_follow["glideActive"], f"Follow intro glide did not settle cleanly: {settled_follow}"
+            assert settled_follow["zoom"] >= 10.6 and settled_follow["pinsInsideMap"], f"Initial-load Follow coherence failed (stuck zoomed out?): {settled_follow}"
+
             client.screenshot(shot_dir / "desktop-all-days-dusk.png")
-            print(f"[PASS] Desktop 1280x800 cold: FCP={desktop['fcpMs']}ms DCL={desktop['dclMs']}ms svgs={desktop['svgCount']} hud={desktop['hudHeading']} overlap={desktop['labelOverlap']}")
+            print(f"[PASS] Desktop 1280x800 cold: FCP={desktop['fcpMs']}ms DCL={desktop['dclMs']}ms svgs={desktop['svgCount']} hud={desktop['hudHeading']} overlap={desktop['labelOverlap']} followZoom={settled_follow['zoom']}")
 
             # Warm load performance check (about:blank -> live URL)
             client.cmd("WebDriver:Navigate", {"url": "about:blank"})
@@ -311,6 +345,12 @@ def run_suite(base_url, shot_dir):
                     closeupOpt.checked = true;
                     closeupOpt.dispatchEvent(new Event('change'));
                     const closeupRestored = !document.querySelector('#closeup-dock').hidden;
+                    const cuStyleSel = document.querySelector('#closeup-style-select');
+                    cuStyleSel.value = 'action';
+                    cuStyleSel.dispatchEvent(new Event('change'));
+                    const closeupActionRendered = document.querySelector('#closeup-dock').dataset.style === 'action' && document.querySelectorAll('.cu-action-sail').length >= 2;
+                    cuStyleSel.value = 'portrait';
+                    cuStyleSel.dispatchEvent(new Event('change'));
                     // Verify windsurfer icon dropdown switches cleanly between Windsurfer, Let's Be Real, and Dot
                     const iconSelect = document.querySelector('#icon-type-select');
                     const iconOptions = [...iconSelect.options].map(o => o.value);
@@ -449,11 +489,21 @@ def run_suite(base_url, shot_dir):
                     const paths = [...document.querySelectorAll('#map .leaflet-overlay-pane svg path')];
                     const allNonScaling = paths.length > 0 && paths.every(p => getComputedStyle(p).vectorEffect === 'non-scaling-stroke');
 
-                    // Switch via SPA dropdown to Day 5 (2026-07-21)
+                    // Switch via SPA dropdown to Day 5 (2026-07-21): single-day view resets Follow=false (full leg overview)
                     const sel = document.querySelector('#day-select');
                     sel.value = '2026-07-21';
                     sel.dispatchEvent(new Event('change'));
-                    await new Promise(r => setTimeout(r, 400));
+                    await new Promise(r => setTimeout(r, 450));
+                    const day5OverviewZoom = Number(window.__salishDebug.getMapCenter().zoom.toFixed(2));
+                    const day5FollowPressed = document.querySelector('#btn-follow')?.getAttribute('aria-pressed');
+                    // Clicking Follow ON smoothly glides from leg overview into the Day 5 launch point
+                    document.querySelector('#btn-follow').click();
+                    const d5t0 = performance.now();
+                    while (window.__salishDebug.isFollowGlideActive() && performance.now() - d5t0 < 2500) {
+                        await new Promise(r => setTimeout(r, 80));
+                    }
+                    const day5FollowZoom = Number(window.__salishDebug.getMapCenter().zoom.toFixed(2));
+                    const day5FollowAfterClick = document.querySelector('#btn-follow')?.getAttribute('aria-pressed');
 
                     // Expand Voyage HUD & switch to Daylight theme
                     document.querySelector('#hud-toggle').click();
@@ -506,7 +556,7 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupActionRendered, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
                         iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
@@ -515,7 +565,7 @@ def run_suite(base_url, shot_dir):
                         offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
                         beforeClock, afterClock,
-                        day5Url, noteText, hudRows, theme,
+                        day5Url, day5OverviewZoom, day5FollowZoom, day5FollowPressed, day5FollowAfterClick, noteText, hudRows, theme,
                         fetchesBeforeRevisit, fetchesAfterRevisit,
                         labelsVisibleWhenDisabled,
                         followAfterZoomBtn,
@@ -530,7 +580,8 @@ def run_suite(base_url, shot_dir):
             assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 190 <= day5_check["dialBefore"]["width"] <= 245, f"Stacked resized sun dial check failed: {day5_check['dialBefore']}"
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
             assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
-            assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']}"
+            assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
+            assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
             assert any("kt)" in lbl for lbl in day5_check["activeLabels"]) and all("kt)" not in lbl for lbl in day5_check["labelsWithoutSpeed"]), f"Label speed toggle failed: {day5_check['activeLabels']} vs {day5_check['labelsWithoutSpeed']}"

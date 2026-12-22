@@ -205,19 +205,39 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   let showLabelSpeed = true;
   let iconType = "windsurfer";
   const followCamera = createFollowCameraState();
+  let glideTimerId = 0;
+  let glideRafId = 0;
+
+  function cancelFollowGlide() {
+    if (glideTimerId) {
+      clearTimeout(glideTimerId);
+      glideTimerId = 0;
+    }
+    if (glideRafId) {
+      cancelAnimationFrame(glideRafId);
+      glideRafId = 0;
+    }
+  }
+
+  function isFollowGlideActive() {
+    return glideTimerId !== 0 || glideRafId !== 0;
+  }
 
   // Detect strictly user-initiated pan/zoom so programmatic camera updates never
   // falsely trigger user-override and disengage Follow mode.
   const mapEl = map.getContainer();
   map.on("dragstart", () => {
+    cancelFollowGlide();
     followCamera.reset();
     onUserCameraMove?.();
   });
   mapEl.addEventListener("wheel", () => {
+    cancelFollowGlide();
     followCamera.reset();
     onUserCameraMove?.();
   }, { passive: true });
   mapEl.addEventListener("dblclick", () => {
+    cancelFollowGlide();
     followCamera.reset();
     onUserCameraMove?.();
   }, { passive: true });
@@ -225,6 +245,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     "touchstart",
     (e) => {
       if (e.touches.length >= 2) {
+        cancelFollowGlide();
         followCamera.reset();
         onUserCameraMove?.();
       }
@@ -236,6 +257,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     "click",
     (e) => {
       if (e.target?.closest?.(".leaflet-control-zoom")) {
+        cancelFollowGlide();
         followCamera.reset();
         onUserCameraMove?.();
       }
@@ -246,6 +268,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   // Keep open harbor popups unobstructed by temporarily tucking the HUD overlay
   const mapStageEl = mapEl.closest(".map-stage");
   map.on("popupopen", () => {
+    cancelFollowGlide();
     mapStageEl?.classList.add("has-open-popup");
   });
   map.on("popupclose", () => {
@@ -286,24 +309,32 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
           <path d="M 9.6 13.5 L 11.4 15.2 L 10.6 20.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </g>
         <g class="surfer-paddling">
-          <path d="M 2 21.8 Q 14 24.8 26 21.2 Q 14.5 20.2 2 21.8 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
-          <path d="M 2.5 20.8 Q 7.5 17.5 14 19.8 L 12.2 21.3 L 3.2 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.4" stroke-linejoin="round"/>
-          <g class="paddle-body">
-            <circle cx="16.4" cy="10.8" r="2.2" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
-            <path d="M 13.4 20.4 L 15.2 14.2 L 17.4 14.8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <g class="paddle-arm-back">
-              <path d="M 15.6 14.5 L 19.8 18.8" fill="none" stroke="#cbd8e0" stroke-width="1.9" stroke-linecap="round"/>
-              <ellipse cx="20.6" cy="20.2" rx="1.6" ry="1.1" fill="${color}" stroke="#08141c" stroke-width="1"/>
-            </g>
-            <g class="paddle-arm-front">
-              <path d="M 16.5 14.5 L 13.4 19.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-              <ellipse cx="12.7" cy="21.4" rx="1.7" ry="1.1" fill="${color}" stroke="#08141c" stroke-width="1"/>
+          <!-- Long Windsurfer LT hull + downed sail stowed flat on tail -->
+          <path d="M 2 22.8 Q 14 25.4 26 22.2 Q 14.5 21.2 2 22.8 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 2.5 21.8 Q 6.8 19.7 11.4 21.5 L 10.2 22.3 L 3.2 22.3 Z" fill="${color}" stroke="#08141c" stroke-width="1.2" stroke-linejoin="round"/>
+          <!-- Upright Stand-Up Paddler (SUP) stance -->
+          <g class="sup-body">
+            <!-- Legs planted upright on the deck -->
+            <path d="M 12.6 22.2 L 13.4 16.4 M 15.6 22.2 L 14.8 16.4" fill="none" stroke="#08141c" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M 12.6 22.2 L 13.4 16.4 M 15.6 22.2 L 14.8 16.4" fill="none" stroke="#e2eef4" stroke-width="1.2" stroke-linecap="round"/>
+            <!-- Upright torso wearing colored vest/jersey -->
+            <path d="M 12.4 16.7 L 13.2 10.3 L 16.4 10.5 L 15.6 16.7 Z" fill="${color}" stroke="#08141c" stroke-width="1.35" stroke-linejoin="round"/>
+            <!-- Head -->
+            <circle cx="15.2" cy="7.2" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
+            <!-- Long vertical SUP paddle + gripping arms sweeping through the water -->
+            <g class="sup-paddle">
+              <path d="M 15.2 11.0 L 19.6 8.3 M 15.0 12.6 L 18.7 14.2" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+              <line x1="19.1" y1="7.2" x2="21.3" y2="8.0" stroke="#08141c" stroke-width="1.8" stroke-linecap="round"/>
+              <line x1="20.2" y1="7.6" x2="17.8" y2="23.4" stroke="#08141c" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="20.2" y1="7.6" x2="17.8" y2="23.4" stroke="#f8fafc" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M 16.5 22.8 L 19.0 23.2 L 18.2 26.6 Q 17.2 26.8 16.5 25.8 Z" fill="${color}" stroke="#08141c" stroke-width="1.15" stroke-linejoin="round"/>
             </g>
           </g>
+          <!-- Animated water splashes behind the dipping SUP blade -->
           <g class="paddle-splash">
-            <circle cx="19.6" cy="24.2" r="1.2" fill="#9ee7ff" stroke="#08141c" stroke-width="0.6"/>
-            <circle cx="22.8" cy="23.2" r="0.95" fill="#ffffff"/>
-            <circle cx="16.5" cy="24.8" r="0.9" fill="#9ee7ff"/>
+            <circle cx="15.0" cy="24.5" r="1.2" fill="#9ee7ff" stroke="#08141c" stroke-width="0.6"/>
+            <circle cx="12.6" cy="23.6" r="0.95" fill="#ffffff"/>
+            <circle cx="16.4" cy="25.8" r="0.9" fill="#9ee7ff"/>
           </g>
         </g>
       </svg>
@@ -767,17 +798,13 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     return cachedSafeInsets;
   }
 
-  /**
-   * Continuous 60fps exponentially-damped Follow camera with velocity lookahead,
-   * asymmetric overlay safe-area insets, and hard viewport containment.
-   */
-  function followPositions(
+  function computeFollowPose(
     latLngs,
     { leadPositions = [], dtSeconds = 0.016, force = false, immediate = false } = {},
   ) {
-    if (!latLngs || latLngs.length === 0) return;
+    if (!latLngs || latLngs.length === 0) return null;
     const size = map.getSize();
-    if (size.x <= 0 || size.y <= 0) return;
+    if (size.x <= 0 || size.y <= 0) return null;
 
     const safeInsets = getSafeInsets({ forceMeasure: force || immediate });
 
@@ -797,8 +824,6 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     const halfLat = Math.max((maxLat - minLat) * 0.5, FOLLOW_MIN_SPAN_LAT * 0.5);
     const halfLon = Math.max((maxLon - minLon) * 0.5, FOLLOW_MIN_SPAN_LON * 0.5);
 
-    // Balanced padding keeps sailors comfortably inside the unobstructed safe rectangle
-    // without triggering premature zoom-outs on wide, short desktop windows.
     const padded = L.latLngBounds(
       [midLat - halfLat, midLon - halfLon],
       [midLat + halfLat, midLon + halfLon],
@@ -813,7 +838,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     const padY = Math.max(24, safeInsets.top + safeInsets.bottom);
     const fitZoom = map.getBoundsZoom(padded, false, L.point(padX, padY));
 
-    const pose = followCamera.step({
+    return followCamera.step({
       currentCenter: { lat: curCenter.lat, lon: curCenter.lng },
       currentZoom: curZoom,
       viewportHalfLat,
@@ -826,6 +851,19 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       snap: force || immediate,
       safeInsetFrac: safeInsets.frac,
     });
+  }
+
+  /**
+   * Continuous 60fps exponentially-damped Follow camera with velocity lookahead,
+   * asymmetric overlay safe-area insets, and hard viewport containment.
+   */
+  function followPositions(
+    latLngs,
+    { leadPositions = [], dtSeconds = 0.016, force = false, immediate = false } = {},
+  ) {
+    cancelFollowGlide();
+    const curCenter = map.getCenter();
+    const pose = computeFollowPose(latLngs, { leadPositions, dtSeconds, force, immediate });
     if (!pose) return;
 
     // Skip sub-pixel no-op camera updates when paused/stationary
@@ -836,6 +874,85 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
     applyCameraPose(pose.lat, pose.lon, pose.zoom);
     deoverlapRiderLabels();
+  }
+
+  /**
+   * Smoothly glide & zoom from the current overview pose down onto active sailors inside the
+   * unobstructed safe area using zero-viewprereset applyCameraPose() frames.
+   */
+  function glideToFollowPositions(
+    latLngs,
+    { delayMs = 0, durationMs = 1650, onComplete } = {},
+  ) {
+    cancelFollowGlide();
+    if (!latLngs || latLngs.length === 0) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reducedMotion || durationMs <= 0) {
+      followPositions(latLngs, { force: true });
+      onComplete?.();
+      return;
+    }
+
+    const startGlide = () => {
+      glideTimerId = 0;
+      const startCenter = map.getCenter();
+      const startLat = startCenter.lat;
+      const startLon = startCenter.lng;
+      const startZoom = map.getZoom();
+      const target = computeFollowPose(latLngs, { force: true });
+      if (!target) {
+        onComplete?.();
+        return;
+      }
+
+      const dZoom = target.zoom - startZoom;
+      const pxDist = map
+        .latLngToContainerPoint([target.lat, target.lon])
+        .distanceTo(map.latLngToContainerPoint(startCenter));
+      if (Math.abs(dZoom) < 0.03 && pxDist < 4) {
+        applyCameraPose(target.lat, target.lon, target.zoom);
+        followCamera.reset();
+        deoverlapRiderLabels();
+        onComplete?.();
+        return;
+      }
+
+      const tStart = performance.now();
+      const s0 = 2 ** -startZoom;
+      const s1 = 2 ** -target.zoom;
+      const sSpan = s0 - s1;
+
+      const tick = (now) => {
+        const raw = Math.max(0, Math.min(1, (now - tStart) / durationMs));
+        // Smooth cubic ease-in-out
+        const eased = raw < 0.5 ? 4 * raw * raw * raw : 1 - (-2 * raw + 2) ** 3 / 2;
+        const z = startZoom + dZoom * eased;
+        // Mercator scale-weighted pan interpolation keeps apparent visual speed steady while zooming
+        const panWeight = Math.abs(dZoom) > 0.12 && Math.abs(sSpan) > 1e-9
+          ? (s0 - 2 ** -z) / sSpan
+          : eased;
+        const lat = startLat + (target.lat - startLat) * panWeight;
+        const lon = startLon + (target.lon - startLon) * panWeight;
+
+        applyCameraPose(lat, lon, z);
+        deoverlapRiderLabels();
+
+        if (raw >= 1) {
+          glideRafId = 0;
+          followCamera.reset();
+          onComplete?.();
+          return;
+        }
+        glideRafId = requestAnimationFrame(tick);
+      };
+      glideRafId = requestAnimationFrame(tick);
+    };
+
+    if (delayMs > 0) {
+      glideTimerId = setTimeout(startGlide, delayMs);
+    } else {
+      startGlide();
+    }
   }
 
   /**
@@ -869,6 +986,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   }
 
   function fitBounds(bounds, { animate = true, maxZoom = 14, padding = null } = {}) {
+    cancelFollowGlide();
     if (!bounds) return;
     const leafletBounds = L.latLngBounds(bounds);
     if (!leafletBounds.isValid()) return;
@@ -913,6 +1031,9 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     getSafeInsets,
     invalidateOverlayInsets,
     followPositions,
+    glideToFollowPositions,
+    cancelFollowGlide,
+    isFollowGlideActive,
     fitBounds,
     invalidateSize,
     getRiderMarkers: () => riderMarkers,

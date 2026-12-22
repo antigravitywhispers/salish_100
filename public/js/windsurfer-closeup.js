@@ -165,34 +165,45 @@ export function computeCloseupState({
 function buildHairPaths(style, ids, preset) {
   if (style === "swept") {
     return `
-      <path class="cu-hair-back" d="M 33 52 Q 29 31 44 22 Q 61 14 78 23 Q 91 32 87 52 Q 80 42 60 40 Q 40 42 33 52 Z" fill="${preset.hairDark}"/>
+      <path class="cu-hair-back" d="M 33 52 Q 29 31 44 21 Q 61 13 78 22 Q 91 31 87 52 Q 80 41 60 39 Q 40 41 33 52 Z" fill="${preset.hairDark}"/>
       <g class="cu-hair-top">
-        <path d="M 34 45 Q 35 23 55 18 Q 76 15 87 30 Q 92 38 87 46 Q 79 34 65 31 Q 49 28 34 45 Z" fill="url(#${ids.hair})"/>
-        <path class="cu-hair-tuft" d="M 42 26 Q 58 17 77 24 Q 65 25 53 29 Z" fill="${preset.hairLight}" opacity="0.65"/>
-        <path class="cu-hair-tuft" d="M 76 23 Q 88 24 94 19 Q 89 31 81 33 Z" fill="${preset.hairMid}"/>
+        <path d="M 35 44 Q 36 22 55 17 Q 76 14 86 29 Q 90 36 85 44 Q 77 32 63 30 Q 48 28 35 44 Z" fill="url(#${ids.hair})"/>
+        <path class="cu-hair-tuft" d="M 43 25 Q 58 17 76 23 Q 64 24 53 27 Z" fill="${preset.hairLight}" opacity="0.65"/>
+        <path class="cu-hair-tuft" d="M 76 22 Q 88 23 94 18 Q 89 30 81 32 Z" fill="${preset.hairMid}"/>
       </g>
     `;
   }
   if (style === "tufted") {
     return `
-      <path class="cu-hair-back" d="M 34 54 Q 29 30 46 21 Q 62 15 79 22 Q 92 33 86 54 Q 76 42 60 41 Q 43 42 34 54 Z" fill="${preset.hairDark}"/>
+      <path class="cu-hair-back" d="M 34 53 Q 29 30 46 20 Q 62 14 79 21 Q 92 32 86 53 Q 76 41 60 40 Q 43 41 34 53 Z" fill="${preset.hairDark}"/>
       <g class="cu-hair-top">
-        <path d="M 35 46 Q 36 22 57 17 Q 76 16 86 33 Q 89 40 85 47 Q 76 33 61 32 Q 46 31 35 46 Z" fill="url(#${ids.hair})"/>
-        <path class="cu-hair-tuft" d="M 52 19 Q 61 11 71 17 Q 63 20 56 23 Z" fill="${preset.hairLight}" opacity="0.7"/>
-        <path class="cu-hair-tuft" d="M 35 34 Q 27 29 29 22 Q 37 26 42 31 Z" fill="${preset.hairMid}"/>
+        <path d="M 36 45 Q 37 21 57 16 Q 76 15 85 32 Q 88 38 84 45 Q 75 32 61 30 Q 46 29 36 45 Z" fill="url(#${ids.hair})"/>
+        <path class="cu-hair-tuft" d="M 52 18 Q 61 10 71 16 Q 63 19 56 22 Z" fill="${preset.hairLight}" opacity="0.7"/>
+        <path class="cu-hair-tuft" d="M 36 33 Q 28 28 30 21 Q 38 25 43 30 Z" fill="${preset.hairMid}"/>
       </g>
     `;
   }
-  // Default wavy tousled windsurfer hair
+  // Default wavy tousled windsurfer hair (clean hairline — no floating forehead band)
   return `
-    <path class="cu-hair-back" d="M 33 54 Q 28 32 43 21 Q 60 13 78 21 Q 92 31 87 54 Q 78 42 60 41 Q 41 42 33 54 Z" fill="${preset.hairDark}"/>
+    <path class="cu-hair-back" d="M 33 53 Q 28 31 43 20 Q 60 12 78 20 Q 92 30 87 53 Q 78 41 60 40 Q 41 41 33 53 Z" fill="${preset.hairDark}"/>
     <g class="cu-hair-top">
-      <path d="M 34 47 Q 34 24 54 18 Q 74 14 86 29 Q 90 38 86 47 Q 76 34 62 32 Q 47 31 34 47 Z" fill="url(#${ids.hair})"/>
-      <path class="cu-hair-tuft" d="M 45 24 Q 60 16 74 22 Q 62 24 51 28 Z" fill="${preset.hairLight}" opacity="0.72"/>
-      <path class="cu-hair-tuft" d="M 73 20 Q 86 17 93 13 Q 88 26 80 30 Z" fill="${preset.hairMid}"/>
-      <path class="cu-hair-tuft" d="M 40 28 Q 31 24 27 19 Q 35 29 41 34 Z" fill="${preset.hairMid}"/>
+      <path d="M 35 45 Q 35 23 54 17 Q 74 13 85 28 Q 89 36 85 45 Q 75 32 62 30 Q 47 29 35 45 Z" fill="url(#${ids.hair})"/>
+      <path class="cu-hair-tuft" d="M 46 23 Q 60 15 74 21 Q 62 23 52 26 Z" fill="${preset.hairLight}" opacity="0.72"/>
+      <path class="cu-hair-tuft" d="M 73 19 Q 86 16 93 12 Q 88 25 80 29 Z" fill="${preset.hairMid}"/>
+      <path class="cu-hair-tuft" d="M 40 27 Q 31 23 27 18 Q 35 28 41 33 Z" fill="${preset.hairMid}"/>
     </g>
   `;
+}
+
+function buildHeadOverlayHair(style, ids, preset) {
+  // Soft top-only hair sweep rendered in front of the top crown of the face (strictly above y=36 so forehead stays completely clear)
+  if (style === "swept") {
+    return `<path class="cu-hair-front" d="M 39 39 Q 47 24 66 23 Q 79 24 83 37 Q 75 29 61 29 Q 48 29 39 39 Z" fill="url(#${ids.hair})"/>`;
+  }
+  if (style === "tufted") {
+    return `<path class="cu-hair-front" d="M 40 38 Q 49 23 65 23 Q 77 24 82 37 Q 73 29 60 28 Q 49 29 40 38 Z" fill="url(#${ids.hair})"/>`;
+  }
+  return `<path class="cu-hair-front" d="M 39 39 Q 47 23 64 23 Q 78 24 82 38 Q 73 29 61 28 Q 48 29 39 39 Z" fill="url(#${ids.hair})"/>`;
 }
 
 function buildPortraitSvg(rider, index) {
@@ -345,8 +356,8 @@ function buildPortraitSvg(rider, index) {
               <line x1="63.5" y1="69.8" x2="63.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.85"/>
             </g>
 
-            <!-- Front wispy wind-blown bangs over forehead -->
-            <path class="cu-bangs" d="M 38 41 Q 49 32 62 34 Q 73 35 82 41 Q 72 30 58 29 Q 45 29 38 41 Z" fill="url(#${ids.hair})"/>
+            <!-- Clean upper hairline crown (no floating forehead band) -->
+            ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
 
             <!-- Animated Heart-Rate sweat droplets -->
             <g class="cu-sweat cu-sweat-1">
@@ -389,9 +400,220 @@ function buildPortraitSvg(rider, index) {
 }
 
 /**
+ * Alternate "Board Bow" action-cam view: looking aft from the nose of the Windsurfer LT,
+ * showing the full colored sail + mast + wishbone boom, the sailor's body angled sideways
+ * hiking out on the board, and their head turned toward the front camera with full live expressions.
+ */
+function buildActionWindsurferSvg(rider, index) {
+  const safeKey = String(rider.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+  const ids = {
+    sky: `cu-act-sky-${safeKey}`,
+    skin: `cu-act-skin-${safeKey}`,
+    hair: `cu-act-hair-${safeKey}`,
+    blush: `cu-act-blush-${safeKey}`,
+    water: `cu-act-water-${safeKey}`,
+    clip: `cu-act-clip-${safeKey}`,
+  };
+  const preset = getCharacterPreset(rider.id, index);
+  const accent = rider.color || "#39c5f3";
+
+  return `
+    <svg class="closeup-svg" viewBox="0 0 120 124" role="img" aria-hidden="true">
+      <defs>
+        <clipPath id="${ids.clip}">
+          <rect x="0" y="0" width="120" height="124" rx="7"/>
+        </clipPath>
+        <linearGradient id="${ids.sky}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--cu-sky-top)"/>
+          <stop offset="68%" stop-color="var(--cu-sky-mid)"/>
+          <stop offset="100%" stop-color="var(--cu-sky-horizon)"/>
+        </linearGradient>
+        <linearGradient id="${ids.water}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--cu-water-top)"/>
+          <stop offset="100%" stop-color="var(--cu-water-deep)"/>
+        </linearGradient>
+        <radialGradient id="${ids.skin}" cx="45%" cy="38%" r="58%">
+          <stop offset="0%" stop-color="${preset.skinLight}"/>
+          <stop offset="66%" stop-color="${preset.skinMid}"/>
+          <stop offset="100%" stop-color="${preset.skinShadow}"/>
+        </radialGradient>
+        <linearGradient id="${ids.hair}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${preset.hairLight}"/>
+          <stop offset="52%" stop-color="${preset.hairMid}"/>
+          <stop offset="100%" stop-color="${preset.hairDark}"/>
+        </linearGradient>
+        <radialGradient id="${ids.blush}" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff4d4d" stop-opacity="0.82"/>
+          <stop offset="65%" stop-color="#ff5e57" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#ff5e57" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <g clip-path="url(#${ids.clip})">
+        <!-- Live Puget Sound sky, hills, and wake -->
+        <rect x="0" y="0" width="120" height="124" fill="url(#${ids.sky})"/>
+        <g class="cu-horizon">
+          <path d="M -8 70 Q 22 58 48 66 Q 76 53 102 64 Q 114 60 128 68 L 128 78 L -8 78 Z" fill="var(--cu-hills)" opacity="0.72"/>
+          <rect x="-8" y="70" width="136" height="60" fill="url(#${ids.water})"/>
+          <g class="cu-waves">
+            <path d="M -20 79 Q -5 76 10 79 T 40 79 T 70 79 T 100 79 T 130 79 T 160 79" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.4"/>
+            <path d="M -15 92 Q 2 89 18 92 T 52 92 T 86 92 T 120 92 T 154 92" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+          </g>
+        </g>
+
+        <!-- Full windsurf sail, mast, monofilm window, and battens sweeping behind sailor -->
+        <g class="cu-action-sail">
+          <!-- Colored main sail body -->
+          <path d="M 32 -4 L 4 -4 L -2 98 Q 16 100 32 95 Q 40 50 32 -4 Z" fill="${accent}" opacity="0.92" stroke="#0c1820" stroke-width="1.3"/>
+          <!-- Translucent monofilm sail window -->
+          <path d="M 4 28 L 32 32 Q 33 56 30 72 L 2 69 Z" fill="rgba(230,248,255,0.34)" stroke="#11222d" stroke-width="1.1"/>
+          <!-- Horizontal battens -->
+          <line x1="2" y1="22" x2="32" y2="26" stroke="#10202b" stroke-width="1.5"/>
+          <line x1="1" y1="48" x2="32" y2="52" stroke="#10202b" stroke-width="1.5"/>
+          <line x1="0" y1="74" x2="31" y2="77" stroke="#10202b" stroke-width="1.5"/>
+          <!-- Mast pole curving up to top-left -->
+          <path d="M 34 108 Q 37 52 33 -4" fill="none" stroke="#1f2d38" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M 34 108 Q 37 52 33 -4" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.1" stroke-linecap="round"/>
+        </g>
+
+        <!-- Bow-cam Windsurfer LT board deck in foreground -->
+        <path d="M 24 126 Q 34 104 62 103 Q 92 104 102 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
+        <path d="M 48 126 L 54 107 L 68 107 L 74 126 Z" fill="${accent}" opacity="0.28"/>
+        <circle cx="35" cy="110" r="3" fill="#182630" stroke="#7d97a6" stroke-width="0.9"/>
+        <!-- Bow chop spray along board rails -->
+        <path d="M 16 116 Q 28 112 34 119 M 90 118 Q 100 112 110 117" fill="none" stroke="rgba(225,248,255,0.65)" stroke-width="1.6" stroke-linecap="round"/>
+
+        <!-- Sideways-leaning windsurfer body + boom grip + head turned toward front camera -->
+        <g class="cu-rig">
+          <!-- Back leg & front leg braced in sideways sailing stance on deck -->
+          <path d="M 55 114 L 68 86 L 83 88 L 78 114 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+          <!-- Sideways angled torso leaning slightly out to starboard (right) -->
+          <path d="M 65 89 Q 72 68 84 62 Q 95 66 92 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+          <!-- Side-profile PFD life vest panel in sailor's color -->
+          <path d="M 68 84 L 74 64 L 88 66 L 86 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
+          <!-- Harness line hooking from boom to waist -->
+          <path d="M 49 69 Q 62 82 72 86" fill="none" stroke="#dbe7ee" stroke-width="1.3" opacity="0.82"/>
+
+          <!-- Wishbone boom stretching across from mast into sailor's hands -->
+          <path d="M 34 65 Q 52 67 74 71" fill="none" stroke="#18252f" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M 34 65 Q 52 67 74 71" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-linecap="round"/>
+
+          <!-- Front & back arms reaching forward from sideways torso to grip the boom -->
+          <path d="M 79 68 Q 66 72 56 68" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M 88 71 Q 78 76 68 71" fill="none" stroke="#223340" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="55" cy="68" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+          <circle cx="68" cy="71" r="3.1" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+
+          <!-- Neck -->
+          <path d="M 74 56 L 74 66 Q 80 68 85 65 L 84 55 Z" fill="${preset.skinShadow}"/>
+
+          <!-- Head turned toward the front bow camera (outer wrapper preserves scale across CSS head animations) -->
+          <g transform="translate(40 4) scale(0.64)">
+            <g class="cu-head">
+            <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+            <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+            ${buildHairPaths(preset.hairStyle, ids, preset)}
+            <path d="M 37 52 C 37 33 46 26 60 26 C 74 26 83 33 83 52 C 83 68 74 83 60 84 C 46 83 37 68 37 52 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.3"/>
+            <ellipse cx="56" cy="39" rx="11" ry="4.5" fill="#ffffff" opacity="0.14"/>
+            <path d="M 41 65 Q 60 87 79 65 Q 74 82 60 84 Q 46 82 41 65 Z" fill="#4f3728" opacity="${preset.stubbleOpacity}"/>
+
+            <g class="cu-flush" style="opacity:0">
+              <ellipse cx="46" cy="63" rx="10" ry="6.5" fill="url(#${ids.blush})"/>
+              <ellipse cx="74" cy="63" rx="10" ry="6.5" fill="url(#${ids.blush})"/>
+              <ellipse cx="60" cy="59" rx="6" ry="3.5" fill="url(#${ids.blush})" opacity="0.55"/>
+            </g>
+
+            <g class="cu-eyes">
+              <g class="cu-eye cu-eye-left">
+                <ellipse class="cu-sclera" cx="49.5" cy="54" rx="5.3" ry="4.6" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                <circle class="cu-iris" cx="49.2" cy="54.2" r="2.7" fill="${preset.iris}"/>
+                <circle class="cu-pupil" cx="49.2" cy="54.2" r="1.4" fill="#10151a"/>
+                <circle cx="50.5" cy="52.8" r="1.05" fill="#ffffff"/>
+                <path class="cu-eye-happy-arc" d="M 44 55 Q 49.5 50 55 55" fill="none" stroke="#2d1e15" stroke-width="2.2" stroke-linecap="round"/>
+                <rect class="cu-eyelid" x="43.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+              </g>
+              <g class="cu-eye cu-eye-right">
+                <ellipse class="cu-sclera" cx="70.5" cy="54" rx="5.3" ry="4.6" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                <circle class="cu-iris" cx="69.8" cy="54.2" r="2.7" fill="${preset.iris}"/>
+                <circle class="cu-pupil" cx="69.8" cy="54.2" r="1.4" fill="#10151a"/>
+                <circle cx="71.1" cy="52.8" r="1.05" fill="#ffffff"/>
+                <path class="cu-eye-happy-arc" d="M 65 55 Q 70.5 50 76 55" fill="none" stroke="#2d1e15" stroke-width="2.2" stroke-linecap="round"/>
+                <rect class="cu-eyelid" x="64.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+              </g>
+            </g>
+
+            <path class="cu-brow cu-brow-left" d="M 43 46.5 Q 49.5 44.2 55.5 46.2" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
+            <path class="cu-brow cu-brow-right" d="M 64.5 46.2 Q 70.5 44.2 77 46.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
+
+            <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <g class="cu-mouth cu-mouth-stoked">
+              <path d="M 48.5 68.5 Q 60 71 71.5 68.5 Q 70.5 79 60 79.5 Q 49.5 79 48.5 68.5 Z" fill="#82232c" stroke="#3a1c19" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M 50 69.2 Q 60 71.2 70 69.2 L 69 72.8 Q 60 73.6 51 72.8 Z" fill="#ffffff"/>
+              <path d="M 54 76.2 Q 60 74.5 66 76.2 Q 63 78.8 60 78.9 Q 57 78.8 54 76.2 Z" fill="#d95965"/>
+            </g>
+            <g class="cu-mouth cu-mouth-happy">
+              <path d="M 50.5 69.8 Q 60 76.8 69.5 69.8" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M 53.5 71.4 Q 60 74.6 66.5 71.4" fill="#ffffff" opacity="0.88"/>
+            </g>
+            <g class="cu-mouth cu-mouth-chill">
+              <path d="M 53 71.5 Q 60.5 73.6 67 71" fill="none" stroke="#4a261d" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            <g class="cu-mouth cu-mouth-annoyed">
+              <path d="M 52 73.8 Q 60 70.2 68 74.2" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+            <g class="cu-mouth cu-mouth-frustrated">
+              <rect x="50.5" y="69.5" width="19" height="6.2" rx="2.6" fill="#ffffff" stroke="#3b1f1a" stroke-width="1.4"/>
+              <line x1="51" y1="72.6" x2="69" y2="72.6" stroke="#3b1f1a" stroke-width="1"/>
+              <line x1="56.5" y1="69.8" x2="56.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+              <line x1="63.5" y1="69.8" x2="63.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+            </g>
+
+            ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
+
+            <g class="cu-sweat cu-sweat-1">
+              <path d="M 79 44 Q 82.4 49 79 51.5 Q 75.6 49 79 44 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.7"/>
+              <circle cx="78.2" cy="48.5" r="0.8" fill="#ffffff"/>
+            </g>
+            <g class="cu-sweat cu-sweat-2">
+              <path d="M 41 47 Q 43.8 51.4 41 53.6 Q 38.2 51.4 41 47 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.7"/>
+              <circle cx="40.3" cy="51" r="0.7" fill="#ffffff"/>
+            </g>
+            <g class="cu-sweat cu-sweat-3">
+              <path d="M 74 37 Q 76.6 41 74 43 Q 71.4 41 74 37 Z" fill="#8ce8ff" stroke="#185978" stroke-width="0.65"/>
+            </g>
+            <g class="cu-puff">
+              <path d="M 78 71 Q 87 69 91 65" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="94" cy="64" r="2.2" fill="rgba(255,255,255,0.58)"/>
+            </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- High-speed sea spray & wind streaks across lens -->
+        <g class="cu-spray" style="opacity:0">
+          <line x1="38" y1="18" x2="64" y2="12" stroke="rgba(255,255,255,0.68)" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="88" y1="26" x2="114" y2="20" stroke="rgba(255,255,255,0.55)" stroke-width="1.1" stroke-linecap="round"/>
+          <circle cx="24" cy="94" r="1.8" fill="rgba(210,246,255,0.85)"/>
+          <circle cx="102" cy="84" r="1.8" fill="rgba(255,255,255,0.82)"/>
+          <circle cx="108" cy="102" r="2.1" fill="rgba(210,246,255,0.78)"/>
+        </g>
+
+        <rect x="0" y="0" width="120" height="124" rx="7" fill="none" stroke="rgba(0,0,0,0.42)" stroke-width="6"/>
+        <path d="M 6 14 L 6 6 L 14 6 M 106 6 L 114 6 L 114 14" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1"/>
+      </g>
+    </svg>
+  `;
+}
+
+/**
  * Render and update KSP-style Windsurfer Closeup crew portrait cards without DOM thrashing.
  */
-export function renderWindsurferCloseups(containerEl, entries, { skyPhase = "morning" } = {}) {
+export function renderWindsurferCloseups(
+  containerEl,
+  entries,
+  { skyPhase = "morning", style = "portrait" } = {},
+) {
   if (!containerEl) return;
   if (!entries || entries.length === 0) {
     containerEl.hidden = true;
@@ -399,9 +621,14 @@ export function renderWindsurferCloseups(containerEl, entries, { skyPhase = "mor
     return;
   }
 
+  const normalizedStyle = style === "action" ? "action" : "portrait";
   containerEl.hidden = false;
   if (containerEl.dataset.phase !== skyPhase) {
     containerEl.dataset.phase = skyPhase;
+  }
+  if (containerEl.dataset.style !== normalizedStyle) {
+    containerEl.dataset.style = normalizedStyle;
+    containerEl.replaceChildren();
   }
 
   const activeIds = new Set(entries.map((e) => e.rider.id));
@@ -418,9 +645,14 @@ export function renderWindsurferCloseups(containerEl, entries, { skyPhase = "mor
       card = document.createElement("div");
       card.className = "closeup-card";
       card.dataset.riderId = item.rider.id;
+      card.dataset.style = normalizedStyle;
+      const svgMarkup =
+        normalizedStyle === "action"
+          ? buildActionWindsurferSvg(item.rider, i)
+          : buildPortraitSvg(item.rider, i);
       card.innerHTML = `
         <div class="closeup-frame">
-          ${buildPortraitSvg(item.rider, i)}
+          ${svgMarkup}
           <span class="closeup-telemetry"></span>
         </div>
         <div class="closeup-nameplate">

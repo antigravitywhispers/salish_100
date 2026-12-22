@@ -301,7 +301,8 @@ button:disabled {
 }
 
 .map-stage.has-open-popup .map-hud-stack,
-.map-stage.has-open-popup .map-instruments {
+.map-stage.has-open-popup .wind-gauge,
+.map-stage.has-open-popup .sun-dial {
   opacity: 0;
   pointer-events: none;
 }
@@ -390,6 +391,67 @@ button:disabled {
   line-height: 1;
 }
 
+.hr-compact-val {
+  display: none;
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--hr-accent);
+}
+
+.hr-compact-meter {
+  display: none;
+  width: 100%;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+:root[data-theme="light"] .hr-compact-meter {
+  background: rgba(20, 38, 48, 0.13);
+}
+
+.hr-compact-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--hr-accent);
+  transition: width 140ms ease-out, background-color 200ms ease;
+}
+
+/* Compact multi-sailor HR pill stack when >1 sailor HR gauge is active */
+.hr-panel[data-layout="compact"] {
+  gap: 4px;
+}
+
+.hr-panel[data-layout="compact"] .hr-card {
+  width: 196px;
+  padding: 5px 9px 6px;
+  border-radius: 9px;
+}
+
+.hr-panel[data-layout="compact"] .hr-card-head {
+  margin-bottom: 0;
+  gap: 5px;
+}
+
+.hr-panel[data-layout="compact"] .hr-compact-val {
+  display: inline;
+}
+
+.hr-panel[data-layout="compact"] .hr-compact-meter {
+  display: block;
+}
+
+.hr-panel[data-layout="compact"] .hr-gauge-svg,
+.hr-panel[data-layout="compact"] .hr-card-zone {
+  display: none;
+}
+
 .hr-gauge-svg {
   width: 112px;
   height: 62px;
@@ -442,19 +504,9 @@ button:disabled {
   color: var(--hr-accent);
 }
 
-/* Vertically stacked left-edge cockpit instruments on desktop (keeps center shipping lane clear) */
+/* Map instrument wrapper passes through so wind (top-left) and sun (bottom-left/right) position cleanly */
 .map-instruments {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  z-index: 435;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  user-select: none;
-  transition: opacity 0.2s ease;
+  display: contents;
 }
 
 /* Majora's Mask-inspired semicircular sun dial & time-of-day indicator */
@@ -469,13 +521,17 @@ button:disabled {
   --dial-text: #f3ece0;
   --dial-muted: #b7c9d4;
 
-  position: relative;
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 435;
   width: 218px;
   display: flex;
   flex-direction: column;
   align-items: center;
   pointer-events: none;
   user-select: none;
+  transition: opacity 0.2s ease;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
 }
 
@@ -677,7 +733,10 @@ button:disabled {
   --wind-vec: #8fa3b0;
   --wind-rel: #3ee6a8;
 
-  position: relative;
+  position: absolute;
+  left: 14px;
+  top: 84px;
+  z-index: 435;
   min-width: 132px;
   max-width: 184px;
   display: flex;
@@ -1006,14 +1065,10 @@ button:disabled {
 }
 
 @media (max-height: 620px) {
-  .map-instruments {
+  .sun-dial {
     left: 10px;
     bottom: 10px;
-    gap: 6px;
-  }
-
-  .sun-dial {
-    width: 184px;
+    width: 176px;
   }
 
   .sun-dial-readout {
@@ -1021,14 +1076,17 @@ button:disabled {
     font-size: 0.68rem;
   }
 
+  /* Tuck wind gauge under leg banner and right of +/- so it clears both zoom controls and bottom sun dial */
   .wind-gauge {
+    left: 54px;
+    top: 50px;
     min-width: 112px;
     max-width: 164px;
   }
 
   .wind-gauge-svg {
-    width: 74px;
-    height: 74px;
+    width: 70px;
+    height: 70px;
   }
 
   .wind-gauge-speed {
@@ -1051,6 +1109,11 @@ button:disabled {
   .hr-card {
     width: 136px;
     padding: 5px 8px 5px;
+  }
+
+  .hr-panel[data-layout="compact"] .hr-card {
+    width: 180px;
+    padding: 4px 8px 5px;
   }
 
   .hr-gauge-svg {
@@ -1591,6 +1654,94 @@ button:disabled {
   width: 26px;
   height: 26px;
   display: block;
+  overflow: visible;
+}
+
+.rider-surfer-svg .surfer-paddling {
+  display: none;
+}
+
+.rider-pin-surfer.is-paddling .surfer-sailing {
+  display: none;
+}
+
+.rider-pin-surfer.is-paddling .surfer-paddling {
+  display: inline;
+}
+
+.rider-pin-surfer.is-paddling .paddle-body {
+  transform-box: view-box;
+  transform-origin: 15px 19px;
+  animation: paddle-rock 0.28s ease-in-out infinite alternate;
+}
+
+.rider-pin-surfer.is-paddling .paddle-arm-front {
+  transform-box: view-box;
+  transform-origin: 16.5px 14.5px;
+  animation: paddle-stroke-front 0.24s ease-in-out infinite alternate;
+}
+
+.rider-pin-surfer.is-paddling .paddle-arm-back {
+  transform-box: view-box;
+  transform-origin: 15.6px 14.5px;
+  animation: paddle-stroke-back 0.24s ease-in-out infinite alternate;
+}
+
+.rider-pin-surfer.is-paddling .paddle-splash {
+  transform-box: view-box;
+  transform-origin: 20px 23px;
+  animation: paddle-splash 0.24s linear infinite;
+}
+
+@keyframes paddle-rock {
+  0% {
+    transform: rotate(-7deg) translateY(0px);
+  }
+  100% {
+    transform: rotate(9deg) translateY(-0.7px);
+  }
+}
+
+@keyframes paddle-stroke-front {
+  0% {
+    transform: rotate(-38deg);
+  }
+  100% {
+    transform: rotate(36deg);
+  }
+}
+
+@keyframes paddle-stroke-back {
+  0% {
+    transform: rotate(34deg);
+  }
+  100% {
+    transform: rotate(-34deg);
+  }
+}
+
+@keyframes paddle-splash {
+  0% {
+    opacity: 0.95;
+    transform: translate(0px, 0px) scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-1.5px, -1.5px) scale(1.15);
+  }
+  100% {
+    opacity: 0.25;
+    transform: translate(-3px, -0.5px) scale(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rider-pin-surfer.is-paddling .paddle-body,
+  .rider-pin-surfer.is-paddling .paddle-arm-front,
+  .rider-pin-surfer.is-paddling .paddle-arm-back,
+  .rider-pin-surfer.is-paddling .paddle-splash {
+    animation: none;
+  }
 }
 
 .rider-pin.is-windsurfer .rider-pin-label {
@@ -1780,6 +1931,15 @@ button:disabled {
   .hr-card {
     width: 126px;
     padding: 5px 7px 4px;
+  }
+
+  .hr-panel[data-layout="compact"] .hr-card {
+    width: 168px;
+    padding: 4px 7px 5px;
+  }
+
+  .hr-panel[data-layout="compact"] .hr-compact-val {
+    font-size: 0.68rem;
   }
 
   .hr-gauge-svg {

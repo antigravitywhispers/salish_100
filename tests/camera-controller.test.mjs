@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   clampCenterForContainment,
   computeFleetTarget,
+  computeSafeViewportInsets,
   createFollowCameraState,
 } from "../public/js/camera-controller.js";
 
@@ -162,4 +163,95 @@ test("createFollowCameraState maintains 100% containment over high-speed 3600x t
       assert.ok(Math.abs(lon - center.lon) <= halfLon * 0.8, `frame ${frame}: rider escaped lon viewport!`);
     }
   }
+});
+
+// Intent: verify computeSafeViewportInsets picks the largest zero-overlap clear rectangle across wide, tall, and mobile overlay layouts.
+test("computeSafeViewportInsets clears all visible gauges on wide, tall, and mobile maps", () => {
+  const layouts = [
+    {
+      name: "wide-short",
+      w: 1260,
+      h: 299,
+      obstacles: [
+        { left: 10, top: 10, right: 44, bottom: 74 },
+        { left: 54, top: 12, right: 290, bottom: 44 },
+        { left: 54, top: 50, right: 190, bottom: 164 },
+        { left: 10, top: 186, right: 186, bottom: 289 },
+        { left: 1024, top: 12, right: 1248, bottom: 56 },
+        { left: 1112, top: 64, right: 1248, bottom: 159 },
+      ],
+    },
+    {
+      name: "tall-desktop",
+      w: 660,
+      h: 737,
+      obstacles: [
+        { left: 10, top: 10, right: 44, bottom: 74 },
+        { left: 54, top: 12, right: 290, bottom: 44 },
+        { left: 14, top: 84, right: 159, bottom: 222 },
+        { left: 14, top: 594, right: 232, bottom: 723 },
+        { left: 424, top: 12, right: 648, bottom: 56 },
+        { left: 496, top: 64, right: 648, bottom: 172 },
+      ],
+    },
+    {
+      name: "mobile",
+      w: 390,
+      h: 660,
+      obstacles: [
+        { left: 10, top: 10, right: 44, bottom: 74 },
+        { left: 8, top: 82, right: 134, bottom: 187 },
+        { left: 192, top: 8, right: 382, bottom: 48 },
+        { left: 256, top: 54, right: 382, bottom: 144 },
+        { left: 230, top: 548, right: 382, bottom: 638 },
+      ],
+    },
+  ];
+
+  for (const layout of layouts) {
+    const ins = computeSafeViewportInsets(layout.w, layout.h, layout.obstacles);
+    const sx0 = ins.left;
+    const sy0 = ins.top;
+    const sx1 = layout.w - ins.right;
+    const sy1 = layout.h - ins.bottom;
+    assert.ok(ins.safeWidth >= 180 && ins.safeHeight >= 180, `${layout.name}: safe box too small ${ins.safeWidth}x${ins.safeHeight}`);
+    for (const o of layout.obstacles) {
+      const ix = Math.min(sx1, o.right) - Math.max(sx0, o.left);
+      const iy = Math.min(sy1, o.bottom) - Math.max(sy0, o.top);
+      assert.ok(ix <= 0 || iy <= 0, `${layout.name}: safe box [${sx0},${sy0},${sx1},${sy1}] intersected obstacle ${JSON.stringify(o)}`);
+    }
+  }
+});
+
+// Intent: verify asymmetric safe-area insets shift Follow camera center so sailors render inside the unobstructed clear region.
+test("createFollowCameraState centers sailors inside asymmetric safe-area insets", () => {
+  const cam = createFollowCameraState();
+  const halfLat = 0.05;
+  const halfLon = 0.08;
+  // Heavy left gauge (25% of width) + heavy top gauges (30% of height) vs small bottom/right
+  const safeInsetFrac = { left: 0.25, right: 0.05, top: 0.3, bottom: 0.1 };
+  const sailor = [47.5, -122.5];
+
+  const snapped = cam.step({
+    currentCenter: { lat: 47.5, lon: -122.5 },
+    currentZoom: 11.5,
+    viewportHalfLat: halfLat,
+    viewportHalfLon: halfLon,
+    activePositions: [sailor],
+    fitZoom: 11.5,
+    dtSeconds: 0.016,
+    nowMs: 100,
+    snap: true,
+    safeInsetFrac,
+  });
+
+  // Camera must shift WEST (smaller lon) so sailor appears right of center, and NORTH (higher lat) so sailor appears below center
+  assert.ok(snapped.lon < sailor[1], `expected camera west of sailor to clear left gauge: cam=${snapped.lon} sailor=${sailor[1]}`);
+  assert.ok(snapped.lat > sailor[0], `expected camera north of sailor to clear top gauge: cam=${snapped.lat} sailor=${sailor[0]}`);
+
+  // Verify sailor's normalized screen coordinates land squarely inside [left..1-right] x [top..1-bottom]
+  const screenX = 0.5 + (sailor[1] - snapped.lon) / (2 * halfLon);
+  const screenY = 0.5 - (sailor[0] - snapped.lat) / (2 * halfLat);
+  assert.ok(Math.abs(screenX - 0.6) < 1e-6, `expected screenX=0.60, got ${screenX}`);
+  assert.ok(Math.abs(screenY - 0.6) < 1e-6, `expected screenY=0.60, got ${screenY}`);
 });

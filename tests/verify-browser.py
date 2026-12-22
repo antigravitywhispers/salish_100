@@ -272,6 +272,8 @@ def run_suite(base_url, shot_dir):
                     document.querySelector('#btn-speed').click(); // close popover
 
                     const beforeClock = document.querySelector('#clock-main').textContent;
+                    const mapRectNow = document.querySelector('#map').getBoundingClientRect();
+                    const zoomRectNow = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
                     const dialRect = document.querySelector('#sun-dial').getBoundingClientRect();
                     const windRect = document.querySelector('#wind-gauge').getBoundingClientRect();
                     const dialBefore = {
@@ -284,24 +286,32 @@ def run_suite(base_url, shot_dir):
                     const windBefore = {
                         visible: !document.querySelector('#wind-gauge').hidden,
                         width: Math.round(windRect.width),
+                        top: Math.round(windRect.top - mapRectNow.top),
                         bottom: Math.round(windRect.bottom),
-                        stackedAboveSun: windRect.bottom <= dialRect.top + 2,
+                        topLeftDesktop: (windRect.top - mapRectNow.top) < mapRectNow.height * 0.4 && windRect.left < mapRectNow.left + 80,
+                        clearsZoomCtrl: windRect.top >= zoomRectNow.bottom - 1 || windRect.left >= zoomRectNow.right - 1,
+                        aboveSunDial: windRect.bottom <= dialRect.top + 2,
                         speed: document.querySelector('#wind-gauge-speed')?.textContent,
                         station: document.querySelector('.wind-gauge-meta')?.textContent?.trim(),
                         dist: document.querySelector('#wind-gauge-dist')?.textContent?.trim(),
                         reliability: document.querySelector('#wind-gauge')?.dataset.reliability,
                     };
-                    // Verify windsurfer icon dropdown switches cleanly between Windsurfer and Dot
+                    const safeInsetsDesktop = window.__salishDebug.getSafeInsets();
+                    // Verify windsurfer icon dropdown switches cleanly between Windsurfer, Let's Be Real, and Dot
                     const iconSelect = document.querySelector('#icon-type-select');
+                    const iconOptions = [...iconSelect.options].map(o => o.value);
                     const surferCountDefault = document.querySelectorAll('.rider-surfer-svg').length;
                     iconSelect.value = 'dot';
                     iconSelect.dispatchEvent(new Event('change'));
                     const dotCountSwitched = document.querySelectorAll('.rider-pin-dot').length;
+                    iconSelect.value = 'lets-be-real';
+                    iconSelect.dispatchEvent(new Event('change'));
+                    const realSurferCount = document.querySelectorAll('.rider-surfer-svg').length;
                     iconSelect.value = 'windsurfer';
                     iconSelect.dispatchEvent(new Event('change'));
                     const surferCountRestored = document.querySelectorAll('.rider-surfer-svg').length;
 
-                    // Verify per-racer HR toggle appears ONLY for Thomas_M (who has HR data) and activates #hr-panel
+                    // Verify per-racer HR toggle appears ONLY for Thomas_M (who has HR data) and switches single vs compact (>1 active)
                     const hrChecks = [...document.querySelectorAll('.rider-hr-check')];
                     const hrRiderIds = hrChecks.map(c => c.dataset.riderId);
                     const hrHiddenByDefault = document.querySelector('#hr-panel').hidden;
@@ -310,6 +320,18 @@ def run_suite(base_url, shot_dir):
                         hrChecks[0].dispatchEvent(new Event('change'));
                     }
                     const hrVisibleWhenEnabled = !document.querySelector('#hr-panel').hidden;
+                    const hrSingleLayout = document.querySelector('#hr-panel').dataset.layout;
+                    // Test compact multi-sailor HR layout when >1 active (simulating 4 sailors)
+                    window.__salishDebug.renderHrSample([
+                        { rider: { id: 'R1', name: 'Thomas M', color: '#39c5f3' }, hrBpm: 128 },
+                        { rider: { id: 'R2', name: 'Stewart M', color: '#ff6f3c' }, hrBpm: 142 },
+                        { rider: { id: 'R3', name: 'Sailor 3', color: '#3ee6a8' }, hrBpm: 115 },
+                        { rider: { id: 'R4', name: 'Sailor 4', color: '#ffd15c' }, hrBpm: 158 },
+                    ]);
+                    const hrCompactLayout = document.querySelector('#hr-panel').dataset.layout;
+                    const hrCompactHeight4 = Math.round(document.querySelector('#hr-panel').getBoundingClientRect().height);
+                    // Restore actual live HR state cleanly before playback
+                    window.__salishDebug.renderHrSample([]);
                     const windOpt = document.querySelector('#opt-wind-gauge');
                     windOpt.checked = false;
                     windOpt.dispatchEvent(new Event('change'));
@@ -359,6 +381,12 @@ def run_suite(base_url, shot_dir):
                     }
                     const afterClock = document.querySelector('#clock-main').textContent;
                     const activeLabels = [...document.querySelectorAll('.rider-pin-label')].map(el => el.textContent);
+                    // Switch to Let's Be Real at a slow (<3kt) moment and verify .is-paddling activates
+                    iconSelect.value = 'lets-be-real';
+                    iconSelect.dispatchEvent(new Event('change'));
+                    const paddlingCountMidPlay = document.querySelectorAll('.rider-pin-surfer.is-paddling').length;
+                    iconSelect.value = 'windsurfer';
+                    iconSelect.dispatchEvent(new Event('change'));
                     const labelSpeedOpt = document.querySelector('#opt-label-speed');
                     labelSpeedOpt.checked = false;
                     labelSpeedOpt.dispatchEvent(new Event('change'));
@@ -464,9 +492,9 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
-                        surferCountDefault, dotCountSwitched, surferCountRestored,
-                        hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrBpmDuringPlay, hrHiddenAfterDisable,
+                        dialBefore, windBefore, safeInsetsDesktop, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
+                        hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
                         openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff, windStaysVisibleWithoutSun,
                         dialRestored, dialNeedleAfter, interDayCard,
@@ -486,9 +514,10 @@ def run_suite(base_url, shot_dir):
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
             assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 190 <= day5_check["dialBefore"]["width"] <= 245, f"Stacked resized sun dial check failed: {day5_check['dialBefore']}"
-            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["stackedAboveSun"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Stacked wind dial & toggle check failed: {day5_check['windBefore']}"
-            assert day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Windsurfer/Dot icon dropdown check failed: {day5_check['surferCountDefault']}/{day5_check['dotCountSwitched']}/{day5_check['surferCountRestored']}"
-            assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} bpm={day5_check['hrBpmDuringPlay']}"
+            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
+            assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 450, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
+            assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
+            assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
             assert any("kt)" in lbl for lbl in day5_check["activeLabels"]) and all("kt)" not in lbl for lbl in day5_check["labelsWithoutSpeed"]), f"Label speed toggle failed: {day5_check['activeLabels']} vs {day5_check['labelsWithoutSpeed']}"
             assert day5_check["openingCard"]["active"] and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card failed: {day5_check['openingCard']}"
             assert day5_check["cardDismissedOnClick"], "Clicking day title card did not dismiss it!"

@@ -13,6 +13,7 @@ import {
   findTrackState,
   formatDuration,
   formatSpeedLabel,
+  shouldShowPaddlingIcon,
   sliderValueToSpeed,
   speedToSliderValue,
   timelineToTrackEpoch,
@@ -119,4 +120,15 @@ test("sliderValueToSpeed and speedToSliderValue map smoothly on a logarithmic sc
     const back = sliderValueToSpeed(pos);
     assert.ok(Math.abs(back - target) / target <= 0.06, `round-trip ${target} -> pos ${pos} -> ${back}`);
   }
+});
+
+// Intent: verify "Let's Be Real" icon mode activates frantic paddling strictly when active speed < 3 knots.
+test("shouldShowPaddlingIcon activates only in lets-be-real mode below 3 knots", () => {
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 2.9, speedKt: 4.0 }), true);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 0.4, speedKt: 0.4 }), true);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 3.0, speedKt: 2.1 }), false);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: true, avgSpeedKt: 6.2, speedKt: 6.2 }), false);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", { active: false, avgSpeedKt: 0, speedKt: 0 }), false);
+  assert.equal(shouldShowPaddlingIcon("windsurfer", { active: true, avgSpeedKt: 1.5, speedKt: 1.5 }), false);
+  assert.equal(shouldShowPaddlingIcon("dot", { active: true, avgSpeedKt: 1.5, speedKt: 1.5 }), false);
 });

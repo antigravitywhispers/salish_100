@@ -786,7 +786,16 @@ function renderFrame(
   // Keep rider name pills cleanly separated when riders are close together
   renderer.deoverlapRiderLabels();
 
-  // Opt-in Follow camera tracks active sailors at 60fps with velocity lookahead & hard containment
+  // Update per-racer heart rate gauges before Follow measures overlay safe insets
+  renderHeartRateGauges(dom.hrPanel, hrEntries);
+
+  // Throttle DOM updates for the collapsible HUD when playing at 60fps
+  if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
+    state.lastHudUpdateAt = now;
+    renderVoyageHud(dom.hudList, dom.hudEmpty, hudEntries);
+  }
+
+  // Opt-in Follow camera tracks active sailors inside the unobstructed overlay safe area
   if (state.follow && (state.playing || forceFollow || scrubber?.isDragging())) {
     const targets = activePositions.length > 0 ? activePositions : fallbackPositions;
     renderer.followPositions(targets, {
@@ -795,15 +804,6 @@ function renderFrame(
       force: forceFollow,
       immediate: Boolean(scrubber?.isDragging()),
     });
-  }
-
-  // Update per-racer heart rate gauges when any sailor has HR enabled
-  renderHeartRateGauges(dom.hrPanel, hrEntries);
-
-  // Throttle DOM updates for the collapsible HUD when playing at 60fps
-  if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
-    state.lastHudUpdateAt = now;
-    renderVoyageHud(dom.hudList, dom.hudEmpty, hudEntries);
   }
 }
 
@@ -934,6 +934,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
       } catch {
         // Ignore storage restrictions
       }
+      renderer?.invalidateOverlayInsets();
       renderFrame(performance.now(), { forceHud: false });
     },
   });
@@ -1113,7 +1114,8 @@ function bindEvents() {
   });
 
   dom.iconTypeSelect?.addEventListener("change", () => {
-    state.iconType = dom.iconTypeSelect.value === "dot" ? "dot" : "windsurfer";
+    const val = dom.iconTypeSelect.value;
+    state.iconType = val === "dot" || val === "lets-be-real" ? val : "windsurfer";
     renderer?.setIconType(state.iconType);
     try {
       localStorage.setItem(ICON_TYPE_STORAGE_KEY, state.iconType);
@@ -1146,10 +1148,12 @@ function bindEvents() {
 
   dom.optSunDial?.addEventListener("change", () => {
     setSunDialEnabled(dom.optSunDial.checked);
+    renderer?.invalidateOverlayInsets();
   });
 
   dom.optWindGauge?.addEventListener("change", () => {
     setWindOverlayEnabled(dom.optWindGauge.checked);
+    renderer?.invalidateOverlayInsets();
   });
 
   dom.optDayTitles?.addEventListener("change", () => {
@@ -1161,6 +1165,7 @@ function bindEvents() {
     dom.hudBody.hidden = !open;
     dom.hudToggle.setAttribute("aria-expanded", String(open));
     dom.hudToggle.textContent = open ? "−" : "+";
+    renderer?.invalidateOverlayInsets();
     if (open) renderFrame(performance.now(), { forceHud: true });
   });
 
@@ -1188,7 +1193,9 @@ async function init() {
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
     const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
-    if (savedIcon === "dot" || savedIcon === "windsurfer") state.iconType = savedIcon;
+    if (savedIcon === "dot" || savedIcon === "windsurfer" || savedIcon === "lets-be-real") {
+      state.iconType = savedIcon;
+    }
     const savedLabelSpeed = localStorage.getItem(LABEL_SPEED_STORAGE_KEY);
     if (savedLabelSpeed === "0") state.labelSpeedEnabled = false;
     const savedHr = localStorage.getItem(HR_RIDERS_STORAGE_KEY);
@@ -1287,6 +1294,8 @@ async function init() {
         const c = renderer.map.getCenter();
         return { lat: c.lat, lon: c.lng, zoom: renderer.map.getZoom() };
       },
+      getSafeInsets: () => renderer.getSafeInsets({ forceMeasure: true }),
+      renderHrSample: (entries) => renderHeartRateGauges(dom.hrPanel, entries),
       isFollowing: () => state.follow,
       isTitleCardActive: () => state.titleCardActive,
     };

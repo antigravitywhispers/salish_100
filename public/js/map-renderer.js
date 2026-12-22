@@ -14,6 +14,7 @@ import {
   FOLLOW_BOUNDS_PAD,
   FOLLOW_MIN_SPAN_LAT,
   FOLLOW_MIN_SPAN_LON,
+  computeSafeViewportInsets,
   createFollowCameraState,
 } from "./camera-controller.js";
 import { computeLabelOffsets } from "./label-layout.js";
@@ -22,6 +23,7 @@ import {
   createTilePrewarmer,
   formatTileUrl,
 } from "./tile-prefetch.js";
+import { shouldShowPaddlingIcon } from "./timeline-engine.js";
 import { desaturateHex } from "./track-codec.js";
 
 const ESRI_IMAGERY_URL =
@@ -276,19 +278,43 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   function buildWindsurferSvg(color) {
     return `
       <svg class="rider-surfer-svg" viewBox="0 0 28 28" aria-hidden="true">
-        <path d="M 3 22 Q 14 25 25 21.5 Q 15 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M 13 21.5 L 12 4.5 Q 22 9.5 23 19.5 L 13 20.2 Z" fill="${color}" stroke="#08141c" stroke-width="1.7" stroke-linejoin="round"/>
-        <line x1="12.5" y1="14.5" x2="21.5" y2="14.5" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
-        <circle cx="9.2" cy="11.2" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
-        <path d="M 9.6 13.5 L 11.4 15.2 L 10.6 20.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g class="surfer-sailing">
+          <path d="M 3 22 Q 14 25 25 21.5 Q 15 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 13 21.5 L 12 4.5 Q 22 9.5 23 19.5 L 13 20.2 Z" fill="${color}" stroke="#08141c" stroke-width="1.7" stroke-linejoin="round"/>
+          <line x1="12.5" y1="14.5" x2="21.5" y2="14.5" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="9.2" cy="11.2" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
+          <path d="M 9.6 13.5 L 11.4 15.2 L 10.6 20.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g class="surfer-paddling">
+          <path d="M 2 21.8 Q 14 24.8 26 21.2 Q 14.5 20.2 2 21.8 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 2.5 20.8 Q 7.5 17.5 14 19.8 L 12.2 21.3 L 3.2 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.4" stroke-linejoin="round"/>
+          <g class="paddle-body">
+            <circle cx="16.4" cy="10.8" r="2.2" fill="#ffffff" stroke="#08141c" stroke-width="1.3"/>
+            <path d="M 13.4 20.4 L 15.2 14.2 L 17.4 14.8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <g class="paddle-arm-back">
+              <path d="M 15.6 14.5 L 19.8 18.8" fill="none" stroke="#cbd8e0" stroke-width="1.9" stroke-linecap="round"/>
+              <ellipse cx="20.6" cy="20.2" rx="1.6" ry="1.1" fill="${color}" stroke="#08141c" stroke-width="1"/>
+            </g>
+            <g class="paddle-arm-front">
+              <path d="M 16.5 14.5 L 13.4 19.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+              <ellipse cx="12.7" cy="21.4" rx="1.7" ry="1.1" fill="${color}" stroke="#08141c" stroke-width="1"/>
+            </g>
+          </g>
+          <g class="paddle-splash">
+            <circle cx="19.6" cy="24.2" r="1.2" fill="#9ee7ff" stroke="#08141c" stroke-width="0.6"/>
+            <circle cx="22.8" cy="23.2" r="0.95" fill="#ffffff"/>
+            <circle cx="16.5" cy="24.8" r="0.9" fill="#9ee7ff"/>
+          </g>
+        </g>
       </svg>
     `;
   }
 
-  function createRiderMarkerIcon(rider, labelText = rider.name, facingWest = false) {
-    const isSurfer = iconType === "windsurfer";
+  function createRiderMarkerIcon(rider, labelText = rider.name, facingWest = false, paddling = false) {
+    const isSurfer = iconType !== "dot";
+    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling ? " is-paddling" : ""}`;
     const glyphHtml = isSurfer
-      ? `<span class="rider-pin-surfer${facingWest ? " is-facing-west" : ""}">${buildWindsurferSvg(rider.color)}</span>`
+      ? `<span class="${surferClasses}">${buildWindsurferSvg(rider.color)}</span>`
       : `<span class="rider-pin-dot" style="background:${rider.color}"></span>`;
     const html = `
       <div class="rider-pin${isSurfer ? " is-windsurfer" : ""}">
@@ -319,6 +345,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       lastState: null,
       lastLabelText: rider.name,
       lastFacingWest: false,
+      lastPaddling: false,
     };
     riderMarkers.set(rider.id, record);
     return record;
@@ -548,11 +575,19 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
         if (lbl) lbl.textContent = nextLabel;
         markerRec.lastLabelText = nextLabel;
       }
-      if (iconType === "windsurfer" && state.active && Number.isFinite(state.bearingDeg)) {
-        const facingWest = state.bearingDeg > 180 && state.bearingDeg < 355;
-        if (facingWest !== markerRec.lastFacingWest) {
-          markerEl.querySelector(".rider-pin-surfer")?.classList.toggle("is-facing-west", facingWest);
-          markerRec.lastFacingWest = facingWest;
+      if (iconType !== "dot") {
+        const surferEl = markerEl.querySelector(".rider-pin-surfer");
+        if (state.active && Number.isFinite(state.bearingDeg)) {
+          const facingWest = state.bearingDeg > 180 && state.bearingDeg < 355;
+          if (facingWest !== markerRec.lastFacingWest) {
+            surferEl?.classList.toggle("is-facing-west", facingWest);
+            markerRec.lastFacingWest = facingWest;
+          }
+        }
+        const paddling = shouldShowPaddlingIcon(iconType, state);
+        if (paddling !== markerRec.lastPaddling) {
+          surferEl?.classList.toggle("is-paddling", paddling);
+          markerRec.lastPaddling = paddling;
         }
       }
     }
@@ -641,13 +676,18 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   }
 
   function setIconType(nextType) {
-    const normalized = nextType === "dot" ? "dot" : "windsurfer";
+    const normalized =
+      nextType === "dot" || nextType === "lets-be-real" ? nextType : "windsurfer";
     if (iconType === normalized) return;
     iconType = normalized;
     for (const rec of riderMarkers.values()) {
       const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
+      const nextPaddling = shouldShowPaddlingIcon(iconType, rec.lastState);
       rec.lastLabelText = nextLabel;
-      rec.marker.setIcon(createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest));
+      rec.lastPaddling = nextPaddling;
+      rec.marker.setIcon(
+        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling),
+      );
     }
     if (pinNames) deoverlapRiderLabels();
   }
@@ -678,9 +718,57 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     }
   }
 
+  const OVERLAY_SELECTORS = [
+    "#wind-gauge",
+    "#sun-dial",
+    "#voyage-hud",
+    "#hr-panel",
+    "#leg-banner",
+    ".leaflet-control-zoom",
+  ];
+  let cachedSafeInsets = null;
+  let lastInsetsMeasuredAt = 0;
+
+  function invalidateOverlayInsets() {
+    lastInsetsMeasuredAt = 0;
+  }
+
+  function getSafeInsets({ forceMeasure = false } = {}) {
+    const now = performance.now();
+    if (!forceMeasure && cachedSafeInsets && now - lastInsetsMeasuredAt < 180) {
+      return cachedSafeInsets;
+    }
+    const mr = mapEl.getBoundingClientRect();
+    if (mr.width <= 0 || mr.height <= 0) {
+      return computeSafeViewportInsets(1, 1, []);
+    }
+    const obstacles = [];
+    const root = mapStageEl || mapEl.parentElement || document;
+    for (const sel of OVERLAY_SELECTORS) {
+      const el = root.querySelector(sel);
+      if (!el || el.hidden) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) < 0.05) {
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width <= 2 || r.height <= 2) continue;
+      // Quantize to 4 px increments so small station-label text changes don't jitter safe insets
+      obstacles.push({
+        left: Math.floor((r.left - mr.left) / 4) * 4,
+        top: Math.floor((r.top - mr.top) / 4) * 4,
+        right: Math.ceil((r.right - mr.left) / 4) * 4,
+        bottom: Math.ceil((r.bottom - mr.top) / 4) * 4,
+      });
+    }
+    cachedSafeInsets = computeSafeViewportInsets(mr.width, mr.height, obstacles);
+    lastInsetsMeasuredAt = now;
+    return cachedSafeInsets;
+  }
+
   /**
-   * Continuous 60fps exponentially-damped Follow camera with velocity lookahead
-   * and hard viewport containment (guarantees active sailors never leave the screen even at 3600x).
+   * Continuous 60fps exponentially-damped Follow camera with velocity lookahead,
+   * asymmetric overlay safe-area insets, and hard viewport containment.
    */
   function followPositions(
     latLngs,
@@ -689,6 +777,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     if (!latLngs || latLngs.length === 0) return;
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return;
+
+    const safeInsets = getSafeInsets({ forceMeasure: force || immediate });
 
     let minLat = Number.POSITIVE_INFINITY;
     let maxLat = Number.NEGATIVE_INFINITY;
@@ -706,8 +796,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     const halfLat = Math.max((maxLat - minLat) * 0.5, FOLLOW_MIN_SPAN_LAT * 0.5);
     const halfLon = Math.max((maxLon - minLon) * 0.5, FOLLOW_MIN_SPAN_LON * 0.5);
 
-    // Balanced padding keeps sailors comfortably inside ~60-65% of the viewport without
-    // triggering premature zoom-outs on wide, short desktop windows.
+    // Balanced padding keeps sailors comfortably inside the unobstructed safe rectangle
+    // without triggering premature zoom-outs on wide, short desktop windows.
     const padded = L.latLngBounds(
       [midLat - halfLat, midLon - halfLon],
       [midLat + halfLat, midLon + halfLon],
@@ -718,7 +808,9 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     const curZoom = map.getZoom();
     const viewportHalfLat = Math.max(1e-5, (viewBounds.getNorth() - viewBounds.getSouth()) * 0.5);
     const viewportHalfLon = Math.max(1e-5, (viewBounds.getEast() - viewBounds.getWest()) * 0.5);
-    const fitZoom = map.getBoundsZoom(padded, false, L.point(24, 24));
+    const padX = Math.max(24, safeInsets.left + safeInsets.right);
+    const padY = Math.max(24, safeInsets.top + safeInsets.bottom);
+    const fitZoom = map.getBoundsZoom(padded, false, L.point(padX, padY));
 
     const pose = followCamera.step({
       currentCenter: { lat: curCenter.lat, lon: curCenter.lng },
@@ -731,6 +823,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       dtSeconds,
       nowMs: performance.now(),
       snap: force || immediate,
+      safeInsetFrac: safeInsets.frac,
     });
     if (!pose) return;
 
@@ -774,20 +867,29 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     map._moveEnd(true);
   }
 
-  function fitBounds(bounds, { animate = true, maxZoom = 14, padding = [28, 28] } = {}) {
+  function fitBounds(bounds, { animate = true, maxZoom = 14, padding = null } = {}) {
     if (!bounds) return;
     const leafletBounds = L.latLngBounds(bounds);
     if (!leafletBounds.isValid()) return;
+    const fitOpts = { animate, maxZoom };
+    if (padding) {
+      fitOpts.padding = padding;
+    } else {
+      const ins = getSafeInsets({ forceMeasure: true });
+      fitOpts.paddingTopLeft = [ins.left, ins.top];
+      fitOpts.paddingBottomRight = [ins.right, ins.bottom];
+    }
     if (!animate && map._loaded && typeof map._getBoundsCenterZoom === "function") {
-      const target = map._getBoundsCenterZoom(leafletBounds, { maxZoom, padding });
+      const target = map._getBoundsCenterZoom(leafletBounds, fitOpts);
       applyCameraPose(target.center.lat, target.center.lng, target.zoom);
       return;
     }
-    map.fitBounds(leafletBounds, { animate, maxZoom, padding });
+    map.fitBounds(leafletBounds, fitOpts);
   }
 
   function invalidateSize() {
     map.invalidateSize({ pan: false });
+    invalidateOverlayInsets();
     deoverlapRiderLabels();
   }
 
@@ -807,6 +909,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     setShowLabelSpeed,
     setIconType,
     deoverlapRiderLabels,
+    getSafeInsets,
+    invalidateOverlayInsets,
     followPositions,
     fitBounds,
     invalidateSize,

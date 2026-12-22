@@ -347,17 +347,25 @@ export function renderRiderCards(
 const HR_ARC_LENGTH = 113.1; // Semicircle arc length for r=36 (pi * 36)
 
 /**
- * Render and update compact per-racer semicircular heart-rate tachometer gauges without DOM churn.
+ * Render and update per-racer heart-rate gauges without DOM churn.
+ * Displays a full semicircular BPM tachometer when 1 sailor is active, and automatically
+ * switches to compact horizontal pills when >1 sailor HR gauges are enabled.
  */
 export function renderHeartRateGauges(containerEl, entries) {
   if (!containerEl) return;
   if (!entries || entries.length === 0) {
     containerEl.hidden = true;
+    delete containerEl.dataset.layout;
     if (containerEl.childElementCount > 0) containerEl.replaceChildren();
     return;
   }
 
   containerEl.hidden = false;
+  const layoutMode = entries.length > 1 ? "compact" : "single";
+  if (containerEl.dataset.layout !== layoutMode) {
+    containerEl.dataset.layout = layoutMode;
+  }
+
   const activeIds = new Set(entries.map((e) => e.rider.id));
   for (const child of [...containerEl.children]) {
     if (!activeIds.has(child.dataset.riderId)) child.remove();
@@ -373,7 +381,11 @@ export function renderHeartRateGauges(containerEl, entries) {
         <div class="hr-card-head">
           <span class="hr-card-dot"></span>
           <span class="hr-card-name"></span>
+          <span class="hr-compact-val">--</span>
           <span class="hr-card-heart" aria-hidden="true">♥</span>
+        </div>
+        <div class="hr-compact-meter" aria-hidden="true">
+          <span class="hr-compact-fill"></span>
         </div>
         <svg class="hr-gauge-svg" viewBox="0 0 100 58" aria-hidden="true">
           <path class="hr-arc-bg" d="M 14 50 A 36 36 0 0 1 86 50"/>
@@ -392,18 +404,28 @@ export function renderHeartRateGauges(containerEl, entries) {
     const { zone, label } = classifyHeartRateZone(bpm);
     if (card.dataset.zone !== zone) card.dataset.zone = zone;
 
-    const bpmEl = card.querySelector(".hr-bpm-num");
     const bpmText = bpm !== null ? String(bpm) : "--";
+    const bpmEl = card.querySelector(".hr-bpm-num");
     if (bpmEl && bpmEl.textContent !== bpmText) bpmEl.textContent = bpmText;
+
+    const compactValEl = card.querySelector(".hr-compact-val");
+    const compactText = bpm !== null ? `${bpm} bpm` : "--";
+    if (compactValEl && compactValEl.textContent !== compactText) {
+      compactValEl.textContent = compactText;
+    }
 
     const zoneEl = card.querySelector(".hr-card-zone");
     if (zoneEl && zoneEl.textContent !== label) zoneEl.textContent = label;
 
+    // Map 45..185 bpm across 0..100% of both the semicircular arc and compact effort meter
+    const frac = bpm !== null ? Math.max(0.04, Math.min(1, (bpm - 45) / 140)) : 0;
     const fillEl = card.querySelector(".hr-arc-fill");
     if (fillEl) {
-      // Map 45..185 bpm across 0..100% of the semicircular arc
-      const frac = bpm !== null ? Math.max(0.04, Math.min(1, (bpm - 45) / 140)) : 0;
       fillEl.setAttribute("stroke-dashoffset", (HR_ARC_LENGTH * (1 - frac)).toFixed(1));
+    }
+    const barEl = card.querySelector(".hr-compact-fill");
+    if (barEl) {
+      barEl.style.width = `${Math.round(frac * 100)}%`;
     }
   }
 }

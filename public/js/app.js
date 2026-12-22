@@ -9,6 +9,7 @@ import {
   computePhotoToastLayout,
   findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
+  markBucketWitnessedByNearbyRiders,
   pickRandomPhotoFromBucket,
 } from "./photo-engine.js";
 import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
@@ -198,6 +199,8 @@ const state = {
   tideBundle: null,
   photoTimeline: null,
   shownPhotoBuckets: new Set(),
+  shownPhotoIds: new Set(),
+  triggeredRiderBuckets: new Set(),
   preloadedPhotoUrls: new Set(),
   lastPhotoDayId: null,
   lastPhotoEpoch: null,
@@ -666,6 +669,8 @@ function preloadPhotoUrl(url) {
 
 function resetPhotoTracking() {
   state.shownPhotoBuckets.clear();
+  state.shownPhotoIds.clear();
+  state.triggeredRiderBuckets.clear();
   state.lastPhotoDayId = null;
   state.lastPhotoEpoch = null;
 }
@@ -753,7 +758,8 @@ function showUnderwayPhotoToast(bucket, pick) {
   }
   if (dom.photoToastBadge) {
     if (bucketSize > 1) {
-      dom.photoToastBadge.textContent = `1 of ${bucketSize}`;
+      const displayIdx = Math.max(1, (pick.bucketIndex ?? 0) + 1);
+      dom.photoToastBadge.textContent = `${displayIdx} of ${bucketSize}`;
       dom.photoToastBadge.hidden = false;
     } else {
       dom.photoToastBadge.hidden = true;
@@ -807,7 +813,7 @@ function setPhotosEnabled(enabled, { persist = true } = {}) {
   }
 }
 
-function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activePositions = []) {
+function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
   if (!state.photosEnabled || !state.photoTimeline || !dayId || !Number.isFinite(epochSeconds)) {
     return;
   }
@@ -827,22 +833,32 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activePositions = []) {
   if (!state.playing || state.titleCardActive) return;
   if (prevDayId !== dayId || !Number.isFinite(prevEpoch) || epochSeconds < prevEpoch) return;
 
+  const toastActive = Boolean(dom.photoToast && !dom.photoToast.hidden);
   const triggered = findTriggeredPhotoBucket(buckets, {
-    activePositions,
+    activeRiders,
     prevEpoch,
     nextEpoch: epochSeconds,
     shownBucketIds: state.shownPhotoBuckets,
+    shownPhotoIds: state.shownPhotoIds,
+    triggeredRiderBuckets: state.triggeredRiderBuckets,
+    toastActive,
   });
   if (!triggered) return;
 
-  state.shownPhotoBuckets.add(triggered.id);
   const now = performance.now();
-  // Avoid rapid photo strobing during extreme 2000x-5000x playback
-  if (!dom.photoToast.hidden && now - state.lastAutoPhotoAt < UNDERWAY_PHOTO_COOLDOWN_MS) {
+  // Avoid rapid photo strobing during extreme 2000x-5000x playback (without permanently swallowing the cluster)
+  if (toastActive && now - state.lastAutoPhotoAt < UNDERWAY_PHOTO_COOLDOWN_MS) {
     return;
   }
-  const pick = pickRandomPhotoFromBucket(triggered);
-  if (pick) showUnderwayPhotoToast(triggered, pick);
+  const pick = pickRandomPhotoFromBucket(triggered, Math.random, {
+    excludePhotoIds: state.shownPhotoIds,
+  });
+  if (!pick) return;
+
+  state.shownPhotoBuckets.add(triggered.id);
+  state.shownPhotoIds.add(pick.photo.id);
+  markBucketWitnessedByNearbyRiders(triggered, activeRiders, state.triggeredRiderBuckets);
+  showUnderwayPhotoToast(triggered, pick);
 }
 
 function clearTitleCardPhotos() {
@@ -1188,6 +1204,7 @@ function renderFrame(
   const hrEntries = [];
   const closeupEntries = [];
   const activePositions = [];
+  const activeRiders = [];
   const leadPositions = [];
   const fallbackPositions = [];
   const lookaheadSec = state.playing ? Math.min(900, state.speed * 0.35) : 0;
@@ -1261,6 +1278,7 @@ function renderFrame(
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
             activePositions.push([trackState.lat, trackState.lon]);
+            activeRiders.push({ riderId: rider.id, lat: trackState.lat, lon: trackState.lon });
             if (lookaheadSec > 0) {
               const future = findTrackState(decoded, epochSeconds + lookaheadSec);
               if (future) leadPositions.push([future.lat, future.lon]);
@@ -1308,7 +1326,7 @@ function renderFrame(
     const gaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
     updateWindGauge(epochSeconds, gaugeCoords);
     updateTideGauge(epochSeconds, gaugeCoords);
-    maybeTriggerUnderwayPhoto(chapter.id, epochSeconds, activePositions);
+    maybeTriggerUnderwayPhoto(chapter.id, epochSeconds, activeRiders);
   } else {
     const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
     const fromStop = state.stopsById.get(dayMeta?.fromStop);
@@ -1343,6 +1361,7 @@ function renderFrame(
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
             activePositions.push([trackState.lat, trackState.lon]);
+            activeRiders.push({ riderId: rider.id, lat: trackState.lat, lon: trackState.lon });
             if (lookaheadSec > 0) {
               const future = findTrackState(decoded, targetEpoch + lookaheadSec);
               if (future) leadPositions.push([future.lat, future.lon]);
@@ -1407,7 +1426,7 @@ function renderFrame(
     const dayGaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
     updateWindGauge(solarEpoch, dayGaugeCoords);
     updateTideGauge(solarEpoch, dayGaugeCoords);
-    maybeTriggerUnderwayPhoto(state.activeDay, solarEpoch, activePositions);
+    maybeTriggerUnderwayPhoto(state.activeDay, solarEpoch, activeRiders);
   }
 
   // Keep rider name pills cleanly separated when riders are close together

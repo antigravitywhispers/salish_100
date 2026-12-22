@@ -516,6 +516,8 @@ def run_suite(base_url, shot_dir):
                     const iconSelect = document.querySelector('#icon-type-select');
                     const iconOptions = [...iconSelect.options].map(o => o.value);
                     const surferCountDefault = document.querySelectorAll('.rider-surfer-svg').length;
+                    const sailingPersonCircles = document.querySelectorAll('.surfer-sailing circle').length;
+                    const paddlingPersonCircles = document.querySelectorAll('.surfer-paddling circle').length;
                     iconSelect.value = 'dot';
                     iconSelect.dispatchEvent(new Event('change'));
                     const dotCountSwitched = document.querySelectorAll('.rider-pin-dot').length;
@@ -726,7 +728,7 @@ def run_suite(base_url, shot_dir):
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
                         dialBefore, stewartGearText, stewartHasGlasses, thomasHasGlasses, windBefore, tideBefore, tideHiddenWhenOff, tideRestored, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
-                        iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
+                        iconOptions, surferCountDefault, sailingPersonCircles, paddlingPersonCircles, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
                         openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff, windStaysVisibleWithoutSun,
@@ -763,7 +765,7 @@ def run_suite(base_url, shot_dir):
                 "Stewart_M": {"id": "Stewart_M", "mood": "stoked", "paddling": "0", "pumping": "0", "zen": "0", "celebrating": "1", "zenVisible": False, "cheersVisible": True, "pumpWhooshVisible": False, "mugCount": 1, "tel": "Cheers!"},
             }, f"Board-bow Let's Be Real downwind/pumping/3kt/zen/cheers check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
-            assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
+            assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["sailingPersonCircles"] == 0 and day5_check["paddlingPersonCircles"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown / rig-only sailing check failed: {day5_check['iconOptions']} sailingCircles={day5_check['sailingPersonCircles']} paddlingCircles={day5_check['paddlingPersonCircles']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
             assert any("kt)" in lbl for lbl in day5_check["activeLabels"]) and all("kt)" not in lbl for lbl in day5_check["labelsWithoutSpeed"]), f"Label speed toggle failed: {day5_check['activeLabels']} vs {day5_check['labelsWithoutSpeed']}"
             assert day5_check["openingCard"]["active"] and day5_check["openingCard"]["stillPausedAfter2500ms"] and "Paused" in (day5_check["openingCard"]["hint"] or "") and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card wait-for-click failed: {day5_check['openingCard']}"
@@ -840,7 +842,7 @@ def run_suite(base_url, shot_dir):
             assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] == 84, f"Photo stats invalid: {underway_photo['stats']}"
             assert underway_photo["visible"] and underway_photo["naturalWidth"] > 0 and underway_photo["toastWidth"] >= 320, f"Underway photo toast failed to render at enlarged size: {underway_photo}"
             assert underway_photo["sample"]["count"] >= 2 and "1 of " in underway_photo["badge"], f"Expected multi-photo bucket badge: {underway_photo}"
-            assert underway_photo["activePins"] == 1 and underway_photo["totalPins"] >= 5, f"Camera pin highlight failed: {underway_photo}"
+            assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 7, f"Day 3 consolidated camera pins check failed: {underway_photo}"
             assert underway_photo["toastOverlaps"] == [], f"Underway photo toast overlaps desktop overlays: {underway_photo['toastOverlaps']}"
             client.screenshot(shot_dir / "desktop-underway-photo.png")
 

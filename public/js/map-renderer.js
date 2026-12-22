@@ -313,15 +313,16 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       <svg class="rider-surfer-svg" viewBox="0 0 28 28" aria-hidden="true">
         <g class="surfer-sailing">
           <!-- Long Windsurfer LT board with upturned bow pointing right; mast stepped at exact center x=15 -->
-          <path d="M 3 22 Q 15 24.8 26 20.8 Q 16 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 2.6 22.1 Q 15 25.0 26.2 20.6 Q 16 20.4 2.6 22.1 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
           <g class="surfer-rig-anim">
-            <!-- Mast stepped at center (15, 21.5) raking slightly aft; sail sweeps aft over the board tail -->
-            <path d="M 15 21.5 Q 14.3 12.6 12.6 4.2 Q 7.4 9.2 5.4 16.4 Q 8.4 20.3 15 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+            <!-- Clean windsurfing sail (no person figure) stepped at exact center (15, 21.4) raking slightly aft -->
+            <path d="M 15 21.4 Q 14.3 12.2 12.5 3.6 Q 6.8 8.8 4.8 16.5 Q 8.5 20.3 15 21.4 Z" fill="${color}" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+            <!-- Subtle clear monofilm sail window & batten accents -->
+            <path d="M 13.7 11.2 L 8.2 12.0 L 7.0 15.2 L 14.0 14.2 Z" fill="rgba(255, 255, 255, 0.34)" stroke="none"/>
+            <line x1="13.4" y1="9.2" x2="9.3" y2="10.0" stroke="#08141c" stroke-width="0.95" stroke-linecap="round" opacity="0.65"/>
+            <line x1="14.3" y1="17.6" x2="7.2" y2="18.2" stroke="#08141c" stroke-width="0.95" stroke-linecap="round" opacity="0.65"/>
             <!-- Wishbone boom from centered mast back to clew -->
-            <line x1="14.2" y1="14.2" x2="6.2" y2="15.8" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
-            <!-- Sailor standing behind centered mast on the boom side, leaning back while gripping boom -->
-            <circle cx="10.8" cy="11.2" r="2.0" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
-            <path d="M 11.4 13.4 L 13.6 14.2 M 11.0 13.5 L 10.2 17.2 L 12.4 21.3" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="14.2" y1="14.0" x2="5.6" y2="15.8" stroke="#08141c" stroke-width="1.6" stroke-linecap="round"/>
           </g>
         </g>
         <g class="surfer-paddling">

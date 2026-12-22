@@ -6,12 +6,14 @@ import { fileURLToPath } from "node:url";
 import {
   FINISH_GRACE_SECONDS,
   PHOTO_BUCKET_GAP_SECONDS,
+  PHOTO_BUCKET_MERGE_METERS,
   PHOTO_TRIGGER_RADIUS_METERS,
   buildPhotoTimeline,
   computePhotoToastLayout,
   findCrossedPhotoBucket,
   findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
+  markBucketWitnessedByNearbyRiders,
   pickRandomPhotoFromBucket,
   resolvePhotoUrl,
 } from "../public/js/photo-engine.js";
@@ -28,12 +30,14 @@ const SAMPLE_BUNDLE = {
   photos: [
     // Day 1 morning launch -> Day 1 title card
     { id: "p0", file: "p0.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 800, triggerEpoch: 1000, phase: "launch", lat: 47.06, lon: -122.90, width: 1080, height: 810 },
-    // Day 1 underway cluster (3 photos within <= 300 s)
+    // Day 1 underway cluster (3 photos within <= 900 s)
     { id: "p1", file: "p1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2000, triggerEpoch: 2000, phase: "water", lat: 47.08, lon: -122.88, width: 1080, height: 810 },
-    { id: "p2", file: "p2.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2120, triggerEpoch: 2120, phase: "water", lat: 47.10, lon: -122.86, width: 1080, height: 810 },
-    { id: "p3", file: "p3.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2300, triggerEpoch: 2300, phase: "water", lat: 47.12, lon: -122.84, width: 1080, height: 810 },
-    // Separate underway photo > 300 s later -> bucket 2
-    { id: "p4", file: "p4.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 3200, triggerEpoch: 3200, phase: "water", lat: 47.13, lon: -122.83, width: 1080, height: 810 },
+    { id: "p2", file: "p2.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2120, triggerEpoch: 2120, phase: "water", lat: 47.082, lon: -122.88, width: 1080, height: 810 },
+    { id: "p3", file: "p3.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2300, triggerEpoch: 2300, phase: "water", lat: 47.084, lon: -122.88, width: 1080, height: 810 },
+    // Separate underway photo > 900 s later AND > 900 m away -> bucket 2
+    { id: "p4", file: "p4.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 4200, triggerEpoch: 4200, phase: "water", lat: 47.13, lon: -122.83, width: 1080, height: 810 },
+    // Spatial-merge photo: 2000 s after p1, but only ~200 m away from bucket 1 -> merges into bucket 1!
+    { id: "p4b", file: "p4b.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 4400, triggerEpoch: 4400, phase: "water", lat: 47.083, lon: -122.88, width: 1080, height: 810 },
     // Day 1 evening camp -> pairs onto Day 2 title card
     { id: "p5", file: "p5.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 7200, triggerEpoch: 5000, phase: "camp", lat: 47.14, lon: -122.83, width: 1080, height: 810 },
     // Day 2 morning launch -> also pairs onto Day 2 title card
@@ -43,23 +47,23 @@ const SAMPLE_BUNDLE = {
   ],
 };
 
-// Intent: verify 5-minute underway bucketing, camp-to-day-card pairing, and final-day finish grace window.
-test("buildPhotoTimeline clusters underway photos within 5 min and pairs camp + launch onto day cards", () => {
-  assert.equal(PHOTO_BUCKET_GAP_SECONDS, 300);
+// Intent: verify 15-minute + 900 m spatial underway bucketing, camp-to-day-card pairing, and final-day finish grace window.
+test("buildPhotoTimeline clusters underway photos by time and proximity and pairs camp + launch onto day cards", () => {
+  assert.equal(PHOTO_BUCKET_GAP_SECONDS, 900);
+  assert.equal(PHOTO_BUCKET_MERGE_METERS, 900);
   assert.equal(resolvePhotoUrl("abc.webp"), "./photos/abc.webp");
   assert.equal(resolvePhotoUrl("abc.webp", "/cdn/photos"), "/cdn/photos/abc.webp");
 
   const timeline = buildPhotoTimeline(SAMPLE_BUNDLE, SAMPLE_DAYS);
-  assert.equal(timeline.allPhotos.length, 8);
+  assert.equal(timeline.allPhotos.length, 9);
 
   const day1Buckets = timeline.underwayBucketsByDay.get("2026-07-17");
   assert.equal(day1Buckets.length, 2);
   assert.deepEqual(
     day1Buckets[0].photos.map((p) => p.id),
-    ["p1", "p2", "p3"],
+    ["p1", "p2", "p3", "p4b"],
   );
-  assert.equal(day1Buckets[0].triggerEpoch, 2150);
-  assert.ok(Math.abs(day1Buckets[0].lat - 47.1) < 1e-6);
+  assert.equal(day1Buckets[0].triggerEpoch, 3200);
   assert.deepEqual(
     day1Buckets[1].photos.map((p) => p.id),
     ["p4"],
@@ -90,23 +94,31 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
   const firstPick = pickRandomPhotoFromBucket(buckets[0], () => 0.0);
   assert.equal(firstPick.photo.id, "p1");
   assert.equal(firstPick.bucketIndex, 0);
-  assert.equal(firstPick.bucketSize, 3);
+  assert.equal(firstPick.bucketSize, 4);
 
   const lastPick = pickRandomPhotoFromBucket(buckets[0], () => 0.99);
-  assert.equal(lastPick.photo.id, "p3");
-  assert.equal(lastPick.bucketIndex, 2);
+  assert.equal(lastPick.photo.id, "p4b");
+  assert.equal(lastPick.bucketIndex, 3);
   assert.equal(pickRandomPhotoFromBucket(null), null);
+
+  // Excluding already-shown photos skips them and returns null once cluster is exhausted
+  const excl = new Set(["p1", "p2", "p3"]);
+  const onlyLeft = pickRandomPhotoFromBucket(buckets[0], () => 0.0, { excludePhotoIds: excl });
+  assert.equal(onlyLeft.photo.id, "p4b");
+  assert.equal(onlyLeft.remainingUnshown, 0);
+  excl.add("p4b");
+  assert.equal(pickRandomPhotoFromBucket(buckets[0], () => 0.0, { excludePhotoIds: excl }), null);
 
   const shown = new Set();
   // Seeking backward or staying flat never triggers
-  assert.equal(findCrossedPhotoBucket(buckets, 2500, 2000, shown), null);
-  assert.equal(findCrossedPhotoBucket(buckets, 2150, 2150, shown), null);
+  assert.equal(findCrossedPhotoBucket(buckets, 3500, 3000, shown), null);
+  assert.equal(findCrossedPhotoBucket(buckets, 3200, 3200, shown), null);
 
   // Forward crossing hits bucket 0 once, then skips when marked shown
-  const hit1 = findCrossedPhotoBucket(buckets, 2100, 2200, shown);
+  const hit1 = findCrossedPhotoBucket(buckets, 3100, 3250, shown);
   assert.equal(hit1.id, buckets[0].id);
   shown.add(hit1.id);
-  assert.equal(findCrossedPhotoBucket(buckets, 2100, 2200, shown), null);
+  assert.equal(findCrossedPhotoBucket(buckets, 3100, 3250, shown), null);
 
   // Upcoming preloader returns remaining buckets ahead of current epoch
   assert.deepEqual(
@@ -114,43 +126,99 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
     [buckets[0].id, buckets[1].id],
   );
   assert.deepEqual(
-    findUpcomingPhotoBuckets(buckets, 2500, 2).map((b) => b.id),
+    findUpcomingPhotoBuckets(buckets, 3500, 2).map((b) => b.id),
     [buckets[1].id],
   );
 
-  // First-sailor proximity trigger fires as soon as ANY active sailor enters 450 m of the marker,
-  // even before bucket.triggerEpoch is crossed; falls back to timestamp crossing when far away.
-  const proxShown = new Set();
+  // First-sailor proximity trigger fires as soon as ANY active sailor enters 450 m of the marker;
+  // later, when a further-behind sailor arrives with no photo active, another UNSHOWN photo from
+  // the cluster triggers (never repeating already-shown photos or interrupting an active toast).
+  const proxBuckets = new Set();
+  const proxPhotos = new Set();
+  const riderWitness = new Set();
+  const leadRiders = [
+    { riderId: "Stewart_M", lat: 47.01, lon: -122.95 }, // far behind
+    { riderId: "Thomas_M", lat: buckets[0].lat + 0.001, lon: buckets[0].lon }, // lead ~111 m away
+  ];
   const earlyNearHit = findTriggeredPhotoBucket(buckets, {
-    activePositions: [
-      [47.01, -122.95], // trailing sailor far away
-      [buckets[0].lat + 0.001, buckets[0].lon], // lead sailor ~111 m from marker
-    ],
+    activeRiders: leadRiders,
     prevEpoch: 1500,
     nextEpoch: 1520,
-    shownBucketIds: proxShown,
+    shownBucketIds: proxBuckets,
+    shownPhotoIds: proxPhotos,
+    triggeredRiderBuckets: riderWitness,
+    toastActive: false,
     triggerRadiusMeters: PHOTO_TRIGGER_RADIUS_METERS,
   });
   assert.equal(earlyNearHit?.id, buckets[0].id);
-  proxShown.add(earlyNearHit.id);
-  // Already-shown bucket does not re-trigger while still nearby
+  const pickA = pickRandomPhotoFromBucket(earlyNearHit, () => 0.0, { excludePhotoIds: proxPhotos });
+  proxBuckets.add(earlyNearHit.id);
+  proxPhotos.add(pickA.photo.id);
+  markBucketWitnessedByNearbyRiders(earlyNearHit, leadRiders, riderWitness);
+
+  // While Thomas is still near bucket 0, he does NOT re-trigger bucket 0
   assert.equal(
     findTriggeredPhotoBucket(buckets, {
-      activePositions: [[buckets[0].lat, buckets[0].lon]],
+      activeRiders: leadRiders,
       prevEpoch: 1520,
       nextEpoch: 1540,
-      shownBucketIds: proxShown,
+      shownBucketIds: proxBuckets,
+      shownPhotoIds: proxPhotos,
+      triggeredRiderBuckets: riderWitness,
+      toastActive: false,
     }),
     null,
   );
-  // Far-away fleet falls back cleanly to timestamp crossing for bucket 1 (triggerEpoch=3200)
-  const fallbackHit = findTriggeredPhotoBucket(buckets, {
-    activePositions: [[47.01, -122.95]],
-    prevEpoch: 3180,
-    nextEpoch: 3220,
-    shownBucketIds: proxShown,
+
+  // Later: Stewart (further behind) arrives near bucket 0 while a photo IS active -> waits!
+  const trailingRiders = [
+    { riderId: "Thomas_M", lat: 47.15, lon: -122.80 },
+    { riderId: "Stewart_M", lat: buckets[0].lat + 0.001, lon: buckets[0].lon },
+  ];
+  assert.equal(
+    findTriggeredPhotoBucket(buckets, {
+      activeRiders: trailingRiders,
+      prevEpoch: 2500,
+      nextEpoch: 2520,
+      shownBucketIds: proxBuckets,
+      shownPhotoIds: proxPhotos,
+      triggeredRiderBuckets: riderWitness,
+      toastActive: true,
+    }),
+    null,
+  );
+
+  // Once NO photo is active, trailing Stewart triggers an UNSHOWN photo from bucket 0!
+  const trailingHit = findTriggeredPhotoBucket(buckets, {
+    activeRiders: trailingRiders,
+    prevEpoch: 2520,
+    nextEpoch: 2540,
+    shownBucketIds: proxBuckets,
+    shownPhotoIds: proxPhotos,
+    triggeredRiderBuckets: riderWitness,
+    toastActive: false,
   });
-  assert.equal(fallbackHit?.id, buckets[1].id);
+  assert.equal(trailingHit?.id, buckets[0].id);
+  const pickB = pickRandomPhotoFromBucket(trailingHit, () => 0.0, { excludePhotoIds: proxPhotos });
+  assert.notEqual(pickB.photo.id, pickA.photo.id, "trailing sailor must get a fresh unshown photo");
+  proxPhotos.add(pickB.photo.id);
+  markBucketWitnessedByNearbyRiders(trailingHit, trailingRiders, riderWitness);
+
+  // Single-photo bucket 1: once shown, a trailing sailor does NOT repeat the already-shown photo!
+  proxBuckets.add(buckets[1].id);
+  proxPhotos.add("p4");
+  assert.equal(
+    findTriggeredPhotoBucket(buckets, {
+      activeRiders: [{ riderId: "Stewart_M", lat: buckets[1].lat, lon: buckets[1].lon }],
+      prevEpoch: 4500,
+      nextEpoch: 4520,
+      shownBucketIds: proxBuckets,
+      shownPhotoIds: proxPhotos,
+      triggeredRiderBuckets: riderWitness,
+      toastActive: false,
+    }),
+    null,
+  );
 });
 
 // Intent: verify the real compiled Salish 100 photos manifest and all 84 WebP assets on disk cover all 7 voyage days.
@@ -180,6 +248,10 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     assert.ok(underway.length >= 1, `Day ${day.dayNumber} missing underway photo buckets`);
     assert.ok(camp.length >= 1, `Day ${day.dayNumber} missing camp/launch title card photos`);
   }
+
+  // Verify Day 3 underway clusters are cleanly consolidated (<= 7 well-spaced clusters instead of 10)
+  const day3Buckets = timeline.underwayBucketsByDay.get("2026-07-19") ?? [];
+  assert.ok(day3Buckets.length <= 7, `Expected Day 3 underway clusters <=7, got ${day3Buckets.length}`);
 
   // Verify Day 5 Blake Island camp title card has the rich multi-photo collage
   const blakeCamp = timeline.campPhotosByDay.get("2026-07-21") ?? [];

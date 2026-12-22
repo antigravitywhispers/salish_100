@@ -11,9 +11,10 @@
 
 import { distanceMeters } from "./track-codec.js";
 
-export const PHOTO_BUCKET_GAP_SECONDS = 300; // 5-minute underway clustering window
+export const PHOTO_BUCKET_GAP_SECONDS = 900; // 15-minute underway clustering window
+export const PHOTO_BUCKET_MERGE_METERS = 900; // Also merge same-day underway photos within 900 m (~0.5 nm)
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
-export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as the first sailor comes within 450 m of marker
+export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as a sailor comes within 450 m of marker
 
 /**
  * Resolve a photo's public relative image URL from its compiled filename.
@@ -29,7 +30,11 @@ export function resolvePhotoUrl(file, basePath = "./photos/") {
 export function buildPhotoTimeline(
   rawBundle,
   catalogDays = [],
-  { bucketGapSeconds = PHOTO_BUCKET_GAP_SECONDS, photoBasePath = "./photos/" } = {},
+  {
+    bucketGapSeconds = PHOTO_BUCKET_GAP_SECONDS,
+    bucketMergeMeters = PHOTO_BUCKET_MERGE_METERS,
+    photoBasePath = "./photos/",
+  } = {},
 ) {
   const rawPhotos = Array.isArray(rawBundle?.photos) ? rawBundle.photos : [];
   if (rawPhotos.length === 0) {
@@ -76,7 +81,7 @@ export function buildPhotoTimeline(
     })
     .sort((a, b) => a.epoch - b.epoch || a.id.localeCompare(b.id));
 
-  // 1. Group underway (on-water) photos into time buckets per day
+  // 1. Group underway (on-water) photos into time + spatial clusters per day
   const underwayBucketsByDay = new Map();
   const underwayByDay = new Map();
   for (const photo of allPhotos) {
@@ -88,8 +93,29 @@ export function buildPhotoTimeline(
   for (const [dayId, photos] of underwayByDay.entries()) {
     const buckets = [];
     for (const photo of photos) {
-      const prev = buckets[buckets.length - 1];
-      if (!prev || photo.triggerEpoch - prev.endEpoch > bucketGapSeconds) {
+      let target = null;
+      // 1. Prefer merging into any same-day cluster already within spatial merge radius
+      if (bucketMergeMeters > 0) {
+        let bestDist = bucketMergeMeters;
+        for (const existing of buckets) {
+          const d = distanceMeters(existing.lat, existing.lon, photo.lat, photo.lon);
+          if (d <= bestDist) {
+            bestDist = d;
+            target = existing;
+          }
+        }
+      }
+      // 2. Otherwise merge into the previous cluster if close in time AND not kilometers away
+      if (!target) {
+        const prev = buckets[buckets.length - 1];
+        if (prev && photo.triggerEpoch - prev.endEpoch <= bucketGapSeconds) {
+          const dPrev = distanceMeters(prev.lat, prev.lon, photo.lat, photo.lon);
+          if (dPrev <= Math.max(2500, bucketMergeMeters)) {
+            target = prev;
+          }
+        }
+      }
+      if (!target) {
         buckets.push({
           id: `b-${dayId}-${buckets.length + 1}`,
           dayId,
@@ -102,11 +128,12 @@ export function buildPhotoTimeline(
           photos: [photo],
         });
       } else {
-        prev.photos.push(photo);
-        prev.endEpoch = photo.triggerEpoch;
-        prev.triggerEpoch = Math.round((prev.startEpoch + prev.endEpoch) / 2);
-        prev.lat = prev.photos.reduce((s, x) => s + x.lat, 0) / prev.photos.length;
-        prev.lon = prev.photos.reduce((s, x) => s + x.lon, 0) / prev.photos.length;
+        target.photos.push(photo);
+        target.startEpoch = Math.min(target.startEpoch, photo.triggerEpoch);
+        target.endEpoch = Math.max(target.endEpoch, photo.triggerEpoch);
+        target.triggerEpoch = Math.round((target.startEpoch + target.endEpoch) / 2);
+        target.lat = target.photos.reduce((s, x) => s + x.lat, 0) / target.photos.length;
+        target.lon = target.photos.reduce((s, x) => s + x.lon, 0) / target.photos.length;
       }
     }
     underwayBucketsByDay.set(dayId, buckets);
@@ -147,19 +174,50 @@ export function buildPhotoTimeline(
 }
 
 /**
- * Randomly pick a single representative photo from an underway time bucket.
+ * Randomly pick a single representative photo from an underway cluster, optionally excluding
+ * photo IDs that have already been displayed during this playback session.
  */
-export function pickRandomPhotoFromBucket(bucket, rng = Math.random) {
+export function pickRandomPhotoFromBucket(
+  bucket,
+  rng = Math.random,
+  { excludePhotoIds = null } = {},
+) {
   if (!bucket || !Array.isArray(bucket.photos) || bucket.photos.length === 0) return null;
-  const idx = Math.min(
-    bucket.photos.length - 1,
-    Math.max(0, Math.floor((typeof rng === "function" ? rng() : Math.random()) * bucket.photos.length)),
+  const available = excludePhotoIds
+    ? bucket.photos.filter((p) => !excludePhotoIds.has(p.id))
+    : bucket.photos;
+  if (available.length === 0) return null;
+  const pickIdx = Math.min(
+    available.length - 1,
+    Math.max(0, Math.floor((typeof rng === "function" ? rng() : Math.random()) * available.length)),
   );
+  const photo = available[pickIdx];
   return {
-    photo: bucket.photos[idx],
-    bucketIndex: idx,
+    photo,
+    bucketIndex: bucket.photos.indexOf(photo),
     bucketSize: bucket.photos.length,
+    remainingUnshown: available.length - 1,
   };
+}
+
+/**
+ * Mark every active sailor currently within `triggerRadiusMeters` of `bucket` as having
+ * witnessed this cluster trigger so side-by-side sailors do not double-fire it, while a
+ * further-behind sailor arriving later can still trigger another unshown photo from the cluster.
+ */
+export function markBucketWitnessedByNearbyRiders(
+  bucket,
+  activeRiders = [],
+  triggeredRiderBuckets = null,
+  triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
+) {
+  if (!bucket || !triggeredRiderBuckets || !Array.isArray(activeRiders)) return;
+  for (const r of activeRiders) {
+    if (!r || !r.riderId || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) continue;
+    if (distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon) <= triggerRadiusMeters) {
+      triggeredRiderBuckets.add(`${bucket.id}:${r.riderId}`);
+    }
+  }
 }
 
 /**
@@ -180,41 +238,82 @@ export function findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucke
 }
 
 /**
- * Trigger an unshown underway photo bucket as soon as the FIRST active sailor comes within
- * `triggerRadiusMeters` of the camera marker, with forward timestamp crossing as fallback
- * (in case the fleet sailed on a wider tack > 450 m away from the photographer).
+ * Trigger an underway photo cluster when:
+ * 1. Any active sailor comes within `triggerRadiusMeters` of an untouched cluster;
+ * 2. When NO photo is currently active (`!toastActive`), a further-behind sailor who has not yet
+ *    witnessed an already-visited cluster passes within `triggerRadiusMeters` AND that cluster
+ *    still contains at least one photo that has never been shown before; or
+ * 3. Forward timestamp crossing reaches an untouched cluster (fallback for wide tacks > 450 m).
  */
 export function findTriggeredPhotoBucket(
   buckets,
   {
+    activeRiders = null,
     activePositions = [],
     prevEpoch = null,
     nextEpoch = null,
     shownBucketIds = null,
+    shownPhotoIds = null,
+    triggeredRiderBuckets = null,
+    toastActive = false,
     triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
   } = {},
 ) {
   if (!Array.isArray(buckets) || buckets.length === 0) return null;
 
-  if (Array.isArray(activePositions) && activePositions.length > 0 && triggerRadiusMeters > 0) {
-    let bestBucket = null;
-    let bestDist = Number.POSITIVE_INFINITY;
+  const riders = Array.isArray(activeRiders) && activeRiders.length > 0
+    ? activeRiders.filter((r) => r && Number.isFinite(r.lat) && Number.isFinite(r.lon))
+    : (activePositions || [])
+        .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+        .map((p, idx) => ({ riderId: `pos-${idx}`, lat: p[0], lon: p[1] }));
+
+  const hasUnshown = (bucket) => {
+    if (!Array.isArray(bucket.photos) || bucket.photos.length === 0) return false;
+    if (!shownPhotoIds) return !shownBucketIds?.has(bucket.id);
+    return bucket.photos.some((p) => !shownPhotoIds.has(p.id));
+  };
+
+  if (riders.length > 0 && triggerRadiusMeters > 0) {
+    // Pass 1: Untouched cluster reached by the first sailor
+    let bestFresh = null;
+    let bestFreshDist = Number.POSITIVE_INFINITY;
     for (const bucket of buckets) {
-      if (shownBucketIds?.has(bucket.id)) continue;
+      if (shownBucketIds?.has(bucket.id) || !hasUnshown(bucket)) continue;
       if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
-      for (const pos of activePositions) {
-        if (!Array.isArray(pos) || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) continue;
-        const d = distanceMeters(pos[0], pos[1], bucket.lat, bucket.lon);
-        if (d <= triggerRadiusMeters && d < bestDist) {
-          bestDist = d;
-          bestBucket = bucket;
+      for (const r of riders) {
+        const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+        if (d <= triggerRadiusMeters && d < bestFreshDist) {
+          bestFreshDist = d;
+          bestFresh = bucket;
         }
       }
     }
-    if (bestBucket) return bestBucket;
+    if (bestFresh) return bestFresh;
+
+    // Pass 2: Further-behind sailor passes a previously visited cluster while no photo is active
+    // and the cluster still has at least one photo that has not been shown before
+    if (!toastActive && shownPhotoIds) {
+      let bestTrailing = null;
+      let bestTrailingDist = Number.POSITIVE_INFINITY;
+      for (const bucket of buckets) {
+        if (!shownBucketIds?.has(bucket.id) || !hasUnshown(bucket)) continue;
+        if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+        for (const r of riders) {
+          if (triggeredRiderBuckets?.has(`${bucket.id}:${r.riderId}`)) continue;
+          const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+          if (d <= triggerRadiusMeters && d < bestTrailingDist) {
+            bestTrailingDist = d;
+            bestTrailing = bucket;
+          }
+        }
+      }
+      if (bestTrailing) return bestTrailing;
+    }
   }
 
-  return findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucketIds);
+  // Pass 3: Timestamp fallback for untouched clusters
+  const crossed = findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucketIds);
+  return crossed && hasUnshown(crossed) ? crossed : null;
 }
 
 /**

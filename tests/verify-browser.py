@@ -280,6 +280,7 @@ def run_suite(base_url, shot_dir):
                     };
                     const windBefore = {
                         visible: !document.querySelector('#wind-gauge').hidden,
+                        width: Math.round(document.querySelector('#wind-gauge').getBoundingClientRect().width),
                         speed: document.querySelector('#wind-gauge-speed')?.textContent,
                         station: document.querySelector('#wind-gauge-station')?.textContent,
                     };
@@ -287,6 +288,7 @@ def run_suite(base_url, shot_dir):
                     windOpt.checked = false;
                     windOpt.dispatchEvent(new Event('change'));
                     const windHiddenWhenOff = document.querySelector('#wind-gauge').hidden;
+                    const dialStaysVisibleWithoutWind = !document.querySelector('#sun-dial').hidden;
                     windOpt.checked = true;
                     windOpt.dispatchEvent(new Event('change'));
                     const windRestored = !document.querySelector('#wind-gauge').hidden;
@@ -303,11 +305,15 @@ def run_suite(base_url, shot_dir):
                     await new Promise(r => setTimeout(r, 80));
                     const cardDismissedOnClick = !window.__salishDebug.isTitleCardActive();
 
-                    // Temporarily disable story overlay for uninterrupted 5000x high-speed containment stress test
-                    const storyOpt = document.querySelector('#opt-story-overlay');
-                    storyOpt.checked = false;
-                    storyOpt.dispatchEvent(new Event('change'));
+                    // Independently toggle Sun Dial off (wind must stay visible) and Day Title Cards off for 5000x stress test
+                    const sunOpt = document.querySelector('#opt-sun-dial');
+                    sunOpt.checked = false;
+                    sunOpt.dispatchEvent(new Event('change'));
                     const dialHiddenWhenToggledOff = document.querySelector('#sun-dial').hidden;
+                    const windStaysVisibleWithoutSun = !document.querySelector('#wind-gauge').hidden;
+                    const titlesOpt = document.querySelector('#opt-day-titles');
+                    titlesOpt.checked = false;
+                    titlesOpt.dispatchEvent(new Event('change'));
 
                     let offscreenSamples = 0;
                     let totalSamples = 0;
@@ -328,9 +334,11 @@ def run_suite(base_url, shot_dir):
                     const afterClock = document.querySelector('#clock-main').textContent;
                     document.querySelector('#btn-play').click();
 
-                    // Re-enable story overlay and verify Sun Dial updates needle angle & inter-day title card pauses on day boundary
-                    storyOpt.checked = true;
-                    storyOpt.dispatchEvent(new Event('change'));
+                    // Re-enable sun dial and day titles independently and verify inter-day title card pauses on day boundary
+                    sunOpt.checked = true;
+                    sunOpt.dispatchEvent(new Event('change'));
+                    titlesOpt.checked = true;
+                    titlesOpt.dispatchEvent(new Event('change'));
                     const dialRestored = !document.querySelector('#sun-dial').hidden;
                     const dialNeedleAfter = document.querySelector('#sun-dial-needle')?.getAttribute('transform');
 
@@ -417,8 +425,8 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, windHiddenWhenOff, windRestored,
-                        openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff,
+                        dialBefore, windBefore, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff, windStaysVisibleWithoutSun,
                         dialRestored, dialNeedleAfter, interDayCard,
                         offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
@@ -436,7 +444,7 @@ def run_suite(base_url, shot_dir):
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
             assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and day5_check["dialBefore"]["width"] >= 240, f"Enlarged sun dial check failed: {day5_check['dialBefore']}"
-            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["station"] and day5_check["windHiddenWhenOff"] and day5_check["windRestored"], f"Historical wind gauge check failed: {day5_check['windBefore']}"
+            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["width"] >= 140 and day5_check["windBefore"]["station"] and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Independent wind/sun toggle check failed: {day5_check['windBefore']}"
             assert day5_check["openingCard"]["active"] and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card failed: {day5_check['openingCard']}"
             assert day5_check["cardDismissedOnClick"], "Clicking day title card did not dismiss it!"
             assert day5_check["dialHiddenWhenToggledOff"] and day5_check["dialRestored"], "Sun dial toggle failed!"

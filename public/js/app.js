@@ -34,7 +34,9 @@ import { buildShareUrl, parseUrlState } from "./url-state.js";
 
 const MAX_FRAME_DELTA_SECONDS = 0.1;
 const THEME_STORAGE_KEY = "salish-playback-theme";
-const STORY_OVERLAY_STORAGE_KEY = "salish-story-overlay";
+const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
+const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
+const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const OPENING_TITLE_CARD_MS = 2300;
 const INTER_DAY_TITLE_CARD_MS = 3700;
@@ -97,8 +99,9 @@ const dom = {
   basemapSelect: document.querySelector("#basemap-select"),
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
-  optStoryOverlay: document.querySelector("#opt-story-overlay"),
+  optSunDial: document.querySelector("#opt-sun-dial"),
   optWindGauge: document.querySelector("#opt-wind-gauge"),
+  optDayTitles: document.querySelector("#opt-day-titles"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -116,8 +119,9 @@ const state = {
   visibleRiders: new Set(),
   basemap: "satellite-labels",
   follow: true,
-  storyOverlayEnabled: true,
+  sunDialEnabled: true,
   windOverlayEnabled: true,
+  dayTitlesEnabled: true,
   windBundle: null,
   titleCardActive: false,
   titleCardTimer: 0,
@@ -259,31 +263,42 @@ function setSpeedPopoverOpen(open) {
   dom.btnSpeed.setAttribute("aria-expanded", String(open));
 }
 
-function setStoryOverlayEnabled(enabled, { persist = true } = {}) {
-  state.storyOverlayEnabled = Boolean(enabled);
-  if (dom.optStoryOverlay) dom.optStoryOverlay.checked = state.storyOverlayEnabled;
+function setSunDialEnabled(enabled, { persist = true } = {}) {
+  state.sunDialEnabled = Boolean(enabled);
+  if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
   if (persist) {
     try {
-      localStorage.setItem(STORY_OVERLAY_STORAGE_KEY, state.storyOverlayEnabled ? "1" : "0");
+      localStorage.setItem(SUN_DIAL_STORAGE_KEY, state.sunDialEnabled ? "1" : "0");
     } catch {
       // Ignore storage quota / private mode restrictions
     }
   }
-  if (!state.storyOverlayEnabled) {
+  state.lastSunDialKey = "";
+  if (!state.sunDialEnabled) {
     if (dom.sunDial) dom.sunDial.hidden = true;
-    state.lastSunDialKey = "";
-    if (state.titleCardActive) {
-      dismissDayTitleCard({ resume: state.playing, immediate: true });
-    }
   } else {
-    state.lastSunDialKey = "";
     renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
+function setDayTitlesEnabled(enabled, { persist = true } = {}) {
+  state.dayTitlesEnabled = Boolean(enabled);
+  if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(DAY_TITLES_STORAGE_KEY, state.dayTitlesEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage quota / private mode restrictions
+    }
+  }
+  if (!state.dayTitlesEnabled && state.titleCardActive) {
+    dismissDayTitleCard({ resume: state.playing, immediate: true });
   }
 }
 
 function updateSunDial(epochSeconds, dayNumber) {
   if (!dom.sunDial) return;
-  if (!state.storyOverlayEnabled || !Number.isFinite(epochSeconds)) {
+  if (!state.sunDialEnabled || !Number.isFinite(epochSeconds)) {
     dom.sunDial.hidden = true;
     return;
   }
@@ -406,7 +421,7 @@ function dismissDayTitleCard({ resume = false, immediate = false } = {}) {
 }
 
 function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}) {
-  if (!dom.dayTitleCard || !dayMeta || !state.storyOverlayEnabled) return false;
+  if (!dom.dayTitleCard || !dayMeta || !state.dayTitlesEnabled) return false;
   if (state.frameId) {
     cancelAnimationFrame(state.frameId);
     state.frameId = 0;
@@ -483,7 +498,7 @@ function play() {
 
   // Show opening day title card when starting from the beginning of a leg/voyage
   const nearStart = state.currentTime <= state.rangeStart + Math.max(1, span * 0.005);
-  if (state.storyOverlayEnabled && nearStart && state.catalog) {
+  if (state.dayTitlesEnabled && nearStart && state.catalog) {
     const startDayId = state.activeDay === "all" ? state.chapters[0]?.id : state.activeDay;
     if (startDayId && state.shownTitleCardDayId !== startDayId) {
       const dayMeta = state.catalog.days.find((d) => d.id === startDayId);
@@ -514,7 +529,7 @@ function onAnimationFrame(now) {
   const nextTime = Math.min(state.rangeEnd, state.currentTime + dt * state.speed);
 
   // Brief pause + title card when crossing into the next day during All-Days playback
-  if (state.activeDay === "all" && state.storyOverlayEnabled && state.chapters.length > 1) {
+  if (state.activeDay === "all" && state.dayTitlesEnabled && state.chapters.length > 1) {
     const prevLoc = findChapterAtTime(state.chapters, state.currentTime);
     const nextLoc = findChapterAtTime(state.chapters, nextTime);
     if (
@@ -1072,12 +1087,16 @@ function bindEvents() {
     renderer?.setPinNames(dom.optPinNames.checked);
   });
 
-  dom.optStoryOverlay?.addEventListener("change", () => {
-    setStoryOverlayEnabled(dom.optStoryOverlay.checked);
+  dom.optSunDial?.addEventListener("change", () => {
+    setSunDialEnabled(dom.optSunDial.checked);
   });
 
   dom.optWindGauge?.addEventListener("change", () => {
     setWindOverlayEnabled(dom.optWindGauge.checked);
+  });
+
+  dom.optDayTitles?.addEventListener("change", () => {
+    setDayTitlesEnabled(dom.optDayTitles.checked);
   });
 
   dom.hudToggle.addEventListener("click", () => {
@@ -1104,15 +1123,19 @@ async function init() {
   try {
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
     if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
-    const savedStory = localStorage.getItem(STORY_OVERLAY_STORAGE_KEY);
-    if (savedStory === "0") state.storyOverlayEnabled = false;
+    const legacyStory = localStorage.getItem(LEGACY_STORY_STORAGE_KEY);
+    const savedSun = localStorage.getItem(SUN_DIAL_STORAGE_KEY);
+    if (savedSun === "0" || (savedSun === null && legacyStory === "0")) state.sunDialEnabled = false;
+    const savedTitles = localStorage.getItem(DAY_TITLES_STORAGE_KEY);
+    if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
   } catch {
     // Default dark theme & enabled overlays
   }
-  if (dom.optStoryOverlay) dom.optStoryOverlay.checked = state.storyOverlayEnabled;
+  if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
+  if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
 
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,

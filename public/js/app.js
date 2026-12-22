@@ -5,6 +5,7 @@
 
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
+import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
 import {
   SPEED_SLIDER_MAX,
   buildAllDaysChapters,
@@ -32,6 +33,9 @@ import { buildShareUrl, parseUrlState } from "./url-state.js";
 
 const MAX_FRAME_DELTA_SECONDS = 0.1;
 const THEME_STORAGE_KEY = "salish-playback-theme";
+const STORY_OVERLAY_STORAGE_KEY = "salish-story-overlay";
+const OPENING_TITLE_CARD_MS = 1150;
+const INTER_DAY_TITLE_CARD_MS = 1850;
 
 const dom = {
   metaThemeColor: document.querySelector("#meta-theme-color"),
@@ -49,6 +53,18 @@ const dom = {
   hudBody: document.querySelector("#hud-body"),
   hudList: document.querySelector("#hud-list"),
   hudEmpty: document.querySelector("#hud-empty"),
+  sunDial: document.querySelector("#sun-dial"),
+  sunDialNeedle: document.querySelector("#sun-dial-needle"),
+  sunDialSun: document.querySelector("#sun-dial-sun"),
+  sunDialMoon: document.querySelector("#sun-dial-moon"),
+  sunDialDay: document.querySelector("#sun-dial-day"),
+  sunDialTime: document.querySelector("#sun-dial-time"),
+  sunDialPhase: document.querySelector("#sun-dial-phase"),
+  dayTitleCard: document.querySelector("#day-title-card"),
+  titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
+  titleCardDay: document.querySelector("#title-card-day"),
+  titleCardRoute: document.querySelector("#title-card-route"),
+  titleCardMeta: document.querySelector("#title-card-meta"),
   statusToast: document.querySelector("#status-toast"),
   btnPlay: document.querySelector("#btn-play"),
   btnReset: document.querySelector("#btn-reset"),
@@ -73,6 +89,7 @@ const dom = {
   basemapSelect: document.querySelector("#basemap-select"),
   optFullRoute: document.querySelector("#opt-full-route"),
   optPinNames: document.querySelector("#opt-pin-names"),
+  optStoryOverlay: document.querySelector("#opt-story-overlay"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -90,6 +107,12 @@ const state = {
   visibleRiders: new Set(),
   basemap: "satellite-labels",
   follow: true,
+  storyOverlayEnabled: true,
+  titleCardActive: false,
+  titleCardTimer: 0,
+  titleCardFadeTimer: 0,
+  shownTitleCardDayId: null,
+  lastSunDialKey: "",
   speed: 360,
   playing: false,
   wasPlayingBeforeScrub: false,
@@ -224,11 +247,150 @@ function setSpeedPopoverOpen(open) {
   dom.btnSpeed.setAttribute("aria-expanded", String(open));
 }
 
+function setStoryOverlayEnabled(enabled, { persist = true } = {}) {
+  state.storyOverlayEnabled = Boolean(enabled);
+  if (dom.optStoryOverlay) dom.optStoryOverlay.checked = state.storyOverlayEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(STORY_OVERLAY_STORAGE_KEY, state.storyOverlayEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage quota / private mode restrictions
+    }
+  }
+  if (!state.storyOverlayEnabled) {
+    if (dom.sunDial) dom.sunDial.hidden = true;
+    state.lastSunDialKey = "";
+    if (state.titleCardActive) {
+      dismissDayTitleCard({ resume: state.playing, immediate: true });
+    }
+  } else {
+    state.lastSunDialKey = "";
+    renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
+function updateSunDial(epochSeconds, dayNumber) {
+  if (!dom.sunDial) return;
+  if (!state.storyOverlayEnabled || !Number.isFinite(epochSeconds)) {
+    dom.sunDial.hidden = true;
+    return;
+  }
+  const dial = computeSunDialState(epochSeconds, { dayNumber });
+  if (!dial) {
+    dom.sunDial.hidden = true;
+    return;
+  }
+
+  const key = `${dial.dayBadge}|${dial.shortTime}|${dial.phase}|${dial.dialAngleDeg.toFixed(1)}|${dial.sunVisible ? 1 : 0}|${dial.moonVisible ? 1 : 0}`;
+  if (dom.sunDial.hidden) dom.sunDial.hidden = false;
+  if (key === state.lastSunDialKey) return;
+  state.lastSunDialKey = key;
+
+  dom.sunDial.dataset.phase = dial.phase;
+  dom.sunDialNeedle?.setAttribute("transform", `rotate(${dial.dialAngleDeg.toFixed(2)} 100 82)`);
+  dom.sunDialSun?.setAttribute("transform", `translate(${dial.sunX} ${dial.sunY})`);
+  dom.sunDialSun?.setAttribute("opacity", dial.sunVisible ? "1" : "0");
+  dom.sunDialMoon?.setAttribute("transform", `translate(${dial.moonX} ${dial.moonY})`);
+  dom.sunDialMoon?.setAttribute("opacity", dial.moonVisible ? "0.92" : "0");
+  if (dom.sunDialDay) {
+    dom.sunDialDay.textContent = Number.isFinite(dayNumber) ? `D${dayNumber}` : "S100";
+  }
+  if (dom.sunDialTime) dom.sunDialTime.textContent = dial.shortTime;
+  if (dom.sunDialPhase) dom.sunDialPhase.textContent = dial.phaseLabel;
+}
+
+function dismissDayTitleCard({ resume = false, immediate = false } = {}) {
+  if (state.titleCardTimer) {
+    clearTimeout(state.titleCardTimer);
+    state.titleCardTimer = 0;
+  }
+  if (state.titleCardFadeTimer) {
+    clearTimeout(state.titleCardFadeTimer);
+    state.titleCardFadeTimer = 0;
+  }
+  const wasActive = state.titleCardActive;
+  state.titleCardActive = false;
+
+  if (dom.dayTitleCard) {
+    dom.dayTitleCard.classList.remove("is-visible");
+    if (immediate || !wasActive) {
+      dom.dayTitleCard.hidden = true;
+    } else {
+      state.titleCardFadeTimer = setTimeout(() => {
+        state.titleCardFadeTimer = 0;
+        if (!state.titleCardActive && dom.dayTitleCard) {
+          dom.dayTitleCard.hidden = true;
+        }
+      }, 240);
+    }
+  }
+
+  if (resume && state.playing && !state.frameId) {
+    state.lastFrameAt = null;
+    state.frameId = requestAnimationFrame(onAnimationFrame);
+  }
+}
+
+function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}) {
+  if (!dom.dayTitleCard || !dayMeta || !state.storyOverlayEnabled) return false;
+  if (state.frameId) {
+    cancelAnimationFrame(state.frameId);
+    state.frameId = 0;
+  }
+  if (state.titleCardTimer) {
+    clearTimeout(state.titleCardTimer);
+    state.titleCardTimer = 0;
+  }
+  if (state.titleCardFadeTimer) {
+    clearTimeout(state.titleCardFadeTimer);
+    state.titleCardFadeTimer = 0;
+  }
+
+  const fromStop = state.stopsById.get(dayMeta.fromStop);
+  const toStop = state.stopsById.get(dayMeta.toStop);
+  const dateLabel = formatDayTitleDate(dayMeta.id);
+  const totalDays = state.catalog?.days?.length || 7;
+  const routeText = `${fromStop?.shortName ?? ""} → ${toStop?.shortName ?? ""}`.trim();
+  const distances = (dayMeta.riders || [])
+    .map((r) => r.distanceNm)
+    .filter((v) => Number.isFinite(v) && v > 0);
+  const avgNm =
+    distances.length > 0 ? distances.reduce((a, b) => a + b, 0) / distances.length : null;
+  const metaParts = [];
+  if (avgNm !== null) metaParts.push(`~${avgNm.toFixed(1)} nm`);
+  if (dayMeta.riders?.length) {
+    metaParts.push(`${dayMeta.riders.length} ${dayMeta.riders.length === 1 ? "sailor" : "sailors"}`);
+  }
+
+  dom.titleCardEyebrow.textContent = dateLabel
+    ? `${dateLabel} · Leg ${dayMeta.dayNumber} of ${totalDays}`
+    : `Leg ${dayMeta.dayNumber} of ${totalDays}`;
+  dom.titleCardDay.textContent = `Day ${dayMeta.dayNumber}`;
+  dom.titleCardRoute.textContent = routeText || dayMeta.label || dayMeta.id;
+  dom.titleCardMeta.textContent = metaParts.join(" · ");
+
+  state.titleCardActive = true;
+  dom.dayTitleCard.hidden = false;
+  // Trigger CSS fade-in on next frame
+  requestAnimationFrame(() => {
+    if (state.titleCardActive && dom.dayTitleCard) {
+      dom.dayTitleCard.classList.add("is-visible");
+    }
+  });
+
+  state.titleCardTimer = setTimeout(() => {
+    state.titleCardTimer = 0;
+    dismissDayTitleCard({ resume: state.playing, immediate: false });
+  }, durationMs);
+  return true;
+}
+
 function pause() {
   state.playing = false;
   if (state.frameId) cancelAnimationFrame(state.frameId);
   state.frameId = 0;
   state.lastFrameAt = null;
+  dismissDayTitleCard({ resume: false, immediate: true });
   dom.btnPlay.textContent = "Play";
 }
 
@@ -238,11 +400,29 @@ function play() {
   const nearEnd = state.currentTime >= state.rangeEnd - Math.max(1, span * 0.005);
   if (nearEnd) {
     state.currentTime = state.rangeStart;
+    state.shownTitleCardDayId = null;
     renderFrame(performance.now(), { forceHud: true, forceFollow: state.follow });
   }
   state.playing = true;
   state.lastFrameAt = null;
   dom.btnPlay.textContent = "Pause";
+
+  // Show opening day title card when starting from the beginning of a leg/voyage
+  const nearStart = state.currentTime <= state.rangeStart + Math.max(1, span * 0.005);
+  if (state.storyOverlayEnabled && nearStart && state.catalog) {
+    const startDayId = state.activeDay === "all" ? state.chapters[0]?.id : state.activeDay;
+    if (startDayId && state.shownTitleCardDayId !== startDayId) {
+      const dayMeta = state.catalog.days.find((d) => d.id === startDayId);
+      if (dayMeta) {
+        state.shownTitleCardDayId = startDayId;
+        renderFrame(performance.now(), { forceHud: true });
+        if (showDayTitleCard(dayMeta, { durationMs: OPENING_TITLE_CARD_MS })) {
+          return;
+        }
+      }
+    }
+  }
+
   state.frameId = requestAnimationFrame(onAnimationFrame);
 }
 
@@ -252,12 +432,34 @@ function togglePlay() {
 }
 
 function onAnimationFrame(now) {
-  if (!state.playing) return;
+  if (!state.playing || state.titleCardActive) return;
   const rawDt = state.lastFrameAt === null ? 0 : (now - state.lastFrameAt) / 1000;
   state.lastFrameAt = now;
   const dt = Math.min(MAX_FRAME_DELTA_SECONDS, Math.max(0, rawDt));
 
-  state.currentTime = Math.min(state.rangeEnd, state.currentTime + dt * state.speed);
+  const nextTime = Math.min(state.rangeEnd, state.currentTime + dt * state.speed);
+
+  // Brief pause + title card when crossing into the next day during All-Days playback
+  if (state.activeDay === "all" && state.storyOverlayEnabled && state.chapters.length > 1) {
+    const prevLoc = findChapterAtTime(state.chapters, state.currentTime);
+    const nextLoc = findChapterAtTime(state.chapters, nextTime);
+    if (
+      prevLoc &&
+      nextLoc &&
+      nextLoc.chapter.id !== prevLoc.chapter.id &&
+      state.shownTitleCardDayId !== nextLoc.chapter.id
+    ) {
+      state.currentTime = nextLoc.chapter.timelineStart;
+      state.shownTitleCardDayId = nextLoc.chapter.id;
+      renderFrame(now, { forceHud: true, dtSeconds: dt });
+      const dayMeta = state.catalog?.days.find((d) => d.id === nextLoc.chapter.id);
+      if (dayMeta && showDayTitleCard(dayMeta, { durationMs: INTER_DAY_TITLE_CARD_MS })) {
+        return;
+      }
+    }
+  }
+
+  state.currentTime = nextTime;
   renderFrame(now, { dtSeconds: dt });
 
   if (state.currentTime >= state.rangeEnd) {
@@ -388,6 +590,7 @@ function renderFrame(
       valueMax: span,
       valueText: `Day ${chapter.dayNumber}, ${clockText}`,
     });
+    updateSunDial(epochSeconds, chapter.dayNumber);
   } else {
     const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
     const fromStop = state.stopsById.get(dayMeta?.fromStop);
@@ -444,6 +647,20 @@ function renderFrame(
       valueMax: span,
       valueText: clockText,
     });
+
+    // Compute real Pacific solar epoch for the Sun Dial (even when launch departures are aligned)
+    let solarEpoch = state.currentTime;
+    if (state.mode === "aligned" && dayMeta) {
+      const anchors = (dayMeta.riders || [])
+        .filter((r) => state.visibleRiders.has(r.riderId) && Number.isFinite(r.launchEpoch))
+        .map((r) => r.launchEpoch);
+      const avgAnchor =
+        anchors.length > 0
+          ? anchors.reduce((a, b) => a + b, 0) / anchors.length
+          : dayMeta.startEpoch;
+      solarEpoch = avgAnchor + state.currentTime;
+    }
+    updateSunDial(solarEpoch, dayMeta?.dayNumber ?? null);
   }
 
   // Keep rider name pills cleanly separated when riders are close together
@@ -562,6 +779,8 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
 
   state.activeDay = dayId;
   state.currentAllDaysChapterId = null;
+  state.shownTitleCardDayId = null;
+  state.lastSunDialKey = "";
   if (dayId === "all") state.mode = "absolute";
   if (pushHistory) setFollow(dayId === "all");
 
@@ -653,11 +872,24 @@ function bindEvents() {
 
   dom.btnReset.addEventListener("click", () => {
     pause();
+    state.shownTitleCardDayId = null;
     state.currentTime =
       state.activeDay !== "all" && state.mode === "aligned"
         ? Math.max(state.rangeStart, Math.min(state.rangeEnd, 0))
         : state.rangeStart;
     renderFrame(performance.now(), { forceHud: true });
+  });
+
+  dom.dayTitleCard?.addEventListener("click", () => {
+    if (state.titleCardActive) {
+      dismissDayTitleCard({ resume: state.playing, immediate: true });
+    }
+  });
+  dom.dayTitleCard?.addEventListener("keydown", (e) => {
+    if (state.titleCardActive && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+      e.preventDefault();
+      dismissDayTitleCard({ resume: state.playing, immediate: true });
+    }
   });
 
   dom.btnSpeed.addEventListener("click", (e) => {
@@ -701,7 +933,14 @@ function bindEvents() {
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON") return;
     if (e.key === " ") {
       e.preventDefault();
-      if (!dom.btnPlay.disabled) togglePlay();
+      if (state.titleCardActive) {
+        dismissDayTitleCard({ resume: state.playing, immediate: true });
+      } else if (!dom.btnPlay.disabled) {
+        togglePlay();
+      }
+    } else if (e.key === "Escape" && state.titleCardActive) {
+      e.preventDefault();
+      dismissDayTitleCard({ resume: state.playing, immediate: true });
     } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
       pause();
@@ -751,6 +990,10 @@ function bindEvents() {
     renderer?.setPinNames(dom.optPinNames.checked);
   });
 
+  dom.optStoryOverlay?.addEventListener("change", () => {
+    setStoryOverlayEnabled(dom.optStoryOverlay.checked);
+  });
+
   dom.hudToggle.addEventListener("click", () => {
     const open = dom.hudBody.hidden;
     dom.hudBody.hidden = !open;
@@ -775,9 +1018,12 @@ async function init() {
   try {
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
     if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+    const savedStory = localStorage.getItem(STORY_OVERLAY_STORAGE_KEY);
+    if (savedStory === "0") state.storyOverlayEnabled = false;
   } catch {
-    // Default dark theme
+    // Default dark theme & enabled story overlay
   }
+  if (dom.optStoryOverlay) dom.optStoryOverlay.checked = state.storyOverlayEnabled;
 
   scrubber = createTimelineScrubber(
     dom.scrubberTrack,
@@ -787,7 +1033,9 @@ async function init() {
     {
       onScrubStart: () => {
         state.wasPlayingBeforeScrub = state.playing;
+        state.shownTitleCardDayId = null;
         if (state.playing) pause();
+        else dismissDayTitleCard({ resume: false, immediate: true });
       },
       onScrubFraction: (fraction) => {
         const span = Math.max(1, state.rangeEnd - state.rangeStart);
@@ -858,6 +1106,7 @@ async function init() {
         return { lat: c.lat, lon: c.lng, zoom: renderer.map.getZoom() };
       },
       isFollowing: () => state.follow,
+      isTitleCardActive: () => state.titleCardActive,
     };
 
     await activateView(state.activeDay, {

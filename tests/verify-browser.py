@@ -269,7 +269,30 @@ def run_suite(base_url, shot_dir):
                     document.querySelector('#btn-speed').click(); // close popover
 
                     const beforeClock = document.querySelector('#clock-main').textContent;
+                    const dialBefore = {
+                        visible: !document.querySelector('#sun-dial').hidden,
+                        needle: document.querySelector('#sun-dial-needle')?.getAttribute('transform'),
+                        day: document.querySelector('#sun-dial-day')?.textContent,
+                    };
                     document.querySelector('#btn-play').click();
+                    await new Promise(r => setTimeout(r, 120));
+                    // Verify opening Day 1 title card appears & shows day + route, then click to skip cleanly
+                    const openingCard = {
+                        active: window.__salishDebug.isTitleCardActive(),
+                        hidden: document.querySelector('#day-title-card').hidden,
+                        day: document.querySelector('#title-card-day').textContent,
+                        route: document.querySelector('#title-card-route').textContent,
+                    };
+                    document.querySelector('#day-title-card').click();
+                    await new Promise(r => setTimeout(r, 80));
+                    const cardDismissedOnClick = !window.__salishDebug.isTitleCardActive();
+
+                    // Temporarily disable story overlay for uninterrupted 5000x high-speed containment stress test
+                    const storyOpt = document.querySelector('#opt-story-overlay');
+                    storyOpt.checked = false;
+                    storyOpt.dispatchEvent(new Event('change'));
+                    const dialHiddenWhenToggledOff = document.querySelector('#sun-dial').hidden;
+
                     let offscreenSamples = 0;
                     let totalSamples = 0;
                     const mapR = document.querySelector('#map').getBoundingClientRect();
@@ -288,6 +311,34 @@ def run_suite(base_url, shot_dir):
                     }
                     const afterClock = document.querySelector('#clock-main').textContent;
                     document.querySelector('#btn-play').click();
+
+                    // Re-enable story overlay and verify Sun Dial updates needle angle & inter-day title card pauses on day boundary
+                    storyOpt.checked = true;
+                    storyOpt.dispatchEvent(new Event('change'));
+                    const dialRestored = !document.querySelector('#sun-dial').hidden;
+                    const dialNeedleAfter = document.querySelector('#sun-dial-needle')?.getAttribute('transform');
+
+                    // Scrub to ~99% of Day 1 (~11% of All-Days timeline) and play across Day 1 -> Day 2 boundary
+                    const track = document.querySelector('#scrubber-track');
+                    const tr = track.getBoundingClientRect();
+                    const xEndD1 = tr.left + tr.width * 0.115;
+                    const yMid = tr.top + tr.height / 2;
+                    track.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: xEndD1, clientY: yMid }));
+                    track.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: xEndD1, clientY: yMid }));
+                    document.querySelector('#btn-play').click();
+                    let interDayCard = { triggered: false, day: '', route: '' };
+                    for (let k = 0; k < 25; k++) {
+                        await new Promise(r => setTimeout(r, 80));
+                        if (window.__salishDebug.isTitleCardActive()) {
+                            interDayCard = {
+                                triggered: true,
+                                day: document.querySelector('#title-card-day').textContent,
+                                route: document.querySelector('#title-card-route').textContent,
+                            };
+                            break;
+                        }
+                    }
+                    document.querySelector('#btn-play').click(); // pauses and clears title card
 
                     // Check SVG non-scaling-stroke on rendered paths
                     const paths = [...document.querySelectorAll('#map .leaflet-overlay-pane svg path')];
@@ -350,6 +401,8 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
+                        dialBefore, openingCard, cardDismissedOnClick, dialHiddenWhenToggledOff,
+                        dialRestored, dialNeedleAfter, interDayCard,
                         offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
                         beforeClock, afterClock,
@@ -365,6 +418,12 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
+            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1", f"Sun dial missing on load: {day5_check['dialBefore']}"
+            assert day5_check["openingCard"]["active"] and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card failed: {day5_check['openingCard']}"
+            assert day5_check["cardDismissedOnClick"], "Clicking day title card did not dismiss it!"
+            assert day5_check["dialHiddenWhenToggledOff"] and day5_check["dialRestored"], "Sun dial toggle failed!"
+            assert day5_check["dialNeedleAfter"] != day5_check["dialBefore"]["needle"], f"Sun dial needle did not rotate: {day5_check['dialBefore']['needle']} vs {day5_check['dialNeedleAfter']}"
+            assert day5_check["interDayCard"]["triggered"] and "Day 2" in day5_check["interDayCard"]["day"] and "Longbranch" in day5_check["interDayCard"]["route"], f"Inter-day title card did not trigger on Day 1->2: {day5_check['interDayCard']}"
             assert day5_check["midSpeedLabel"] in ("70×", "71×"), f"Expected ~71x at midpoint, got {day5_check['midSpeedLabel']}"
             assert day5_check["maxSpeedLabel"] == "5000×", f"Expected 5000x max, got {day5_check['maxSpeedLabel']}"
             assert day5_check["offscreenSamples"] == 0 and day5_check["totalSamples"] >= 20, f"Sailors went offscreen at 5000x! {day5_check['offscreenSamples']}/{day5_check['totalSamples']}"

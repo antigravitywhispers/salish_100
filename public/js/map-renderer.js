@@ -11,6 +11,7 @@
  */
 
 import {
+  FOLLOW_BOUNDS_PAD,
   FOLLOW_MIN_SPAN_LAT,
   FOLLOW_MIN_SPAN_LON,
   createFollowCameraState,
@@ -636,18 +637,19 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     const halfLat = Math.max((maxLat - minLat) * 0.5, FOLLOW_MIN_SPAN_LAT * 0.5);
     const halfLon = Math.max((maxLon - minLon) * 0.5, FOLLOW_MIN_SPAN_LON * 0.5);
 
-    // Generous padding keeps fast-moving riders well inside the middle ~60% of the viewport
+    // Balanced padding keeps sailors comfortably inside ~60-65% of the viewport without
+    // triggering premature zoom-outs on wide, short desktop windows.
     const padded = L.latLngBounds(
       [midLat - halfLat, midLon - halfLon],
       [midLat + halfLat, midLon + halfLon],
-    ).pad(0.42);
+    ).pad(FOLLOW_BOUNDS_PAD);
 
     const viewBounds = map.getBounds();
     const curCenter = map.getCenter();
     const curZoom = map.getZoom();
     const viewportHalfLat = Math.max(1e-5, (viewBounds.getNorth() - viewBounds.getSouth()) * 0.5);
     const viewportHalfLon = Math.max(1e-5, (viewBounds.getEast() - viewBounds.getWest()) * 0.5);
-    const fitZoom = map.getBoundsZoom(padded, false, L.point(36, 36));
+    const fitZoom = map.getBoundsZoom(padded, false, L.point(24, 24));
 
     const pose = followCamera.step({
       currentCenter: { lat: curCenter.lat, lon: curCenter.lng },

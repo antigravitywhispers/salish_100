@@ -231,3 +231,310 @@ export function findUpcomingPhotoBuckets(buckets, currentEpoch, limit = 2) {
   }
   return upcoming;
 }
+
+function rectOverlapArea(a, b) {
+  const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  if (ox <= 0) return 0;
+  const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return oy > 0 ? ox * oy : 0;
+}
+
+function rectPointDistance(r, x, y) {
+  const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+  const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Dynamically pick the position and size of the floating underway photo card inside `#map`
+ * so it avoids blocking active sailors (and their name labels) as well as gauges/HUD controls.
+ *
+ * Pure and deterministic: accepts map dimensions, active/lead sailor screen coordinates,
+ * obstacle rects (in map-local CSS pixels), photo aspect ratio, and optional `currentRect`
+ * for zero-jitter hysteresis while a photo is already displayed.
+ */
+export function computePhotoToastLayout({
+  mapWidth,
+  mapHeight,
+  sailorPoints = [],
+  obstacles = [],
+  aspectRatio = 4 / 3,
+  isMobile = mapWidth <= 760,
+  currentRect = null,
+} = {}) {
+  const W = Math.max(180, Number(mapWidth) || 0);
+  const H = Math.max(180, Number(mapHeight) || 0);
+  const ratio = Math.max(0.55, Math.min(2.0, Number(aspectRatio) || 4 / 3));
+  const edgePad = isMobile ? 8 : 10;
+  const bottomMargin = 20;
+  const chromeH = isMobile ? 34 : 38;
+  const hPad = isMobile ? 12 : 14;
+
+  const paddedObstacles = [];
+  let topRightY = isMobile ? 52 : 54;
+  let topLeftY = isMobile ? 82 : 52;
+  let leftStackTop = H - bottomMargin;
+  let leftStackRight = edgePad;
+  let rightStackTop = H - bottomMargin;
+  let rightStackLeft = W - edgePad;
+
+  for (const raw of obstacles || []) {
+    if (!raw) continue;
+    const left = Number(raw.left);
+    const top = Number(raw.top);
+    const right = Number(raw.right);
+    const bottom = Number(raw.bottom);
+    if (!Number.isFinite(left) || !Number.isFinite(top) || right - left <= 2 || bottom - top <= 2) {
+      continue;
+    }
+    paddedObstacles.push({
+      left: left - 5,
+      top: top - 5,
+      right: right + 5,
+      bottom: bottom + 5,
+      sel: raw.sel || "",
+    });
+    const sel = raw.sel || "";
+    if (sel === "#voyage-hud" || sel === "#hr-panel") {
+      topRightY = Math.max(topRightY, Math.ceil(bottom) + 6);
+    }
+    if (sel === ".leaflet-control-zoom" || sel === "#leg-banner") {
+      topLeftY = Math.max(topLeftY, Math.ceil(bottom) + 6);
+    }
+    if (sel === "#wind-gauge" || sel === "#tide-gauge" || sel === "#sun-dial") {
+      leftStackTop = Math.min(leftStackTop, Math.floor(top));
+      leftStackRight = Math.max(leftStackRight, Math.ceil(right));
+    }
+    if (sel === "#closeup-dock") {
+      rightStackTop = Math.min(rightStackTop, Math.floor(top));
+      rightStackLeft = Math.min(rightStackLeft, Math.floor(left));
+    }
+  }
+
+  const liveSailors = [];
+  const leadSailors = [];
+  for (const pt of sailorPoints || []) {
+    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+    if (pt.isLead) leadSailors.push(pt);
+    else liveSailors.push(pt);
+  }
+
+  const makeLiveHalo = (pt, tight = false) => ({
+    left: pt.x - (tight ? 34 : 46),
+    right: pt.x + (tight ? 34 : 46),
+    top: pt.y - (tight ? 44 : 54),
+    bottom: pt.y + (tight ? 24 : 34),
+  });
+  const makeLeadHalo = (pt) => ({
+    left: pt.x - 30,
+    right: pt.x + 30,
+    top: pt.y - 36,
+    bottom: pt.y + 24,
+  });
+
+  const liveHalos = liveSailors.map((pt) => makeLiveHalo(pt, false));
+  const tightLiveHalos = liveSailors.map((pt) => makeLiveHalo(pt, true));
+  const leadHalos = leadSailors.map((pt) => makeLeadHalo(pt));
+
+  // Hysteresis: keep current toast placement rock-steady while it stays inside map, clear of UI,
+  // and clear of every live sailor's tight viewing halo.
+  if (
+    currentRect &&
+    Number.isFinite(currentRect.left) &&
+    Number.isFinite(currentRect.top) &&
+    Number.isFinite(currentRect.width) &&
+    Number.isFinite(currentRect.height) &&
+    currentRect.left >= edgePad - 2 &&
+    currentRect.right <= W - edgePad + 2 &&
+    currentRect.top >= edgePad - 2 &&
+    currentRect.bottom <= H - bottomMargin + 4
+  ) {
+    const curObs = paddedObstacles.reduce((sum, ob) => sum + rectOverlapArea(currentRect, ob), 0);
+    const curLive = tightLiveHalos.reduce((sum, h) => sum + rectOverlapArea(currentRect, h), 0);
+    if (curObs === 0 && curLive === 0) {
+      return { ...currentRect, kept: true };
+    }
+  }
+
+  const sizePresets = isMobile
+    ? [
+        { width: Math.min(212, W - 2 * edgePad), maxImgHeight: 134 },
+        { width: Math.min(186, W - 2 * edgePad), maxImgHeight: 118 },
+        { width: Math.min(162, W - 2 * edgePad), maxImgHeight: 104 },
+        { width: Math.min(142, W - 2 * edgePad), maxImgHeight: 90 },
+        { width: Math.min(124, W - 2 * edgePad), maxImgHeight: 78 },
+      ]
+    : H <= 480
+      ? [
+          { width: Math.min(320, Math.max(220, W - 420)), maxImgHeight: 196 },
+          { width: 260, maxImgHeight: 162 },
+          { width: 214, maxImgHeight: 134 },
+        ]
+      : [
+          { width: Math.min(390, Math.max(260, W - 440)), maxImgHeight: 276 },
+          { width: 326, maxImgHeight: 228 },
+          { width: 268, maxImgHeight: 186 },
+          { width: 220, maxImgHeight: 152 },
+        ];
+
+  const candidates = [];
+  const pushCandidate = (slot, priority, rawLeft, rawTop, width, maxImgHeight, cardH) => {
+    const clampedW = Math.max(110, Math.min(Math.round(width), W - 2 * edgePad));
+    const left = Math.round(Math.max(edgePad, Math.min(W - edgePad - clampedW, rawLeft)));
+    const top = Math.round(Math.max(edgePad, Math.min(H - bottomMargin - cardH, rawTop)));
+    const rect = {
+      slot,
+      left,
+      top,
+      right: left + clampedW,
+      bottom: top + cardH,
+      width: clampedW,
+      height: cardH,
+      maxImgHeight: Math.round(maxImgHeight),
+      kept: false,
+    };
+
+    const obsOverlap = paddedObstacles.reduce((sum, ob) => sum + rectOverlapArea(rect, ob), 0);
+    const liveOverlap = liveHalos.reduce((sum, h) => sum + rectOverlapArea(rect, h), 0);
+    const leadOverlap = leadHalos.reduce((sum, h) => sum + rectOverlapArea(rect, h), 0);
+    let minSailorDist = Number.POSITIVE_INFINITY;
+    for (const pt of liveSailors) {
+      const d = rectPointDistance(rect, pt.x, pt.y);
+      if (d < minSailorDist) minSailorDist = d;
+    }
+    if (!Number.isFinite(minSailorDist)) minSailorDist = 9999;
+
+    const areaScore = Math.sqrt(clampedW * maxImgHeight) * priority;
+    candidates.push({
+      rect,
+      obsOverlap,
+      liveOverlap,
+      leadOverlap,
+      minSailorDist,
+      areaScore,
+    });
+  };
+
+  for (const preset of sizePresets) {
+    const w = Math.max(110, Math.round(preset.width));
+    const imgH = Math.min(preset.maxImgHeight, Math.round((w - hPad) / ratio));
+    const cardH = Math.max(84, imgH + chromeH);
+
+    if (isMobile) {
+      const midCenterCorridorX =
+        rightStackLeft - leftStackRight >= w + 12
+          ? Math.round((leftStackRight + rightStackLeft - w) / 2)
+          : Math.round((W - w) / 2);
+
+      // 1. Top-right tucked under Sailors HUD (primary mobile spot when clear of sailors)
+      pushCandidate("top-right", 1.08, W - edgePad - w, topRightY, w, preset.maxImgHeight, cardH);
+      // 2. Top-left tucked under +/- zoom buttons
+      pushCandidate("top-left", 1.05, edgePad, topLeftY, w, preset.maxImgHeight, cardH);
+      // 3. Top-center below HUD
+      pushCandidate("top-center", 1.02, (W - w) / 2, topRightY, w, preset.maxImgHeight, cardH);
+      // 4. Mid-right nestled cleanly above the vertical camera views
+      pushCandidate(
+        "mid-right",
+        1.01,
+        W - edgePad - w,
+        Math.max(topRightY, rightStackTop - cardH - 8),
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+      // 5. Mid-left nestled cleanly above the Wind gauge
+      pushCandidate(
+        "mid-left",
+        0.99,
+        edgePad,
+        Math.max(topLeftY, leftStackTop - cardH - 8),
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+      // 6. Upper-mid right & left (when sailors are right near the top edge)
+      pushCandidate("upper-mid-right", 0.97, W - edgePad - w, H * 0.34, w, preset.maxImgHeight, cardH);
+      pushCandidate("upper-mid-left", 0.95, edgePad, H * 0.34, w, preset.maxImgHeight, cardH);
+      // 7. Bottom-center corridor between gauges and vertical camera views
+      pushCandidate(
+        "bottom-center",
+        0.94,
+        midCenterCorridorX,
+        H - bottomMargin - cardH,
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+    } else {
+      // Desktop: top-center corridor is primary; smoothly yields to sides/bottom if sailors enter top-center
+      pushCandidate("top-center", 1.1, (W - w) / 2, 10, w, preset.maxImgHeight, cardH);
+      pushCandidate("top-right", 1.03, W - 12 - w, topRightY, w, preset.maxImgHeight, cardH);
+      pushCandidate(
+        "top-left",
+        1.0,
+        Math.max(leftStackRight + 10, 56),
+        topLeftY,
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+      pushCandidate(
+        "mid-right",
+        0.98,
+        W - 12 - w,
+        Math.max(topRightY, rightStackTop - cardH - 10),
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+      pushCandidate(
+        "bottom-center",
+        0.96,
+        (Math.max(leftStackRight + 10, edgePad) + Math.min(rightStackLeft - 10, W - edgePad) - w) / 2,
+        H - bottomMargin - cardH,
+        w,
+        preset.maxImgHeight,
+        cardH,
+      );
+    }
+  }
+
+  candidates.sort((a, b) => {
+    // 1. Never cover UI overlays/gauges
+    const obsA = a.obsOverlap > 0 ? 1 : 0;
+    const obsB = b.obsOverlap > 0 ? 1 : 0;
+    if (obsA !== obsB) return obsA - obsB;
+    if (obsA && Math.abs(a.obsOverlap - b.obsOverlap) > 10) return a.obsOverlap - b.obsOverlap;
+
+    // 2. Strictly avoid blocking active sailors and their labels
+    const liveA = a.liveOverlap > 0 ? 1 : 0;
+    const liveB = b.liveOverlap > 0 ? 1 : 0;
+    if (liveA !== liveB) return liveA - liveB;
+    if (liveA && Math.abs(a.liveOverlap - b.liveOverlap) > 10) return a.liveOverlap - b.liveOverlap;
+
+    // 3. Avoid spawning directly ahead of sailors' bows
+    const leadA = a.leadOverlap > 0 ? 1 : 0;
+    const leadB = b.leadOverlap > 0 ? 1 : 0;
+    if (leadA !== leadB) return leadA - leadB;
+
+    // 4. Among completely unobstructed options, pick the largest comfortable photo
+    if (!liveA && !obsA) {
+      if (Math.abs(b.areaScore - a.areaScore) > 1) return b.areaScore - a.areaScore;
+    }
+
+    // 5. Fallback tie-breaker: maximize distance away from nearest sailor
+    return b.minSailorDist - a.minSailorDist;
+  });
+
+  return candidates[0]?.rect ?? {
+    slot: isMobile ? "top-right" : "top-center",
+    left: isMobile ? Math.max(edgePad, W - 186 - edgePad) : Math.round((W - 320) / 2),
+    top: isMobile ? 52 : 10,
+    right: isMobile ? W - edgePad : Math.round((W + 320) / 2),
+    bottom: isMobile ? 200 : 220,
+    width: isMobile ? 186 : 320,
+    height: isMobile ? 148 : 210,
+    maxImgHeight: isMobile ? 118 : 186,
+    kept: false,
+  };
+}

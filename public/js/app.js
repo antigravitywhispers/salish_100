@@ -6,6 +6,7 @@
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
 import {
+  computePhotoToastLayout,
   findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
   pickRandomPhotoFromBucket,
@@ -202,6 +203,8 @@ const state = {
   lastPhotoEpoch: null,
   photoToastTimer: 0,
   photoToastHovered: false,
+  activeToastRect: null,
+  lastToastLayoutAt: 0,
   lastAutoPhotoAt: 0,
   activeToastBucket: null,
   activeToastPhoto: null,
@@ -674,11 +677,48 @@ function dismissPhotoToast() {
   }
   state.activeToastBucket = null;
   state.activeToastPhoto = null;
+  state.activeToastRect = null;
   renderer?.highlightPhotoBucket(null);
   if (dom.photoToast) {
-    dom.photoToast.classList.remove("is-visible");
+    dom.photoToast.classList.remove("is-visible", "is-positioned");
+    dom.photoToast.style.left = "";
+    dom.photoToast.style.top = "";
+    dom.photoToast.style.width = "";
+    dom.photoToast.style.removeProperty("--photo-toast-img-max-h");
     dom.photoToast.hidden = true;
   }
+}
+
+function positionPhotoToast({ force = false, leadPositions = [] } = {}) {
+  if (!dom.photoToast || dom.photoToast.hidden || !renderer) return;
+  const now = performance.now();
+  if (!force && now - state.lastToastLayoutAt < 220) return;
+  state.lastToastLayoutAt = now;
+
+  const { mapWidth, mapHeight, obstacles } = renderer.getOverlayRects();
+  if (mapWidth <= 0 || mapHeight <= 0) return;
+  const sailorPoints = renderer.getSailorScreenPoints(leadPositions);
+  const photo = state.activeToastPhoto;
+  const aspectRatio =
+    photo && photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 4 / 3;
+
+  const layout = computePhotoToastLayout({
+    mapWidth,
+    mapHeight,
+    sailorPoints,
+    obstacles,
+    aspectRatio,
+    isMobile: window.innerWidth <= 760,
+    currentRect: force ? null : state.activeToastRect,
+  });
+  state.activeToastRect = layout;
+
+  dom.photoToast.classList.add("is-positioned");
+  dom.photoToast.dataset.slot = layout.slot || "";
+  dom.photoToast.style.left = `${layout.left}px`;
+  dom.photoToast.style.top = `${layout.top}px`;
+  dom.photoToast.style.width = `${layout.width}px`;
+  dom.photoToast.style.setProperty("--photo-toast-img-max-h", `${layout.maxImgHeight}px`);
 }
 
 function schedulePhotoToastDismiss(delayMs = UNDERWAY_PHOTO_DISPLAY_MS) {
@@ -720,6 +760,7 @@ function showUnderwayPhotoToast(bucket, pick) {
     }
   }
   dom.photoToast.hidden = false;
+  positionPhotoToast({ force: true });
   requestAnimationFrame(() => {
     if (dom.photoToast && !dom.photoToast.hidden) {
       dom.photoToast.classList.add("is-visible");
@@ -1397,6 +1438,14 @@ function renderFrame(
       immediate: Boolean(scrubber?.isDragging()),
     });
   }
+
+  // Keep visible underway photo popup cleanly clear of moving sailors
+  if (dom.photoToast && !dom.photoToast.hidden) {
+    positionPhotoToast({
+      force: false,
+      leadPositions: activePositions.length > 0 ? leadPositions : [],
+    });
+  }
 }
 
 function refreshTimelineBounds({
@@ -1947,7 +1996,10 @@ async function init() {
   );
 
   bindMobileViewportLock(() => {
-    requestAnimationFrame(() => renderer?.invalidateSize());
+    requestAnimationFrame(() => {
+      renderer?.invalidateSize();
+      if (dom.photoToast && !dom.photoToast.hidden) positionPhotoToast({ force: true });
+    });
   });
   bindEvents();
 
@@ -1984,6 +2036,11 @@ async function init() {
       },
     });
     renderer.renderHarborStops(catalog.stops, catalog.days);
+    renderer.map.on("moveend zoomend", () => {
+      if (dom.photoToast && !dom.photoToast.hidden) {
+        positionPhotoToast({ force: false });
+      }
+    });
     renderer.setShowFullRoutes(state.fullRouteEnabled);
     renderer.setPinNames(state.pinNamesEnabled);
     renderer.setIconType(state.iconType);

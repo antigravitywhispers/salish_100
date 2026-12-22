@@ -922,14 +922,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     lastInsetsMeasuredAt = 0;
   }
 
-  function getSafeInsets({ forceMeasure = false } = {}) {
-    const now = performance.now();
-    if (!forceMeasure && cachedSafeInsets && now - lastInsetsMeasuredAt < 180) {
-      return cachedSafeInsets;
-    }
+  function getOverlayRects() {
     const mr = mapEl.getBoundingClientRect();
     if (mr.width <= 0 || mr.height <= 0) {
-      return computeSafeViewportInsets(1, 1, []);
+      return { mapWidth: 0, mapHeight: 0, obstacles: [] };
     }
     const obstacles = [];
     const root = mapStageEl || mapEl.parentElement || document;
@@ -942,15 +938,42 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       }
       const r = el.getBoundingClientRect();
       if (r.width <= 2 || r.height <= 2) continue;
-      // Quantize to 4 px increments so small station-label text changes don't jitter safe insets
       obstacles.push({
+        sel,
         left: Math.floor((r.left - mr.left) / 4) * 4,
         top: Math.floor((r.top - mr.top) / 4) * 4,
         right: Math.ceil((r.right - mr.left) / 4) * 4,
         bottom: Math.ceil((r.bottom - mr.top) / 4) * 4,
       });
     }
-    cachedSafeInsets = computeSafeViewportInsets(mr.width, mr.height, obstacles);
+    return { mapWidth: mr.width, mapHeight: mr.height, obstacles };
+  }
+
+  function getSailorScreenPoints(leadPositions = []) {
+    const points = [];
+    for (const rec of riderMarkers.values()) {
+      if (!rec.visible || !rec.lastLatLng) continue;
+      const pt = map.latLngToContainerPoint(rec.lastLatLng);
+      points.push({ x: pt.x, y: pt.y, isLead: false });
+    }
+    for (const pos of leadPositions || []) {
+      if (!Array.isArray(pos) || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) continue;
+      const pt = map.latLngToContainerPoint(pos);
+      points.push({ x: pt.x, y: pt.y, isLead: true });
+    }
+    return points;
+  }
+
+  function getSafeInsets({ forceMeasure = false } = {}) {
+    const now = performance.now();
+    if (!forceMeasure && cachedSafeInsets && now - lastInsetsMeasuredAt < 180) {
+      return cachedSafeInsets;
+    }
+    const { mapWidth, mapHeight, obstacles } = getOverlayRects();
+    if (mapWidth <= 0 || mapHeight <= 0) {
+      return computeSafeViewportInsets(1, 1, []);
+    }
+    cachedSafeInsets = computeSafeViewportInsets(mapWidth, mapHeight, obstacles);
     lastInsetsMeasuredAt = now;
     return cachedSafeInsets;
   }
@@ -1187,6 +1210,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     setShowLabelSpeed,
     setIconType,
     deoverlapRiderLabels,
+    getOverlayRects,
+    getSailorScreenPoints,
     getSafeInsets,
     invalidateOverlayInsets,
     followPositions,

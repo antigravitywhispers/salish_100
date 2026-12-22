@@ -1229,9 +1229,10 @@ def run_suite(base_url, shot_dir):
                                 await new Promise(r => setTimeout(r, 75));
                             }
                             await new Promise(r => setTimeout(r, 260));
-                            const tr = d.querySelector('#photo-toast').getBoundingClientRect();
+                            const toastEl = d.querySelector('#photo-toast');
+                            const tr = toastEl.getBoundingClientRect();
                             const toastOverlaps = [];
-                            for (const sel of ['#voyage-hud', '#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock']) {
+                            for (const sel of ['#voyage-hud', '#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock', '.leaflet-control-zoom']) {
                                 const el = d.querySelector(sel);
                                 if (!el || el.hidden || w.getComputedStyle(el).display === 'none') continue;
                                 const r = el.getBoundingClientRect();
@@ -1239,15 +1240,25 @@ def run_suite(base_url, shot_dir):
                                     toastOverlaps.push(sel);
                                 }
                             }
+                            let sailorOverlaps = 0;
+                            for (const el of d.querySelectorAll('.rider-marker-icon, .rider-pin-label:not(.is-hidden)')) {
+                                const r = el.getBoundingClientRect();
+                                if (r.width <= 1 || r.height <= 1) continue;
+                                if (tr.left < r.right - 1 && tr.right > r.left + 1 && tr.top < r.bottom - 1 && tr.bottom > r.top + 1) {
+                                    sailorOverlaps += 1;
+                                }
+                            }
                             done({
                                 naturalWidth: img.naturalWidth,
                                 toastWidth: Math.round(tr.width),
+                                slot: toastEl.dataset.slot || '',
                                 overflowX: d.documentElement.scrollWidth > w.innerWidth,
                                 toastOverlaps,
+                                sailorOverlaps,
                             });
                         })();
                     """)
-                    assert mob_photos["naturalWidth"] > 0 and mob_photos["toastWidth"] >= 250 and not mob_photos["overflowX"] and mob_photos["toastOverlaps"] == [], f"Mobile underway photo failed: {mob_photos}"
+                    assert mob_photos["naturalWidth"] > 0 and 120 <= mob_photos["toastWidth"] <= 220 and mob_photos["slot"] != "" and not mob_photos["overflowX"] and mob_photos["toastOverlaps"] == [] and mob_photos["sailorOverlaps"] == 0, f"Mobile dynamic underway photo failed: {mob_photos}"
                     client.screenshot(shot_dir / f"{label}-underway-photo.png", elem_id=elem_id)
 
                     mob_camp = client.eval_async("""

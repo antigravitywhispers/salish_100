@@ -8,6 +8,7 @@ import {
   PHOTO_BUCKET_GAP_SECONDS,
   PHOTO_TRIGGER_RADIUS_METERS,
   buildPhotoTimeline,
+  computePhotoToastLayout,
   findCrossedPhotoBucket,
   findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
@@ -183,4 +184,105 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
   // Verify Day 5 Blake Island camp title card has the rich multi-photo collage
   const blakeCamp = timeline.campPhotosByDay.get("2026-07-21") ?? [];
   assert.ok(blakeCamp.length >= 7, `Expected Blake Island camp collage >=7 photos, got ${blakeCamp.length}`);
+});
+
+// Intent: verify dynamic photo toast layout avoids blocking sailors and fixed overlays on mobile and desktop with zero-jitter hysteresis.
+test("computePhotoToastLayout dynamically repositions and sizes underway photo to avoid sailors", () => {
+  const mobileObstacles = [
+    { sel: ".leaflet-control-zoom", left: 10, top: 10, right: 44, bottom: 74 },
+    { sel: "#voyage-hud", left: 192, top: 8, right: 382, bottom: 46 },
+    { sel: "#wind-gauge", left: 6, top: 350, right: 130, bottom: 442 },
+    { sel: "#tide-gauge", left: 6, top: 448, right: 130, bottom: 548 },
+    { sel: "#sun-dial", left: 6, top: 554, right: 132, bottom: 646 },
+    { sel: "#closeup-dock", left: 308, top: 442, right: 382, bottom: 638 },
+  ];
+
+  const overlapsRect = (a, b) =>
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  // 1. Mobile: sailors in center-lower water -> sits cleanly in top-right (<= 212px wide)
+  const centerLayout = computePhotoToastLayout({
+    mapWidth: 390,
+    mapHeight: 660,
+    isMobile: true,
+    obstacles: mobileObstacles,
+    sailorPoints: [
+      { x: 205, y: 310, isLead: false },
+      { x: 245, y: 345, isLead: false },
+    ],
+    aspectRatio: 4 / 3,
+  });
+  assert.equal(centerLayout.slot, "top-right");
+  assert.ok(centerLayout.width <= 212 && centerLayout.width >= 160, `unexpected mobile width: ${centerLayout.width}`);
+  for (const ob of mobileObstacles) {
+    assert.equal(overlapsRect(centerLayout, ob), false, `mobile top-right overlapped ${ob.sel}`);
+  }
+
+  // 2. Hysteresis: while sailors stay clear, currentRect is kept steady without jitter
+  const steady = computePhotoToastLayout({
+    mapWidth: 390,
+    mapHeight: 660,
+    isMobile: true,
+    obstacles: mobileObstacles,
+    sailorPoints: [{ x: 205, y: 300, isLead: false }],
+    currentRect: centerLayout,
+  });
+  assert.equal(steady.kept, true);
+  assert.equal(steady.left, centerLayout.left);
+  assert.equal(steady.top, centerLayout.top);
+
+  // 3. Mobile: sailor sails right into top-right -> toast dynamically moves out of top-right with zero overlap!
+  const topRightSailors = [
+    { x: 250, y: 150, isLead: false },
+    { x: 180, y: 205, isLead: false },
+  ];
+  const dodged = computePhotoToastLayout({
+    mapWidth: 390,
+    mapHeight: 660,
+    isMobile: true,
+    obstacles: mobileObstacles,
+    sailorPoints: topRightSailors,
+    currentRect: centerLayout,
+  });
+  assert.equal(dodged.kept, false);
+  assert.notEqual(dodged.slot, "top-right", `should have dodged away from top-right sailors: ${JSON.stringify(dodged)}`);
+  for (const ob of mobileObstacles) {
+    assert.equal(overlapsRect(dodged, ob), false, `dodged toast overlapped ${ob.sel}`);
+  }
+  for (const s of topRightSailors) {
+    const halo = { left: s.x - 34, right: s.x + 34, top: s.y - 44, bottom: s.y + 24 };
+    assert.equal(overlapsRect(dodged, halo), false, `dodged toast blocked sailor at (${s.x},${s.y}): ${JSON.stringify(dodged)}`);
+  }
+
+  // 4. Desktop: prefers wide 390px top-center when clear, and yields if a sailor is in top-center
+  const desktopObstacles = [
+    { sel: ".leaflet-control-zoom", left: 10, top: 10, right: 44, bottom: 74 },
+    { sel: "#leg-banner", left: 54, top: 12, right: 270, bottom: 44 },
+    { sel: "#voyage-hud", left: 760, top: 12, right: 970, bottom: 54 },
+    { sel: "#wind-gauge", left: 6, top: 180, right: 170, bottom: 320 },
+    { sel: "#tide-gauge", left: 6, top: 325, right: 170, bottom: 475 },
+    { sel: "#sun-dial", left: 6, top: 480, right: 216, bottom: 626 },
+    { sel: "#closeup-dock", left: 720, top: 470, right: 970, bottom: 626 },
+  ];
+  const deskClear = computePhotoToastLayout({
+    mapWidth: 980,
+    mapHeight: 640,
+    isMobile: false,
+    obstacles: desktopObstacles,
+    sailorPoints: [{ x: 480, y: 420, isLead: false }],
+  });
+  assert.equal(deskClear.slot, "top-center");
+  assert.equal(deskClear.width, 390);
+
+  const deskDodged = computePhotoToastLayout({
+    mapWidth: 980,
+    mapHeight: 640,
+    isMobile: false,
+    obstacles: desktopObstacles,
+    sailorPoints: [{ x: 490, y: 120, isLead: false }],
+  });
+  assert.notEqual(deskDodged.slot, "top-center");
+  for (const ob of desktopObstacles) {
+    assert.equal(overlapsRect(deskDodged, ob), false, `desktop dodged toast overlapped ${ob.sel}`);
+  }
 });

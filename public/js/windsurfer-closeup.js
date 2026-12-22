@@ -113,7 +113,9 @@ export function computeCloseupState({
   const downwind = Boolean(active && !inGap && isSailingDownwind(bearingDeg, windFlowDeg));
   const zen = Boolean(inGap);
   const celebrating = Boolean(!active && !inGap && finished);
-  const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed) && !downwind);
+  const slowSpeed = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed));
+  const paddling = Boolean(slowSpeed && !downwind);
+  const pumping = Boolean(slowSpeed && downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
       mood = "stoked";
@@ -126,10 +128,10 @@ export function computeCloseupState({
       moodLabel = "Cruising";
     } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.frustratedMax) {
       mood = "annoyed";
-      moodLabel = paddling ? "Paddling" : "Drifting";
+      moodLabel = paddling ? "Paddling" : pumping ? "Pumping" : "Drifting";
     } else {
       mood = "frustrated";
-      moodLabel = paddling ? "Doldrums" : "Drifting";
+      moodLabel = paddling ? "Doldrums" : pumping ? "Pumping" : "Drifting";
     }
   } else if (inGap) {
     mood = "chill";
@@ -142,7 +144,7 @@ export function computeCloseupState({
   let exertion = "calm";
   let sweatDrops = 0;
   let flushOpacity = 0;
-  let breathSec = zen ? 3.6 : celebrating ? 1.7 : 2.6;
+  let breathSec = zen ? 3.6 : celebrating ? 1.7 : pumping ? 0.95 : 2.6;
   if (hasHr && active && !inGap) {
     flushOpacity = Math.max(0, Math.min(0.92, (safeHr - 96) / 64));
     if (safeHr >= CLOSEUP_HR_THRESHOLDS.flusteredMax) {
@@ -177,6 +179,7 @@ export function computeCloseupState({
     zen,
     celebrating,
     paddling,
+    pumping,
     exertion,
     sweatDrops,
     flushOpacity: Number(flushOpacity.toFixed(2)),
@@ -237,12 +240,12 @@ function buildGlassesMarkup(preset) {
   if (!preset?.hasGlasses) return "";
   return `
     <g class="cu-glasses" aria-hidden="true">
-      <path d="M 36.8 53.2 L 40.8 52.8 M 79.2 52.8 L 83.2 53.2" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
-      <rect x="40.8" y="48.2" width="16.4" height="11.6" rx="4.2" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
-      <rect x="62.8" y="48.2" width="16.4" height="11.6" rx="4.2" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
-      <path d="M 57.2 53.2 Q 60 51.5 62.8 53.2" fill="none" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
-      <line x1="43.8" y1="50.4" x2="47.4" y2="54.2" stroke="rgba(255, 255, 255, 0.68)" stroke-width="1.25" stroke-linecap="round"/>
-      <line x1="65.8" y1="50.4" x2="69.4" y2="54.2" stroke="rgba(255, 255, 255, 0.68)" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M 36.2 53.0 L 39.4 53.0 M 80.6 53.0 L 83.8 53.0" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
+      <ellipse cx="48.8" cy="54.2" rx="9.4" ry="8.7" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
+      <ellipse cx="71.2" cy="54.2" rx="9.4" ry="8.7" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
+      <path d="M 58.1 52.8 Q 60 50.6 61.9 52.8" fill="none" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M 43.2 50.2 Q 45.2 47.9 48.2 48.3" fill="none" stroke="rgba(255, 255, 255, 0.72)" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M 65.6 50.2 Q 67.6 47.9 70.6 48.3" fill="none" stroke="rgba(255, 255, 255, 0.72)" stroke-width="1.3" stroke-linecap="round"/>
     </g>
   `;
 }
@@ -560,6 +563,13 @@ function buildActionWindsurferSvg(rider, index) {
           <path d="M 8 60 Q 28 62 51 64" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-linecap="round"/>
           <!-- U-shaped harness loop hanging from boom -->
           <path d="M 32 62 Q 35 76 41 63" fill="none" stroke="#101b24" stroke-width="1.5" stroke-linecap="round"/>
+        </g>
+
+        <!-- Rhythmic sail-pumping air-whoosh arcs shown when pumping downwind at <=2.5 mph -->
+        <g class="cu-pump-whoosh" aria-hidden="true">
+          <path d="M 4 22 Q -2 34 3 46" fill="none" stroke="rgba(220,248,255,0.82)" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M 8 54 Q 2 66 7 78" fill="none" stroke="rgba(220,248,255,0.72)" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M 42 18 Q 52 12 60 18" fill="none" stroke="rgba(255,255,255,0.76)" stroke-width="1.6" stroke-linecap="round"/>
         </g>
 
         <!-- Bow-cam Windsurfer LT board deck centered at x=52 matching exact mast base centerline -->
@@ -1047,6 +1057,7 @@ export function renderWindsurferCloseups(
     const isZen = moodState.zen;
     const isCelebrating = !isZen && moodState.celebrating;
     const isPaddling = !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.paddling;
+    const isPumping = !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.pumping;
     if (card.dataset.style !== normalizedStyle) card.dataset.style = normalizedStyle;
     if (card.dataset.zen !== (isZen ? "1" : "0")) {
       card.dataset.zen = isZen ? "1" : "0";
@@ -1056,6 +1067,9 @@ export function renderWindsurferCloseups(
     }
     if (card.dataset.paddling !== (isPaddling ? "1" : "0")) {
       card.dataset.paddling = isPaddling ? "1" : "0";
+    }
+    if (card.dataset.pumping !== (isPumping ? "1" : "0")) {
+      card.dataset.pumping = isPumping ? "1" : "0";
     }
     if (card.dataset.mood !== moodState.mood) card.dataset.mood = moodState.mood;
     if (card.dataset.exertion !== moodState.exertion) card.dataset.exertion = moodState.exertion;

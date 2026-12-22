@@ -309,7 +309,7 @@
                 <div class="title-card-rule" aria-hidden="true"></div>
                 <p id="title-card-route" class="title-card-route"></p>
                 <p id="title-card-meta" class="title-card-meta"></p>
-                <span class="title-card-hint">Click to continue</span>
+                <span id="title-card-hint" class="title-card-hint">Click to continue</span>
               </div>
             </div>
 
@@ -472,6 +472,11 @@
               <label class="toggle-row" for="opt-day-titles">
                 <input id="opt-day-titles" type="checkbox" checked autocomplete="off">
                 <span>Show day title cards</span>
+              </label>
+
+              <label id="title-card-pause-row" class="toggle-row toggle-row-indent" for="opt-title-card-wait">
+                <input id="opt-title-card-wait" type="checkbox" autocomplete="off">
+                <span>Pause day cards until clicked</span>
               </label>
 
               <label class="toggle-row" for="opt-closeup">

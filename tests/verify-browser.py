@@ -255,6 +255,8 @@ def run_suite(base_url, shot_dir):
                     tideGauge: document.querySelector('#opt-tide-gauge').checked,
                     tideGaugeDomVisible: !document.querySelector('#tide-gauge').hidden,
                     dayTitles: document.querySelector('#opt-day-titles').checked,
+                    titleCardWait: document.querySelector('#opt-title-card-wait').checked,
+                    titleCardPauseRowVisible: !document.querySelector('#title-card-pause-row').hidden,
                     closeup: document.querySelector('#opt-closeup').checked,
                     closeupDomVisible: !document.querySelector('#closeup-dock').hidden,
                     closeupStyleRowVisible: !document.querySelector('#closeup-style-row').hidden,
@@ -269,15 +271,16 @@ def run_suite(base_url, shot_dir):
             assert init_boxes["sunDial"] is True and init_boxes["sunDialDomVisible"] is True
             assert init_boxes["windGauge"] is True and init_boxes["windGaugeDomVisible"] is True
             assert init_boxes["tideGauge"] is True and init_boxes["tideGaugeDomVisible"] is True
-            assert init_boxes["dayTitles"] is True
+            assert init_boxes["dayTitles"] is True and init_boxes["titleCardWait"] is False and init_boxes["titleCardPauseRowVisible"] is True
             assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
 
-            # Verify toggling checkboxes OFF persists cleanly across a real page reload with zero UI/DOM drift
+            # Verify toggling checkboxes OFF/ON persists cleanly across a real page reload with zero UI/DOM drift
             client.eval("""
                 const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
                 setCk('#opt-closeup', false);
                 setCk('#opt-wind-gauge', false);
                 setCk('#opt-tide-gauge', false);
+                setCk('#opt-title-card-wait', true);
                 setCk('#opt-full-route', true);
             """)
             client.cmd("WebDriver:Refresh")
@@ -291,6 +294,7 @@ def run_suite(base_url, shot_dir):
                     windHidden: document.querySelector('#wind-gauge').hidden,
                     tideChecked: document.querySelector('#opt-tide-gauge').checked,
                     tideHidden: document.querySelector('#tide-gauge').hidden,
+                    titleCardWaitChecked: document.querySelector('#opt-title-card-wait').checked,
                     fullRouteChecked: document.querySelector('#opt-full-route').checked,
                 };
             """)
@@ -302,6 +306,7 @@ def run_suite(base_url, shot_dir):
                 "windHidden": True,
                 "tideChecked": False,
                 "tideHidden": True,
+                "titleCardWaitChecked": True,
                 "fullRouteChecked": True,
             }, f"Checkbox reload coherence failed: {reloaded_boxes}"
             # Restore defaults and reload cleanly for the rest of the suite
@@ -310,6 +315,7 @@ def run_suite(base_url, shot_dir):
                 setCk('#opt-closeup', true);
                 setCk('#opt-wind-gauge', true);
                 setCk('#opt-tide-gauge', true);
+                setCk('#opt-title-card-wait', false);
                 setCk('#opt-full-route', false);
             """)
             client.cmd("WebDriver:Refresh")
@@ -397,6 +403,7 @@ def run_suite(base_url, shot_dir):
                         visible: !document.querySelector('#sun-dial').hidden,
                         width: Math.round(dialRect.width),
                         top: Math.round(dialRect.top),
+                        bottomAligned: Math.abs(mapRectNow.bottom - dialRect.bottom) <= 22,
                         belowTide: dialRect.top >= tideRect.bottom - 1,
                         leftStacked: Math.abs((windRect.left + windRect.right) / 2 - (dialRect.left + dialRect.right) / 2) <= 12,
                         insideMapBottom: dialRect.bottom <= mapRectNow.bottom - 2,
@@ -405,14 +412,15 @@ def run_suite(base_url, shot_dir):
                     };
                     const stewartGearText = [...document.querySelectorAll('.rider-card')]
                         .find(c => c.dataset.riderId === 'Stewart_M')?.querySelector('.rider-gear')?.textContent?.trim() || '';
-                    const stewartHasGlasses = Boolean(document.querySelector('.closeup-card[data-rider-id="Stewart_M"] .cu-glasses'));
+                    const stewartRoundLens = document.querySelector('.closeup-card[data-rider-id="Stewart_M"] .cu-glasses ellipse');
+                    const stewartHasGlasses = Boolean(stewartRoundLens && Number(stewartRoundLens.getAttribute('rx')) >= 8.5);
                     const thomasHasGlasses = Boolean(document.querySelector('.closeup-card[data-rider-id="Thomas_M"] .cu-glasses'));
                     const windBefore = {
                         visible: !document.querySelector('#wind-gauge').hidden,
                         width: Math.round(windRect.width),
                         top: Math.round(windRect.top - mapRectNow.top),
                         bottom: Math.round(windRect.bottom),
-                        topLeftDesktop: (windRect.top - mapRectNow.top) < mapRectNow.height * 0.4 && windRect.left < mapRectNow.left + 80,
+                        leftAlignedDesktop: windRect.left < mapRectNow.left + 80,
                         clearsZoomCtrl: windRect.top >= zoomRectNow.bottom - 1 || windRect.left >= zoomRectNow.right - 1,
                         aboveSunDial: windRect.bottom <= dialRect.top + 2,
                         speed: document.querySelector('#wind-gauge-speed')?.textContent,
@@ -471,10 +479,12 @@ def run_suite(base_url, shot_dir):
                         id: c.dataset.riderId,
                         mood: c.dataset.mood,
                         paddling: c.dataset.paddling,
+                        pumping: c.dataset.pumping,
                         zen: c.dataset.zen,
                         celebrating: c.dataset.celebrating,
                         zenVisible: getComputedStyle(c.querySelector('.cu-action-zen')).display !== 'none',
                         cheersVisible: getComputedStyle(c.querySelector('.cu-action-cheers')).display !== 'none',
+                        pumpWhooshVisible: getComputedStyle(c.querySelector('.cu-pump-whoosh')).display !== 'none',
                         mugCount: c.querySelectorAll('.cu-cheers-mug').length,
                         tel: c.querySelector('.closeup-telemetry')?.textContent?.trim(),
                     }));
@@ -523,18 +533,26 @@ def run_suite(base_url, shot_dir):
                     windOpt.checked = true;
                     windOpt.dispatchEvent(new Event('change'));
                     const windRestored = !document.querySelector('#wind-gauge').hidden;
+                    // Enable "Pause day cards until clicked", verify card holds past auto-dismiss window (2.6s), then click to continue
+                    const waitOpt = document.querySelector('#opt-title-card-wait');
+                    waitOpt.checked = true;
+                    waitOpt.dispatchEvent(new Event('change'));
                     document.querySelector('#btn-play').click();
                     await new Promise(r => setTimeout(r, 120));
-                    // Verify opening Day 1 title card appears & shows day + route, then click to skip cleanly
                     const openingCard = {
                         active: window.__salishDebug.isTitleCardActive(),
                         hidden: document.querySelector('#day-title-card').hidden,
                         day: document.querySelector('#title-card-day').textContent,
                         route: document.querySelector('#title-card-route').textContent,
+                        hint: document.querySelector('#title-card-hint')?.textContent?.trim(),
                     };
+                    await new Promise(r => setTimeout(r, 2500));
+                    openingCard.stillPausedAfter2500ms = window.__salishDebug.isTitleCardActive();
                     document.querySelector('#day-title-card').click();
                     await new Promise(r => setTimeout(r, 80));
                     const cardDismissedOnClick = !window.__salishDebug.isTitleCardActive();
+                    waitOpt.checked = false;
+                    waitOpt.dispatchEvent(new Event('change'));
 
                     // Independently toggle Sun Dial off (wind must stay visible) and Day Title Cards off for 5000x stress test
                     const sunOpt = document.querySelector('#opt-sun-dial');
@@ -706,27 +724,27 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
-            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 155 <= day5_check["dialBefore"]["width"] <= 220 and day5_check["dialBefore"]["belowTide"] and day5_check["dialBefore"]["leftStacked"] and day5_check["dialBefore"]["insideMapBottom"], f"Left vertical stack wind->tide->sun check failed: {day5_check['dialBefore']}"
+            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 180 <= day5_check["dialBefore"]["width"] <= 220 and day5_check["dialBefore"]["bottomAligned"] and day5_check["dialBefore"]["belowTide"] and day5_check["dialBefore"]["leftStacked"] and day5_check["dialBefore"]["insideMapBottom"], f"Bottom-left vertical stack wind->tide->sun check failed: {day5_check['dialBefore']}"
             assert "Sailworks Retro 10M" in day5_check["stewartGearText"], f"Expected Stewart M Sailworks Retro 10M gear, got: {day5_check['stewartGearText']!r}"
-            assert day5_check["stewartHasGlasses"] is True and day5_check["thomasHasGlasses"] is False, f"Stewart glasses check failed: stewart={day5_check['stewartHasGlasses']} thomas={day5_check['thomasHasGlasses']}"
-            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
+            assert day5_check["stewartHasGlasses"] is True and day5_check["thomasHasGlasses"] is False, f"Stewart round glasses check failed: stewart={day5_check['stewartHasGlasses']} thomas={day5_check['thomasHasGlasses']}"
+            assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["leftAlignedDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 120 <= day5_check["windBefore"]["width"] <= 195 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Bottom-left wind dial & toggle check failed: {day5_check['windBefore']}"
             assert day5_check["tideBefore"]["visible"] and day5_check["tideBefore"]["belowWind"] and day5_check["tideBefore"]["aboveSunDial"] and day5_check["tideBefore"]["phase"] in ("flood", "ebb", "slack") and "nm" in day5_check["tideBefore"]["dist"] and day5_check["tideHiddenWhenOff"] and day5_check["tideRestored"], f"Tide current gauge check failed: {day5_check['tideBefore']}"
             assert day5_check["safeInsetsDesktop"]["left"] >= 120 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
             assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
             assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
             cu_by_id = {c["id"]: c for c in day5_check["cuRealCards"]}
             assert cu_by_id == {
-                "T1": {"id": "T1", "mood": "annoyed", "paddling": "1", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "2kt · ♥130"},
-                "T2": {"id": "T2", "mood": "annoyed", "paddling": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "2kt · ♥95"},
-                "T3": {"id": "T3", "mood": "chill", "paddling": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "3kt · ♥95"},
-                "T4": {"id": "T4", "mood": "chill", "paddling": "0", "zen": "1", "celebrating": "0", "zenVisible": True, "cheersVisible": False, "mugCount": 1, "tel": "Break"},
-                "Stewart_M": {"id": "Stewart_M", "mood": "stoked", "paddling": "0", "zen": "0", "celebrating": "1", "zenVisible": False, "cheersVisible": True, "mugCount": 1, "tel": "Cheers!"},
-            }, f"Board-bow Let's Be Real downwind/3kt/zen/cheers check failed: {day5_check['cuRealCards']}"
+                "T1": {"id": "T1", "mood": "annoyed", "paddling": "1", "pumping": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "pumpWhooshVisible": False, "mugCount": 1, "tel": "2kt · ♥130"},
+                "T2": {"id": "T2", "mood": "annoyed", "paddling": "0", "pumping": "1", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "pumpWhooshVisible": True, "mugCount": 1, "tel": "2kt · ♥95"},
+                "T3": {"id": "T3", "mood": "chill", "paddling": "0", "pumping": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "pumpWhooshVisible": False, "mugCount": 1, "tel": "3kt · ♥95"},
+                "T4": {"id": "T4", "mood": "chill", "paddling": "0", "pumping": "0", "zen": "1", "celebrating": "0", "zenVisible": True, "cheersVisible": False, "pumpWhooshVisible": False, "mugCount": 1, "tel": "Break"},
+                "Stewart_M": {"id": "Stewart_M", "mood": "stoked", "paddling": "0", "pumping": "0", "zen": "0", "celebrating": "1", "zenVisible": False, "cheersVisible": True, "pumpWhooshVisible": False, "mugCount": 1, "tel": "Cheers!"},
+            }, f"Board-bow Let's Be Real downwind/pumping/3kt/zen/cheers check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
             assert any("kt)" in lbl for lbl in day5_check["activeLabels"]) and all("kt)" not in lbl for lbl in day5_check["labelsWithoutSpeed"]), f"Label speed toggle failed: {day5_check['activeLabels']} vs {day5_check['labelsWithoutSpeed']}"
-            assert day5_check["openingCard"]["active"] and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card failed: {day5_check['openingCard']}"
+            assert day5_check["openingCard"]["active"] and day5_check["openingCard"]["stillPausedAfter2500ms"] and "Paused" in (day5_check["openingCard"]["hint"] or "") and "Day 1" in day5_check["openingCard"]["day"] and "Olympia" in day5_check["openingCard"]["route"], f"Opening title card wait-for-click failed: {day5_check['openingCard']}"
             assert day5_check["cardDismissedOnClick"], "Clicking day title card did not dismiss it!"
             assert day5_check["dialHiddenWhenToggledOff"] and day5_check["dialRestored"], "Sun dial toggle failed!"
             assert day5_check["dialNeedleAfter"] != day5_check["dialBefore"]["needle"], f"Sun dial needle did not rotate: {day5_check['dialBefore']['needle']} vs {day5_check['dialNeedleAfter']}"

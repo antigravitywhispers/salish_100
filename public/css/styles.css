@@ -506,11 +506,11 @@ button:disabled {
   color: var(--hr-accent);
 }
 
-/* Desktop unified left vertical instrument stack: Wind -> Tide -> Sun */
+/* Desktop unified bottom-left vertical instrument stack: Wind -> Tide -> Sun */
 .map-instruments {
   position: absolute;
   left: 14px;
-  top: 84px;
+  bottom: 14px;
   z-index: 435;
   display: flex;
   flex-direction: column;
@@ -532,7 +532,7 @@ button:disabled {
   --dial-muted: #b7c9d4;
 
   position: relative;
-  width: 174px;
+  width: 194px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -702,15 +702,15 @@ button:disabled {
 
 .sun-dial-readout {
   margin-top: -4px;
-  padding: 2px 10px 3px;
+  padding: 2px 11px 3px;
   border: 1px solid var(--dial-gold-soft);
   border-radius: 999px;
   background: var(--dial-frame-bg);
   backdrop-filter: blur(8px);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.72rem;
+  gap: 6px;
+  font-size: 0.76rem;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -746,8 +746,8 @@ button:disabled {
   --wind-rel: #3ee6a8;
 
   position: relative;
-  min-width: 124px;
-  max-width: 174px;
+  min-width: 132px;
+  max-width: 188px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -819,8 +819,8 @@ button:disabled {
 }
 
 .wind-gauge-svg {
-  width: 80px;
-  height: 80px;
+  width: 88px;
+  height: 88px;
   display: block;
 }
 
@@ -916,13 +916,13 @@ button:disabled {
 
 .wind-gauge-speed {
   color: var(--wind-text);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 800;
 }
 
 .wind-gauge-dir {
   color: var(--wind-vec);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 800;
 }
 
@@ -979,8 +979,8 @@ button:disabled {
   --tide-rel: #3ee6a8;
 
   position: relative;
-  min-width: 124px;
-  max-width: 176px;
+  min-width: 132px;
+  max-width: 188px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1053,8 +1053,8 @@ button:disabled {
 }
 
 .tide-gauge-svg {
-  width: 80px;
-  height: 80px;
+  width: 88px;
+  height: 88px;
   display: block;
 }
 
@@ -1163,19 +1163,19 @@ button:disabled {
 
 .tide-gauge-speed {
   color: var(--tide-text);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 800;
 }
 
 .tide-gauge-dir {
   color: var(--tide-vec);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 800;
 }
 
 .tide-gauge-phase {
   color: var(--tide-vec);
-  font-size: 0.63rem;
+  font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1552,6 +1552,27 @@ button:disabled {
   animation: cu-sail-luff var(--cu-hair-sec) ease-in-out infinite alternate;
 }
 
+.closeup-card .cu-pump-whoosh {
+  display: none;
+}
+
+/* Vigorous downwind sail-pumping animation when <=2.5 mph within ±50° of downwind */
+.closeup-card[data-pumping="1"] .cu-action-sail {
+  animation: cu-sail-pump 0.52s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-pumping="1"] .cu-rig {
+  transform-origin: 72px 114px;
+  animation: cu-body-pump 0.52s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-pumping="1"] .cu-pump-whoosh {
+  display: inline;
+  transform-box: view-box;
+  transform-origin: 20px 44px;
+  animation: cu-pump-whoosh 0.52s ease-in-out infinite alternate;
+}
+
 /* Toggle between Windsurfing, Stand-Up Paddling (SUP), Cross-Legged Zen Break, and Post-Finish Beer Cheers inside Board-Bow views */
 .closeup-card .cu-action-sup,
 .closeup-card .cu-action-zen,
@@ -1744,6 +1765,35 @@ button:disabled {
   }
 }
 
+@keyframes cu-sail-pump {
+  0% {
+    transform: rotate(-8.5deg) scaleX(0.92);
+  }
+  100% {
+    transform: rotate(6.5deg) scaleX(1.06);
+  }
+}
+
+@keyframes cu-body-pump {
+  0% {
+    transform: translate(-3.2px, 2px) rotate(-5deg);
+  }
+  100% {
+    transform: translate(3.2px, -2.4px) rotate(4.2deg);
+  }
+}
+
+@keyframes cu-pump-whoosh {
+  0% {
+    opacity: 0.2;
+    transform: translate(3px, 1px) scale(0.9);
+  }
+  100% {
+    opacity: 0.92;
+    transform: translate(-4px, -2px) scale(1.08);
+  }
+}
+
 @keyframes cu-sup-rock {
   0% {
     transform: rotate(-3deg) translateY(0px);
@@ -1896,6 +1946,7 @@ button:disabled {
   .closeup-card .cu-cheers-mug,
   .closeup-card .cu-cheers-wave,
   .closeup-card .cu-cheers-sparkles,
+  .closeup-card .cu-pump-whoosh,
   .closeup-card .cu-head,
   .closeup-card .cu-horizon,
   .closeup-card .cu-waves,
@@ -2016,15 +2067,16 @@ button:disabled {
 }
 
 @media (max-height: 620px) {
-  /* Keep Wind, Tide, and Sun stacked vertically on the left right of +/- and below the leg banner */
+  /* Keep Wind, Tide, and Sun aligned bottom-left right of +/- and below the leg banner */
   .map-instruments {
     left: 54px;
-    top: 44px;
+    top: auto;
+    bottom: 8px;
     gap: 3px;
   }
 
   .sun-dial {
-    width: 126px;
+    width: 130px;
   }
 
   .sun-dial-readout {
@@ -2034,14 +2086,14 @@ button:disabled {
 
   .wind-gauge,
   .tide-gauge {
-    min-width: 96px;
-    max-width: 142px;
+    min-width: 98px;
+    max-width: 146px;
   }
 
   .wind-gauge-svg,
   .tide-gauge-svg {
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
   }
 
   .wind-gauge-readout,
@@ -2572,6 +2624,16 @@ button:disabled {
   cursor: pointer;
 }
 
+.toggle-row[hidden] {
+  display: none;
+}
+
+.toggle-row-indent {
+  padding-left: 20px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
 .toggle-row input {
   width: 16px;
   height: 16px;
@@ -2633,8 +2695,14 @@ button:disabled {
   transition: transform 160ms ease;
 }
 
-.rider-pin-surfer.is-facing-west {
+.rider-pin-surfer.is-sail-flipped {
   transform: scaleX(-1);
+}
+
+.rider-pin-surfer.is-pumping .surfer-rig-anim {
+  transform-box: view-box;
+  transform-origin: 15px 21.5px;
+  animation: map-sail-pump 0.42s ease-in-out infinite alternate;
 }
 
 .rider-surfer-svg {
@@ -2759,10 +2827,20 @@ button:disabled {
   }
 }
 
+@keyframes map-sail-pump {
+  0% {
+    transform: rotate(-15deg);
+  }
+  100% {
+    transform: rotate(14deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rider-pin-surfer.is-paddling .sup-body,
   .rider-pin-surfer.is-paddling .sup-paddle,
   .rider-pin-surfer.is-paddling .paddle-splash,
+  .rider-pin-surfer.is-pumping .surfer-rig-anim,
   .rider-pin-surfer.is-zen .zen-body,
   .rider-pin-surfer.is-cheers .cheers-body {
     animation: none;

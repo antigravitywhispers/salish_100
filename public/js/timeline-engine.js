@@ -322,10 +322,15 @@ export const MPH_PER_KNOT = 1.150779448;
 export const PADDLING_SPEED_THRESHOLD_MPH = 2.5;
 export const PADDLING_SPEED_THRESHOLD_KT = PADDLING_SPEED_THRESHOLD_MPH / MPH_PER_KNOT;
 export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 50;
+export const TACK_HYSTERESIS_DEG = 10;
+
+export function signedAngleDiffDeg(aDeg, bDeg) {
+  if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return Number.NaN;
+  return ((((aDeg - bDeg) % 360) + 540) % 360) - 180;
+}
 
 export function angularDifferenceDeg(aDeg, bDeg) {
-  if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return Number.NaN;
-  return Math.abs(((((aDeg - bDeg) % 360) + 540) % 360) - 180);
+  return Math.abs(signedAngleDiffDeg(aDeg, bDeg));
 }
 
 export function isSailingDownwind(
@@ -349,7 +354,52 @@ export function isPaddlingState(trackState, windFlowDeg = null) {
   return true;
 }
 
+/**
+ * Downwind (within ±50° of straight downwind) at <=2.5 mph pumps the sail rather than dropping
+ * the rig to stand-up paddle.
+ */
+export function isPumpingState(trackState, windFlowDeg = null) {
+  if (!trackState || !trackState.active || trackState.inGap) return false;
+  const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
+  if (!isPaddlingSpeed(speed)) return false;
+  return isSailingDownwind(trackState.bearingDeg, windFlowDeg);
+}
+
 export function shouldShowPaddlingIcon(iconType, trackState, windFlowDeg = null) {
   if (iconType !== "lets-be-real") return false;
   return isPaddlingState(trackState, windFlowDeg);
+}
+
+export function shouldShowPumpingIcon(iconType, trackState, windFlowDeg = null) {
+  if (iconType !== "lets-be-real") return false;
+  return isPumpingState(trackState, windFlowDeg);
+}
+
+/**
+ * Determine horizontal sail flip (port vs. starboard tack) relative to the wind axis.
+ * Only flips when the sailor turns cleanly through dead downwind (gybe, rel=0°) or
+ * dead upwind (tack, rel=±180°), with a ±10° hysteresis deadband to prevent GPS jitter.
+ */
+export function computeSailFlipForTack(
+  bearingDeg,
+  windFlowDeg,
+  prevFlipped = null,
+  hysteresisDeg = TACK_HYSTERESIS_DEG,
+) {
+  const fallback = typeof prevFlipped === "boolean" ? prevFlipped : false;
+  if (!Number.isFinite(bearingDeg)) return fallback;
+  if (!Number.isFinite(windFlowDeg)) {
+    return typeof prevFlipped === "boolean"
+      ? prevFlipped
+      : bearingDeg > 180 && bearingDeg < 355;
+  }
+  const rel = signedAngleDiffDeg(bearingDeg, windFlowDeg);
+  if (!Number.isFinite(rel)) return fallback;
+
+  const absRel = Math.abs(rel);
+  // Inside deadband around dead downwind (0°) or dead upwind (±180°): preserve current tack
+  if (typeof prevFlipped === "boolean" && (absRel < hysteresisDeg || absRel > 180 - hysteresisDeg)) {
+    return prevFlipped;
+  }
+  return rel < 0;
 }

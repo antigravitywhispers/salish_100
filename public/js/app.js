@@ -40,6 +40,7 @@ const THEME_STORAGE_KEY = "salish-playback-theme";
 const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
 const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
+const TITLE_CARD_WAIT_STORAGE_KEY = "salish-title-card-wait";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const TIDE_OVERLAY_STORAGE_KEY = "salish-tide-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
@@ -96,6 +97,7 @@ const dom = {
   titleCardDay: document.querySelector("#title-card-day"),
   titleCardRoute: document.querySelector("#title-card-route"),
   titleCardMeta: document.querySelector("#title-card-meta"),
+  titleCardHint: document.querySelector("#title-card-hint"),
   statusToast: document.querySelector("#status-toast"),
   btnPlay: document.querySelector("#btn-play"),
   btnReset: document.querySelector("#btn-reset"),
@@ -126,6 +128,8 @@ const dom = {
   optWindGauge: document.querySelector("#opt-wind-gauge"),
   optTideGauge: document.querySelector("#opt-tide-gauge"),
   optDayTitles: document.querySelector("#opt-day-titles"),
+  titleCardPauseRow: document.querySelector("#title-card-pause-row"),
+  optTitleCardWait: document.querySelector("#opt-title-card-wait"),
   optCloseup: document.querySelector("#opt-closeup"),
   closeupStyleRow: document.querySelector("#closeup-style-row"),
   closeupStyleSelect: document.querySelector("#closeup-style-select"),
@@ -155,6 +159,7 @@ const state = {
   windOverlayEnabled: true,
   tideOverlayEnabled: true,
   dayTitlesEnabled: true,
+  titleCardWaitForClick: false,
   closeupEnabled: true,
   closeupStyle: "action-real",
   lastSunPhase: "morning",
@@ -334,6 +339,7 @@ function setSunDialEnabled(enabled, { persist = true } = {}) {
 function setDayTitlesEnabled(enabled, { persist = true } = {}) {
   state.dayTitlesEnabled = Boolean(enabled);
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (dom.titleCardPauseRow) dom.titleCardPauseRow.hidden = !state.dayTitlesEnabled;
   if (persist) {
     try {
       localStorage.setItem(DAY_TITLES_STORAGE_KEY, state.dayTitlesEnabled ? "1" : "0");
@@ -343,6 +349,34 @@ function setDayTitlesEnabled(enabled, { persist = true } = {}) {
   }
   if (!state.dayTitlesEnabled && state.titleCardActive) {
     dismissDayTitleCard({ resume: state.playing, immediate: true });
+  }
+}
+
+function setTitleCardWaitForClick(enabled, { persist = true } = {}) {
+  state.titleCardWaitForClick = Boolean(enabled);
+  if (dom.optTitleCardWait) dom.optTitleCardWait.checked = state.titleCardWaitForClick;
+  if (persist) {
+    try {
+      localStorage.setItem(TITLE_CARD_WAIT_STORAGE_KEY, state.titleCardWaitForClick ? "1" : "0");
+    } catch {
+      // Ignore storage quota / private mode restrictions
+    }
+  }
+  if (dom.titleCardHint) {
+    dom.titleCardHint.textContent = state.titleCardWaitForClick
+      ? "Paused · Click or press Space to continue"
+      : "Click to continue";
+  }
+  if (state.titleCardActive) {
+    if (state.titleCardWaitForClick && state.titleCardTimer) {
+      clearTimeout(state.titleCardTimer);
+      state.titleCardTimer = 0;
+    } else if (!state.titleCardWaitForClick && !state.titleCardTimer) {
+      state.titleCardTimer = setTimeout(() => {
+        state.titleCardTimer = 0;
+        dismissDayTitleCard({ resume: state.playing, immediate: false });
+      }, OPENING_TITLE_CARD_MS);
+    }
   }
 }
 
@@ -423,6 +457,8 @@ function syncControlsFromState() {
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
   if (dom.optTideGauge) dom.optTideGauge.checked = state.tideOverlayEnabled;
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
+  if (dom.titleCardPauseRow) dom.titleCardPauseRow.hidden = !state.dayTitlesEnabled;
+  if (dom.optTitleCardWait) dom.optTitleCardWait.checked = state.titleCardWaitForClick;
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
   if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
@@ -642,6 +678,11 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
   dom.titleCardDay.textContent = `Day ${dayMeta.dayNumber}`;
   dom.titleCardRoute.textContent = routeText || dayMeta.label || dayMeta.id;
   dom.titleCardMeta.textContent = metaParts.join(" · ");
+  if (dom.titleCardHint) {
+    dom.titleCardHint.textContent = state.titleCardWaitForClick
+      ? "Paused · Click or press Space to continue"
+      : "Click to continue";
+  }
 
   state.titleCardActive = true;
   dom.dayTitleCard.hidden = false;
@@ -652,10 +693,12 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
     }
   });
 
-  state.titleCardTimer = setTimeout(() => {
-    state.titleCardTimer = 0;
-    dismissDayTitleCard({ resume: state.playing, immediate: false });
-  }, durationMs);
+  if (!state.titleCardWaitForClick) {
+    state.titleCardTimer = setTimeout(() => {
+      state.titleCardTimer = 0;
+      dismissDayTitleCard({ resume: state.playing, immediate: false });
+    }, durationMs);
+  }
   return true;
 }
 
@@ -1392,6 +1435,10 @@ function bindEvents() {
     setDayTitlesEnabled(dom.optDayTitles.checked);
   });
 
+  dom.optTitleCardWait?.addEventListener("change", () => {
+    setTitleCardWaitForClick(dom.optTitleCardWait.checked);
+  });
+
   dom.optCloseup?.addEventListener("change", () => {
     setCloseupEnabled(dom.optCloseup.checked);
   });
@@ -1435,6 +1482,8 @@ async function init() {
     if (savedSun === "0" || (savedSun === null && legacyStory === "0")) state.sunDialEnabled = false;
     const savedTitles = localStorage.getItem(DAY_TITLES_STORAGE_KEY);
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
+    const savedTitleWait = localStorage.getItem(TITLE_CARD_WAIT_STORAGE_KEY);
+    if (savedTitleWait === "1") state.titleCardWaitForClick = true;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
     const savedTide = localStorage.getItem(TIDE_OVERLAY_STORAGE_KEY);

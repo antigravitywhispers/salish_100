@@ -70,9 +70,9 @@ test("computeCloseupState maps heart rate BPM to calm, warm, flustered, and redl
   assert.ok(redline.breathSec < calm.breathSec);
 });
 
-// Intent: verify sailing downwind (within 100° total arc / ±50° of wind flow) suppresses closeup paddling even at <=2.5 mph.
-test("computeCloseupState suppresses paddling when sailing within ±50° of straight downwind", () => {
-  // Wind flowing North (0°); sailor drifting 1.6 kt heading NNE (25°) -> NOT paddling
+// Intent: verify sailing downwind (within 100° total arc / ±50° of wind flow) at <=2.5 mph activates sail pumping instead of paddling.
+test("computeCloseupState pumps the sail downwind at <=2.5 mph and paddles outside ±50°", () => {
+  // Wind flowing North (0°); sailor drifting 1.6 kt heading NNE (25°) -> pumping sail, NOT paddling
   const downwindDrift = computeCloseupState({
     speedKt: 1.6,
     active: true,
@@ -80,6 +80,8 @@ test("computeCloseupState suppresses paddling when sailing within ±50° of stra
     windFlowDeg: 0,
   });
   assert.equal(downwindDrift.paddling, false);
+  assert.equal(downwindDrift.pumping, true);
+  assert.equal(downwindDrift.moodLabel, "Pumping");
   assert.equal(downwindDrift.mood, "annoyed");
 
   // Same wind flowing North (0°); sailor on a beam reach (80°, outside ±50°) at 1.6 kt -> paddling!
@@ -90,6 +92,7 @@ test("computeCloseupState suppresses paddling when sailing within ±50° of stra
     windFlowDeg: 0,
   });
   assert.equal(beamSlow.paddling, true);
+  assert.equal(beamSlow.pumping, false);
   assert.equal(beamSlow.zen, false);
   assert.equal(beamSlow.mood, "annoyed");
 });

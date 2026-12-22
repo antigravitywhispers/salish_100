@@ -23,7 +23,11 @@ import {
   createTilePrewarmer,
   formatTileUrl,
 } from "./tile-prefetch.js";
-import { shouldShowPaddlingIcon } from "./timeline-engine.js";
+import {
+  computeSailFlipForTack,
+  shouldShowPaddlingIcon,
+  shouldShowPumpingIcon,
+} from "./timeline-engine.js";
 import { desaturateHex } from "./track-codec.js";
 
 const ESRI_IMAGERY_URL =
@@ -302,15 +306,17 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     return `
       <svg class="rider-surfer-svg" viewBox="0 0 28 28" aria-hidden="true">
         <g class="surfer-sailing">
-          <!-- Long Windsurfer LT board with upturned bow pointing right (east); mast stepped at exact center x=15 -->
+          <!-- Long Windsurfer LT board with upturned bow pointing right; mast stepped at exact center x=15 -->
           <path d="M 3 22 Q 15 24.8 26 20.8 Q 16 20.5 3 22 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
-          <!-- Mast stepped at center (15, 21.5) raking slightly aft; sail sweeps aft over the board tail -->
-          <path d="M 15 21.5 Q 14.3 12.6 12.6 4.2 Q 7.4 9.2 5.4 16.4 Q 8.4 20.3 15 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
-          <!-- Wishbone boom from centered mast back to clew -->
-          <line x1="14.2" y1="14.2" x2="6.2" y2="15.8" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
-          <!-- Sailor standing behind centered mast on the boom side, leaning back while gripping boom -->
-          <circle cx="10.8" cy="11.2" r="2.0" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
-          <path d="M 11.4 13.4 L 13.6 14.2 M 11.0 13.5 L 10.2 17.2 L 12.4 21.3" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="surfer-rig-anim">
+            <!-- Mast stepped at center (15, 21.5) raking slightly aft; sail sweeps aft over the board tail -->
+            <path d="M 15 21.5 Q 14.3 12.6 12.6 4.2 Q 7.4 9.2 5.4 16.4 Q 8.4 20.3 15 21.5 Z" fill="${color}" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+            <!-- Wishbone boom from centered mast back to clew -->
+            <line x1="14.2" y1="14.2" x2="6.2" y2="15.8" stroke="#08141c" stroke-width="1.5" stroke-linecap="round"/>
+            <!-- Sailor standing behind centered mast on the boom side, leaning back while gripping boom -->
+            <circle cx="10.8" cy="11.2" r="2.0" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
+            <path d="M 11.4 13.4 L 13.6 14.2 M 11.0 13.5 L 10.2 17.2 L 12.4 21.3" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
         </g>
         <g class="surfer-paddling">
           <!-- Long Windsurfer LT hull + downed sail stowed flat on tail -->
@@ -383,13 +389,14 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   function createRiderMarkerIcon(
     rider,
     labelText = rider.name,
-    facingWest = false,
+    sailFlipped = false,
     paddling = false,
     zen = false,
     cheers = false,
+    pumping = false,
   ) {
     const isSurfer = iconType !== "dot";
-    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling && !zen && !cheers ? " is-paddling" : ""}${zen ? " is-zen" : ""}${cheers && !zen ? " is-cheers" : ""}`;
+    const surferClasses = `rider-pin-surfer${sailFlipped ? " is-sail-flipped" : ""}${paddling && !zen && !cheers ? " is-paddling" : ""}${pumping && !zen && !cheers && !paddling ? " is-pumping" : ""}${zen ? " is-zen" : ""}${cheers && !zen ? " is-cheers" : ""}`;
     const glyphHtml = isSurfer
       ? `<span class="${surferClasses}">${buildWindsurferSvg(rider.color)}</span>`
       : `<span class="rider-pin-dot" style="background:${rider.color}"></span>`;
@@ -421,8 +428,9 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       lastLatLng: null,
       lastState: null,
       lastLabelText: rider.name,
-      lastFacingWest: false,
+      lastSailFlipped: null,
       lastPaddling: false,
+      lastPumping: false,
       lastZen: false,
       lastCheers: false,
       lastWindFlowDeg: null,
@@ -663,11 +671,15 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       }
       if (iconType !== "dot") {
         const surferEl = markerEl.querySelector(".rider-pin-surfer");
-        if (state.active && Number.isFinite(state.bearingDeg)) {
-          const facingWest = state.bearingDeg > 180 && state.bearingDeg < 355;
-          if (facingWest !== markerRec.lastFacingWest) {
-            surferEl?.classList.toggle("is-facing-west", facingWest);
-            markerRec.lastFacingWest = facingWest;
+        if (state.active && !state.inGap && Number.isFinite(state.bearingDeg)) {
+          const sailFlipped = computeSailFlipForTack(
+            state.bearingDeg,
+            windFlowDeg,
+            markerRec.lastSailFlipped,
+          );
+          if (sailFlipped !== markerRec.lastSailFlipped) {
+            surferEl?.classList.toggle("is-sail-flipped", sailFlipped);
+            markerRec.lastSailFlipped = sailFlipped;
           }
         }
         const zen = Boolean(state.inGap);
@@ -684,6 +696,11 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
         if (paddling !== markerRec.lastPaddling) {
           surferEl?.classList.toggle("is-paddling", paddling);
           markerRec.lastPaddling = paddling;
+        }
+        const pumping = !zen && !cheers && !paddling && shouldShowPumpingIcon(iconType, state, windFlowDeg);
+        if (pumping !== markerRec.lastPumping) {
+          surferEl?.classList.toggle("is-pumping", pumping);
+          markerRec.lastPumping = pumping;
         }
       }
     }
@@ -782,12 +799,26 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       const nextCheers = !nextZen && Boolean(rec.lastState?.finished && !rec.lastState?.active);
       const nextPaddling =
         !nextZen && !nextCheers && shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
+      const nextPumping =
+        !nextZen &&
+        !nextCheers &&
+        !nextPaddling &&
+        shouldShowPumpingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
       rec.lastLabelText = nextLabel;
       rec.lastPaddling = nextPaddling;
+      rec.lastPumping = nextPumping;
       rec.lastZen = nextZen;
       rec.lastCheers = nextCheers;
       rec.marker.setIcon(
-        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling, nextZen, nextCheers),
+        createRiderMarkerIcon(
+          rec.rider,
+          nextLabel,
+          Boolean(rec.lastSailFlipped),
+          nextPaddling,
+          nextZen,
+          nextCheers,
+          nextPumping,
+        ),
       );
     }
     if (pinNames) deoverlapRiderLabels();

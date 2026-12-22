@@ -10,12 +10,14 @@ import {
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
   computeLegProgress,
+  computeSailFlipForTack,
   findChapterAtTime,
   findTrackState,
   formatDuration,
   formatSpeedLabel,
   isSailingDownwind,
   shouldShowPaddlingIcon,
+  shouldShowPumpingIcon,
   sliderValueToSpeed,
   speedToSliderValue,
   timelineToTrackEpoch,
@@ -173,4 +175,67 @@ test("shouldShowPaddlingIcon respects <=2.5 mph threshold and 100° (±50°) dow
     true,
     "calm/missing wind direction should still allow paddling at <=2.5 mph",
   );
+
+  // Downwind <=2.5 mph pumps the sail instead of paddling
+  assert.equal(
+    shouldShowPumpingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 350 }, 10),
+    true,
+  );
+  assert.equal(
+    shouldShowPumpingIcon("lets-be-real", { active: true, avgSpeedKt: 1.2, bearingDeg: 55 }, 0),
+    false,
+  );
+  assert.equal(
+    shouldShowPumpingIcon("lets-be-real", { active: true, avgSpeedKt: 4.0, bearingDeg: 0 }, 0),
+    false,
+  );
+  assert.equal(
+    shouldShowPumpingIcon("windsurfer", { active: true, avgSpeedKt: 1.2, bearingDeg: 0 }, 0),
+    false,
+  );
+});
+
+// Intent: verify sail flip responds strictly to tacking through upwind or gybing through downwind (with hysteresis), not east-west compass headings.
+test("computeSailFlipForTack flips only on tack or gybe with hysteresis deadband", () => {
+  // Wind blowing North (flowDeg = 0°; upwind = 180°):
+  // Turning from NNE (30°) -> East (90°) -> SSE (150°) stays on starboard tack (rel > 0) -> NO flip!
+  let flipped = computeSailFlipForTack(30, 0, null);
+  assert.equal(flipped, false);
+  flipped = computeSailFlipForTack(90, 0, flipped);
+  assert.equal(flipped, false);
+  flipped = computeSailFlipForTack(150, 0, flipped);
+  assert.equal(flipped, false);
+
+  // Gybe across dead downwind (0°): inside ±10° deadband holds previous tack, then flips cleanly at 345° (rel = -15°)
+  flipped = computeSailFlipForTack(5, 0, flipped);
+  assert.equal(flipped, false, "within +5° of downwind should hold");
+  flipped = computeSailFlipForTack(354, 0, flipped);
+  assert.equal(flipped, false, "within -6° of downwind should still hold inside ±10° deadband");
+  flipped = computeSailFlipForTack(345, 0, flipped);
+  assert.equal(flipped, true, "completed gybe past -10° must flip sail");
+
+  // Stay on port tack turning West (270°) -> SSW (200°): NO flip even though heading sweeps West/South!
+  flipped = computeSailFlipForTack(270, 0, flipped);
+  assert.equal(flipped, true);
+  flipped = computeSailFlipForTack(200, 0, flipped);
+  assert.equal(flipped, true);
+
+  // Tack across dead upwind (180°): holds at 185° and 175° inside ±10° deadband, flips cleanly at 165° (rel = +165°)
+  flipped = computeSailFlipForTack(185, 0, flipped);
+  assert.equal(flipped, true, "within 5° of upwind should hold");
+  flipped = computeSailFlipForTack(175, 0, flipped);
+  assert.equal(flipped, true, "within 5° past upwind should hold inside ±10° deadband");
+  flipped = computeSailFlipForTack(165, 0, flipped);
+  assert.equal(flipped, false, "completed tack past 170° must flip sail");
+
+  // Wind blowing East (flowDeg = 90°): crossing from NW (330°, rel=-120°) to NE (30°, rel=-60°) crosses North (west->east)
+  // WITHOUT crossing upwind (270°) or downwind (90°), so sail must NOT flip!
+  let eastWindTack = computeSailFlipForTack(330, 90, null);
+  assert.equal(eastWindTack, true);
+  eastWindTack = computeSailFlipForTack(30, 90, eastWindTack);
+  assert.equal(eastWindTack, true, "crossing West->East on same tack must NOT flip sail");
+
+  // Calm wind preserves prior tack without snapping
+  assert.equal(computeSailFlipForTack(90, null, true), true);
+  assert.equal(computeSailFlipForTack(270, null, false), false);
 });

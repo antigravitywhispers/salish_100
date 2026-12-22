@@ -9,7 +9,8 @@ import {
   distanceMeters,
 } from "./track-codec.js";
 
-export const SPEED_PRESETS = [1, 15, 60, 180, 360, 720, 1200, 2400, 3600];
+export const SPEED_PRESETS = [1, 15, 60, 100, 180, 360, 720, 1200, 2400, 3600];
+export const DEFAULT_PLAYBACK_SPEED = 100;
 export const MIN_PLAYBACK_SPEED = 1;
 export const MAX_PLAYBACK_SPEED = 5000;
 export const SPEED_SLIDER_MAX = 1000;
@@ -306,25 +307,10 @@ export function computeLegProgress(lat, lon, fromStop, toStop) {
 }
 
 /**
- * Choose a pleasant default playback speed preset targeting ~45-60s for a single leg
- * and ~70-90s for the stitched 7-day voyage.
+ * Default playback speed for both single-leg and 7-day voyage views (100× real time).
  */
-export function computeDefaultPlaybackSpeed(totalDurationSeconds, isAllDays = false) {
-  if (!Number.isFinite(totalDurationSeconds) || totalDurationSeconds <= 0) {
-    return isAllDays ? 2400 : 360;
-  }
-  const targetRealSeconds = isAllDays ? 75 : 55;
-  const ideal = totalDurationSeconds / targetRealSeconds;
-  let best = SPEED_PRESETS[0];
-  let bestRatio = Number.POSITIVE_INFINITY;
-  for (const preset of SPEED_PRESETS) {
-    const ratio = Math.abs(Math.log(preset / Math.max(1, ideal)));
-    if (ratio < bestRatio) {
-      bestRatio = ratio;
-      best = preset;
-    }
-  }
-  return best;
+export function computeDefaultPlaybackSpeed() {
+  return DEFAULT_PLAYBACK_SPEED;
 }
 
 /**

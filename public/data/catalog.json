@@ -7,6 +7,7 @@
   "detailToleranceMeters": 3.0,
   "overviewFile": "overview.b818c6da.json",
   "windFile": "wind.d8aafa31.json",
+  "tidesFile": "tides.df5917f2.json",
   "totalTimelineSeconds": 163711,
   "bounds": [
     [

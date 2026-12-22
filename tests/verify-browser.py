@@ -106,6 +106,8 @@ def check_http_headers_and_compression(base_url):
     data_files = [catalog["overviewFile"], *[d["file"] for d in catalog["days"]]]
     if catalog.get("windFile"):
         data_files.append(catalog["windFile"])
+    if catalog.get("tidesFile"):
+        data_files.append(catalog["tidesFile"])
     for rel in data_files:
         req = urllib.request.Request(f"{base_url}/data/{rel}", headers={"Accept-Encoding": "br"})
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -115,8 +117,8 @@ def check_http_headers_and_compression(base_url):
             assert "immutable" in cc and "31536000" in cc, f"Bad Cache-Control on {rel}: {cc}"
             total_data_br += len(resp.read())
 
-    assert total_data_br < 60_000, f"Total Brotli track data too large: {total_data_br} B"
-    print(f"[PASS] HTTP headers & Brotli compression: all 7 days + overview + catalog = {total_data_br/1024:.1f} KB Brotli")
+    assert total_data_br < 75_000, f"Total Brotli track/wind/tide data too large: {total_data_br} B"
+    print(f"[PASS] HTTP headers & Brotli compression: all 7 days + overview + wind + tides + catalog = {total_data_br/1024:.1f} KB Brotli")
 
 
 def wait_for_app_ready(client, target_expr="window"):
@@ -231,14 +233,17 @@ def run_suite(base_url, shot_dir):
             assert not desktop["labelOverlap"], f"Rider labels overlapped: {desktop['labels']}"
             assert desktop["dupData"] == 0, f"Duplicate /data/ fetches: {desktop['dupData']}"
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
+            assert desktop["speedText"] == "100×", f"Expected default speed 100×, got {desktop['speedText']!r}"
             assert desktop["followPressed"] == "true"
 
-            # Initial-state coherence check across EVERY checkbox in the Display & Time + Sailors panels
+            # Initial-state coherence check across EVERY checkbox & dropdown in the Display & Time + Sailors panels
             init_boxes = client.eval("""
                 const boxes = [...document.querySelectorAll('#side-panel input[type="checkbox"]')];
                 const allAutocompleteOff = boxes.every(b => b.getAttribute('autocomplete') === 'off');
                 return {
                     allAutocompleteOff,
+                    iconType: document.querySelector('#icon-type-select').value,
+                    closeupStyle: document.querySelector('#closeup-style-select').value,
                     fullRoute: document.querySelector('#opt-full-route').checked,
                     pinNames: document.querySelector('#opt-pin-names').checked,
                     pinNamesDomVisible: !document.querySelector('#map').classList.contains('hide-rider-labels'),
@@ -247,6 +252,8 @@ def run_suite(base_url, shot_dir):
                     sunDialDomVisible: !document.querySelector('#sun-dial').hidden,
                     windGauge: document.querySelector('#opt-wind-gauge').checked,
                     windGaugeDomVisible: !document.querySelector('#wind-gauge').hidden,
+                    tideGauge: document.querySelector('#opt-tide-gauge').checked,
+                    tideGaugeDomVisible: !document.querySelector('#tide-gauge').hidden,
                     dayTitles: document.querySelector('#opt-day-titles').checked,
                     closeup: document.querySelector('#opt-closeup').checked,
                     closeupDomVisible: !document.querySelector('#closeup-dock').hidden,
@@ -254,11 +261,14 @@ def run_suite(base_url, shot_dir):
                 };
             """)
             assert init_boxes["allAutocompleteOff"], f"Missing autocomplete=off on checkboxes: {init_boxes}"
+            assert init_boxes["iconType"] == "lets-be-real", f"Expected default icon lets-be-real: {init_boxes}"
+            assert init_boxes["closeupStyle"] == "action-real", f"Expected default closeup action-real: {init_boxes}"
             assert init_boxes["fullRoute"] is False, f"opt-full-route default should be False: {init_boxes}"
             assert init_boxes["pinNames"] is True and init_boxes["pinNamesDomVisible"] is True
             assert init_boxes["labelSpeed"] is True
             assert init_boxes["sunDial"] is True and init_boxes["sunDialDomVisible"] is True
             assert init_boxes["windGauge"] is True and init_boxes["windGaugeDomVisible"] is True
+            assert init_boxes["tideGauge"] is True and init_boxes["tideGaugeDomVisible"] is True
             assert init_boxes["dayTitles"] is True
             assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
 
@@ -267,6 +277,7 @@ def run_suite(base_url, shot_dir):
                 const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
                 setCk('#opt-closeup', false);
                 setCk('#opt-wind-gauge', false);
+                setCk('#opt-tide-gauge', false);
                 setCk('#opt-full-route', true);
             """)
             client.cmd("WebDriver:Refresh")
@@ -278,6 +289,8 @@ def run_suite(base_url, shot_dir):
                     closeupStyleHidden: document.querySelector('#closeup-style-row').hidden,
                     windChecked: document.querySelector('#opt-wind-gauge').checked,
                     windHidden: document.querySelector('#wind-gauge').hidden,
+                    tideChecked: document.querySelector('#opt-tide-gauge').checked,
+                    tideHidden: document.querySelector('#tide-gauge').hidden,
                     fullRouteChecked: document.querySelector('#opt-full-route').checked,
                 };
             """)
@@ -287,6 +300,8 @@ def run_suite(base_url, shot_dir):
                 "closeupStyleHidden": True,
                 "windChecked": False,
                 "windHidden": True,
+                "tideChecked": False,
+                "tideHidden": True,
                 "fullRouteChecked": True,
             }, f"Checkbox reload coherence failed: {reloaded_boxes}"
             # Restore defaults and reload cleanly for the rest of the suite
@@ -294,6 +309,7 @@ def run_suite(base_url, shot_dir):
                 const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
                 setCk('#opt-closeup', true);
                 setCk('#opt-wind-gauge', true);
+                setCk('#opt-tide-gauge', true);
                 setCk('#opt-full-route', false);
             """)
             client.cmd("WebDriver:Refresh")
@@ -376,6 +392,7 @@ def run_suite(base_url, shot_dir):
                     const zoomRectNow = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
                     const dialRect = document.querySelector('#sun-dial').getBoundingClientRect();
                     const windRect = document.querySelector('#wind-gauge').getBoundingClientRect();
+                    const tideRect = document.querySelector('#tide-gauge').getBoundingClientRect();
                     const dialBefore = {
                         visible: !document.querySelector('#sun-dial').hidden,
                         width: Math.round(dialRect.width),
@@ -396,6 +413,24 @@ def run_suite(base_url, shot_dir):
                         dist: document.querySelector('#wind-gauge-dist')?.textContent?.trim(),
                         reliability: document.querySelector('#wind-gauge')?.dataset.reliability,
                     };
+                    const tideBefore = {
+                        visible: !document.querySelector('#tide-gauge').hidden,
+                        width: Math.round(tideRect.width),
+                        belowWind: tideRect.top >= windRect.bottom - 1,
+                        aboveSunDial: tideRect.bottom <= dialRect.top - 4,
+                        speed: document.querySelector('#tide-gauge-speed')?.textContent?.trim(),
+                        phase: document.querySelector('#tide-gauge')?.dataset.phase,
+                        phaseText: document.querySelector('#tide-gauge-phase')?.textContent?.trim(),
+                        station: document.querySelector('#tide-gauge-station')?.textContent?.trim(),
+                        dist: document.querySelector('#tide-gauge-dist')?.textContent?.trim(),
+                    };
+                    const tideOpt = document.querySelector('#opt-tide-gauge');
+                    tideOpt.checked = false;
+                    tideOpt.dispatchEvent(new Event('change'));
+                    const tideHiddenWhenOff = document.querySelector('#tide-gauge').hidden;
+                    tideOpt.checked = true;
+                    tideOpt.dispatchEvent(new Event('change'));
+                    const tideRestored = !document.querySelector('#tide-gauge').hidden;
                     const safeInsetsDesktop = window.__salishDebug.getSafeInsets();
                     const closeupRect = document.querySelector('#closeup-dock').getBoundingClientRect();
                     const closeupBefore = {
@@ -422,11 +457,16 @@ def run_suite(base_url, shot_dir):
                         { rider: { id: 'T1', name: 'BeamSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, bearingDeg: 75, windFlowDeg: 0 },
                         { rider: { id: 'T2', name: 'DownwindSlow', color: '#ff6f3c' }, speedKt: 1.5, hrBpm: 95, active: true, inGap: false, bearingDeg: 45, windFlowDeg: 0 },
                         { rider: { id: 'T3', name: 'ThreeKt', color: '#3ee6a8' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
+                        { rider: { id: 'T4', name: 'ZenBreak', color: '#c77dff' }, speedKt: 0, hrBpm: 90, active: true, inGap: true, bearingDeg: 0, windFlowDeg: 0 },
                     ], { skyPhase: 'morning', style: 'action-real' });
                     const cuRealCards = [...document.querySelectorAll('.closeup-card')].map(c => ({
-                        id: c.dataset.riderId, mood: c.dataset.mood, paddling: c.dataset.paddling
+                        id: c.dataset.riderId,
+                        mood: c.dataset.mood,
+                        paddling: c.dataset.paddling,
+                        zen: c.dataset.zen,
+                        zenVisible: getComputedStyle(c.querySelector('.cu-action-zen')).display !== 'none',
                     }));
-                    cuStyleSel.value = 'portrait';
+                    cuStyleSel.value = 'action-real';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     // Verify windsurfer icon dropdown switches cleanly between Windsurfer, Let's Be Real, and Dot
                     const iconSelect = document.querySelector('#icon-type-select');
@@ -633,7 +673,7 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        dialBefore, windBefore, tideBefore, tideHiddenWhenOff, tideRestored, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
                         iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
@@ -656,14 +696,16 @@ def run_suite(base_url, shot_dir):
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
             assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 190 <= day5_check["dialBefore"]["width"] <= 245, f"Stacked resized sun dial check failed: {day5_check['dialBefore']}"
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
-            assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
+            assert day5_check["tideBefore"]["visible"] and day5_check["tideBefore"]["belowWind"] and day5_check["tideBefore"]["aboveSunDial"] and day5_check["tideBefore"]["phase"] in ("flood", "ebb", "slack") and "nm" in day5_check["tideBefore"]["dist"] and day5_check["tideHiddenWhenOff"] and day5_check["tideRestored"], f"Tide current gauge check failed: {day5_check['tideBefore']}"
+            assert day5_check["safeInsetsDesktop"]["left"] >= 120 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
             assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
             assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
             assert day5_check["cuRealCards"] == [
-                {"id": "T1", "mood": "annoyed", "paddling": "1"},
-                {"id": "T2", "mood": "annoyed", "paddling": "0"},
-                {"id": "T3", "mood": "chill", "paddling": "0"},
-            ], f"Board-bow Let's Be Real downwind/3kt check failed: {day5_check['cuRealCards']}"
+                {"id": "T1", "mood": "annoyed", "paddling": "1", "zen": "0", "zenVisible": False},
+                {"id": "T2", "mood": "annoyed", "paddling": "0", "zen": "0", "zenVisible": False},
+                {"id": "T3", "mood": "chill", "paddling": "0", "zen": "0", "zenVisible": False},
+                {"id": "T4", "mood": "chill", "paddling": "0", "zen": "1", "zenVisible": True},
+            ], f"Board-bow Let's Be Real downwind/3kt/zen check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
@@ -719,6 +761,36 @@ def run_suite(base_url, shot_dir):
             print("[PASS] Deep-link moment sharing (?day&t&basemap) and legacy ?date=&mode=relative verified")
 
             # ----------------------------------------------------------------
+            # 1b. Ultrawide/Short Desktop 1600x600 Zero-Overlap Verification (Wind + Tide side-by-side)
+            # ----------------------------------------------------------------
+            client.cmd("WebDriver:SetWindowRect", {"width": 1600, "height": 600})
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/"})
+            wait_for_app_ready(client)
+            time.sleep(0.5)
+            wide_check = client.eval("""
+                const sels = ['#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock', '#voyage-hud', '#leg-banner', '.leaflet-control-zoom'];
+                const boxes = sels.map(sel => {
+                    const el = document.querySelector(sel);
+                    if (!el || el.hidden || getComputedStyle(el).display === 'none') return null;
+                    const r = el.getBoundingClientRect();
+                    return { sel, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+                }).filter(Boolean);
+                const overlaps = [];
+                for (let i = 0; i < boxes.length; i++) {
+                    for (let j = i + 1; j < boxes.length; j++) {
+                        const a = boxes[i], b = boxes[j];
+                        if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) {
+                            overlaps.push([a.sel, b.sel, a, b]);
+                        }
+                    }
+                }
+                return { innerW: window.innerWidth, innerH: window.innerHeight, boxes, overlaps };
+            """)
+            assert wide_check["overlaps"] == [], f"1600x600 gauge overlap detected: {wide_check['overlaps']}"
+            client.screenshot(shot_dir / "desktop-wide-1600x600.png")
+            print(f"[PASS] Wide/Short 1600x600 zero overlay overlap ({len(wide_check['boxes'])} gauges/controls verified)")
+
+            # ----------------------------------------------------------------
             # 2. Exact Mobile 360x800 and 390x844 Verification via exact CSS-pixel viewport harness
             # ----------------------------------------------------------------
             for label, mw, mh in [("mobile-360x800", 360, 800), ("mobile-390x844", 390, 844)]:
@@ -759,6 +831,22 @@ def run_suite(base_url, shot_dir):
                     const bannerHudOverlap = bannerVisible &&
                         bannerR.left < hudR.right && bannerR.right > hudR.left &&
                         bannerR.top < hudR.bottom && bannerR.bottom > hudR.top;
+                    const gaugeSels = ['#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock', '#voyage-hud', '.leaflet-control-zoom'];
+                    const gaugeBoxes = gaugeSels.map(sel => {
+                        const el = d.querySelector(sel);
+                        if (!el || el.hidden || w.getComputedStyle(el).display === 'none') return null;
+                        const r = el.getBoundingClientRect();
+                        return { sel, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+                    }).filter(Boolean);
+                    const gaugeOverlaps = [];
+                    for (let i = 0; i < gaugeBoxes.length; i++) {
+                        for (let j = i + 1; j < gaugeBoxes.length; j++) {
+                            const a = gaugeBoxes[i], b = gaugeBoxes[j];
+                            if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) {
+                                gaugeOverlaps.push([a.sel, b.sel, a, b]);
+                            }
+                        }
+                    }
                     const labels = [...d.querySelectorAll('.rider-pin-label:not(.is-hidden)')].map(el => {
                         const r = el.getBoundingClientRect();
                         return { text: el.textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
@@ -787,6 +875,7 @@ def run_suite(base_url, shot_dir):
                         riderPinCount: d.querySelectorAll('.rider-marker-icon').length,
                         labelOverlap,
                         bannerHudOverlap,
+                        gaugeOverlaps,
                     };
                 """)
                 assert mob["errors"] == [], f"{label} JS errors: {mob['errors']}"
@@ -801,6 +890,7 @@ def run_suite(base_url, shot_dir):
                 assert mob["svgCount"] == 1
                 assert not mob["labelOverlap"], f"{label} overlapping rider labels"
                 assert not mob["bannerHudOverlap"], f"{label} leg banner overlaps voyage HUD!"
+                assert mob["gaugeOverlaps"] == [], f"{label} overlapping map gauges: {mob['gaugeOverlaps']}"
 
                 # Capture crisp exact-viewport screenshot of the iframe element
                 frame_el = client.cmd("WebDriver:FindElement", {"using": "css selector", "value": "#mobile-viewport-frame"})["value"]

@@ -203,7 +203,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   let showFullRoutes = false;
   let pinNames = true;
   let showLabelSpeed = true;
-  let iconType = "windsurfer";
+  let iconType = "lets-be-real";
   const followCamera = createFollowCameraState();
   let glideTimerId = 0;
   let glideRafId = 0;
@@ -341,13 +341,37 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
             <circle cx="16.4" cy="25.8" r="0.9" fill="#9ee7ff"/>
           </g>
         </g>
+        <g class="surfer-zen">
+          <!-- Long Windsurfer LT board floating calmly with furled sail stowed flat on tail -->
+          <path d="M 2 22.8 Q 14 25.4 26 22.2 Q 14.5 21.2 2 22.8 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 2.5 21.8 Q 6.4 20.0 10.6 21.6 L 9.6 22.4 L 3.2 22.4 Z" fill="${color}" stroke="#08141c" stroke-width="1.15" stroke-linejoin="round"/>
+          <!-- Meditating windsurfer sitting cross-legged (lotus pose) centered on the deck -->
+          <g class="zen-body">
+            <!-- Soft zen aura arc above head -->
+            <path d="M 11.4 9.5 A 4.4 4.4 0 0 1 19.6 9.5" fill="none" stroke="#fde68a" stroke-width="1.05" stroke-linecap="round" opacity="0.88"/>
+            <!-- Crossed lotus legs on deck -->
+            <path d="M 10.8 21.5 Q 15.5 18.8 20.2 21.5 Q 15.5 23.1 10.8 21.5 Z" fill="#18242e" stroke="#08141c" stroke-width="1.25" stroke-linejoin="round"/>
+            <!-- Upright colored PFD torso -->
+            <path d="M 13.3 20.2 L 14.0 14.4 L 17.0 14.4 L 17.7 20.2 Z" fill="${color}" stroke="#08141c" stroke-width="1.25" stroke-linejoin="round"/>
+            <!-- Arms resting outward on knees -->
+            <path d="M 13.8 15.8 L 11.6 19.8 M 17.2 15.8 L 19.4 19.8" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+            <!-- Calm meditating head -->
+            <circle cx="15.5" cy="11.6" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
+          </g>
+        </g>
       </svg>
     `;
   }
 
-  function createRiderMarkerIcon(rider, labelText = rider.name, facingWest = false, paddling = false) {
+  function createRiderMarkerIcon(
+    rider,
+    labelText = rider.name,
+    facingWest = false,
+    paddling = false,
+    zen = false,
+  ) {
     const isSurfer = iconType !== "dot";
-    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling ? " is-paddling" : ""}`;
+    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling && !zen ? " is-paddling" : ""}${zen ? " is-zen" : ""}`;
     const glyphHtml = isSurfer
       ? `<span class="${surferClasses}">${buildWindsurferSvg(rider.color)}</span>`
       : `<span class="rider-pin-dot" style="background:${rider.color}"></span>`;
@@ -381,6 +405,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       lastLabelText: rider.name,
       lastFacingWest: false,
       lastPaddling: false,
+      lastZen: false,
       lastWindFlowDeg: null,
     };
     riderMarkers.set(rider.id, record);
@@ -626,7 +651,12 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
             markerRec.lastFacingWest = facingWest;
           }
         }
-        const paddling = shouldShowPaddlingIcon(iconType, state, windFlowDeg);
+        const zen = Boolean(state.inGap);
+        if (zen !== markerRec.lastZen) {
+          surferEl?.classList.toggle("is-zen", zen);
+          markerRec.lastZen = zen;
+        }
+        const paddling = !zen && shouldShowPaddlingIcon(iconType, state, windFlowDeg);
         if (paddling !== markerRec.lastPaddling) {
           surferEl?.classList.toggle("is-paddling", paddling);
           markerRec.lastPaddling = paddling;
@@ -724,11 +754,13 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     iconType = normalized;
     for (const rec of riderMarkers.values()) {
       const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
-      const nextPaddling = shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
+      const nextZen = Boolean(rec.lastState?.inGap);
+      const nextPaddling = !nextZen && shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
       rec.lastLabelText = nextLabel;
       rec.lastPaddling = nextPaddling;
+      rec.lastZen = nextZen;
       rec.marker.setIcon(
-        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling),
+        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling, nextZen),
       );
     }
     if (pinNames) deoverlapRiderLabels();
@@ -762,6 +794,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   const OVERLAY_SELECTORS = [
     "#wind-gauge",
+    "#tide-gauge",
     "#sun-dial",
     "#voyage-hud",
     "#hr-panel",

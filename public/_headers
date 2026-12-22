@@ -30,5 +30,8 @@
 /data/wind.*.json
   Cache-Control: public, max-age=31536000, immutable
 
+/data/tides.*.json
+  Cache-Control: public, max-age=31536000, immutable
+
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable

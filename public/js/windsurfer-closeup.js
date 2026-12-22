@@ -106,6 +106,7 @@ export function computeCloseupState({
   let mood = "chill";
   let moodLabel = "Ready";
   const downwind = Boolean(active && !inGap && isSailingDownwind(bearingDeg, windFlowDeg));
+  const zen = Boolean(inGap);
   const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed) && !downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
@@ -132,7 +133,7 @@ export function computeCloseupState({
   let exertion = "calm";
   let sweatDrops = 0;
   let flushOpacity = 0;
-  let breathSec = 2.6;
+  let breathSec = zen ? 3.6 : 2.6;
   if (hasHr && active && !inGap) {
     flushOpacity = Math.max(0, Math.min(0.92, (safeHr - 96) / 64));
     if (safeHr >= CLOSEUP_HR_THRESHOLDS.flusteredMax) {
@@ -164,6 +165,7 @@ export function computeCloseupState({
   return {
     mood,
     moodLabel,
+    zen,
     paddling,
     exertion,
     sweatDrops,
@@ -278,6 +280,12 @@ function buildPortraitSvg(rider, index) {
           </g>
         </g>
 
+        <!-- Subtle zen aura behind portrait during Break state -->
+        <g class="cu-zen-halo-face" aria-hidden="true">
+          <circle cx="60" cy="58" r="34" fill="none" stroke="rgba(165,243,252,0.52)" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <circle cx="60" cy="58" r="44" fill="none" stroke="rgba(253,230,138,0.34)" stroke-width="1.1"/>
+        </g>
+
         <!-- Hint of colored windsurf sail + mast edge behind sailor -->
         <path d="M -4 -2 L 26 -2 Q 16 42 12 88 L -4 88 Z" fill="${accent}" opacity="0.28"/>
         <line x1="22" y1="-2" x2="10" y2="92" stroke="rgba(255,255,255,0.22)" stroke-width="2.2"/>
@@ -328,6 +336,7 @@ function buildPortraitSvg(rider, index) {
                 <circle class="cu-pupil" cx="49.8" cy="54.2" r="1.4" fill="#10151a"/>
                 <circle cx="51.1" cy="52.8" r="1.05" fill="#ffffff"/>
                 <path class="cu-eye-happy-arc" d="M 44 55 Q 49.5 50 55 55" fill="none" stroke="#2d1e15" stroke-width="2.1" stroke-linecap="round"/>
+                <path class="cu-eye-zen-arc" d="M 44 54 Q 49.5 58.2 55 54" fill="none" stroke="#2d1e15" stroke-width="2.1" stroke-linecap="round"/>
                 <rect class="cu-eyelid" x="43.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
               </g>
               <g class="cu-eye cu-eye-right">
@@ -336,6 +345,7 @@ function buildPortraitSvg(rider, index) {
                 <circle class="cu-pupil" cx="70.2" cy="54.2" r="1.4" fill="#10151a"/>
                 <circle cx="71.5" cy="52.8" r="1.05" fill="#ffffff"/>
                 <path class="cu-eye-happy-arc" d="M 65 55 Q 70.5 50 76 55" fill="none" stroke="#2d1e15" stroke-width="2.1" stroke-linecap="round"/>
+                <path class="cu-eye-zen-arc" d="M 65 54 Q 70.5 58.2 76 54" fill="none" stroke="#2d1e15" stroke-width="2.1" stroke-linecap="round"/>
                 <rect class="cu-eyelid" x="64.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
               </g>
             </g>
@@ -360,6 +370,9 @@ function buildPortraitSvg(rider, index) {
             </g>
             <g class="cu-mouth cu-mouth-chill">
               <path d="M 53.5 72 Q 60 72.3 66.5 72" fill="none" stroke="#4a261d" stroke-width="1.9" stroke-linecap="round"/>
+            </g>
+            <g class="cu-mouth cu-mouth-zen">
+              <path d="M 52.5 71 Q 60 75.2 67.5 71" fill="none" stroke="#4a261d" stroke-width="1.95" stroke-linecap="round"/>
             </g>
             <g class="cu-mouth cu-mouth-annoyed">
               <path d="M 52 73.8 Q 60 70.2 68 74.2" fill="none" stroke="#4a261d" stroke-width="2.1" stroke-linecap="round"/>
@@ -736,6 +749,78 @@ function buildActionWindsurferSvg(rider, index) {
           </g>
         </g>
 
+        <!-- Cross-legged Zen meditation pose on board shown during Break (inGap) state -->
+        <g class="cu-action-zen">
+          <!-- Calm rippling zen aura rings radiating behind sailor -->
+          <g class="cu-zen-aura" aria-hidden="true">
+            <circle cx="60" cy="58" r="26" fill="rgba(165,243,252,0.12)" stroke="rgba(186,247,255,0.52)" stroke-width="1.3"/>
+            <circle cx="60" cy="58" r="37" fill="none" stroke="rgba(253,230,138,0.34)" stroke-width="1.1" stroke-dasharray="4 4"/>
+          </g>
+
+          <!-- Centered white Windsurfer LT deck floating calmly with furled sail stowed aft -->
+          <path d="M 14 126 Q 24 98 60 95 Q 96 98 106 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
+          <path d="M 46 126 L 50 98 L 70 98 L 74 126 Z" fill="${accent}" opacity="0.22"/>
+          <!-- Furled sail & mast stowed peacefully along aft/port edge -->
+          <path d="M 78 93 Q 99 88 118 94 L 116 102 Q 97 98 81 101 Z" fill="${accent}" stroke="#0c1820" stroke-width="1.2"/>
+          <line x1="79" y1="97" x2="117" y2="98" stroke="#1a2730" stroke-width="2"/>
+          <!-- Glassy resting ripples around board rails -->
+          <path d="M 8 117 Q 18 114 26 118 M 94 118 Q 103 114 113 117" fill="none" stroke="rgba(225,248,255,0.52)" stroke-width="1.2" stroke-linecap="round"/>
+
+          <!-- Meditating windsurfer sitting cross-legged (lotus pose) centered on the deck -->
+          <g class="cu-zen-rig">
+            <!-- Seated pelvis base connecting torso cleanly into crossed legs -->
+            <path d="M 46 91 L 74 91 L 67 107 L 53 107 Z" fill="#18242e"/>
+            <!-- Left & right splayed lotus thighs/knees -->
+            <path d="M 49 91 Q 30 95 31 106 Q 35 114 57 111 L 60 101 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M 71 91 Q 90 95 89 106 Q 85 114 63 111 L 60 101 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+            <!-- Crossed shins & tucked feet forming unmistakable lotus pose -->
+            <path d="M 35 106 Q 49 115 68 106 Q 71 112 53 116 Q 38 114 35 106 Z" fill="#223240" stroke="#0b1319" stroke-width="1.35" stroke-linejoin="round"/>
+            <path d="M 85 106 Q 71 114 54 107 Q 51 112 68 115 Q 82 114 85 106 Z" fill="#1d2c38" stroke="#0b1319" stroke-width="1.35" stroke-linejoin="round"/>
+            <ellipse cx="44" cy="107" rx="4.2" ry="2.4" fill="#2c3f4f" stroke="#0b1319" stroke-width="1"/>
+            <ellipse cx="76" cy="107" rx="4.2" ry="2.4" fill="#2c3f4f" stroke="#0b1319" stroke-width="1"/>
+
+            <!-- Upright relaxed wetsuit torso + colored PFD life vest -->
+            <path d="M 46 95 Q 47 71 53 65 L 67 65 Q 73 71 74 95 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+            <path d="M 49 93 L 51 67 L 58.5 66 L 58.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <path d="M 71 93 L 69 67 L 61.5 66 L 61.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <rect x="54" y="81" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+
+            <!-- Relaxed arms draping outward to knees with palm-up meditation mudra hands -->
+            <path d="M 48 70 Q 35 83 37 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+            <path d="M 72 70 Q 85 83 83 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+            <circle cx="37" cy="98" r="3.2" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+            <circle cx="34.2" cy="96.3" r="1.45" fill="none" stroke="${preset.skinLight}" stroke-width="1.1"/>
+            <circle cx="83" cy="98" r="3.2" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
+            <circle cx="85.8" cy="96.3" r="1.45" fill="none" stroke="${preset.skinLight}" stroke-width="1.1"/>
+
+            <!-- Neck -->
+            <path d="M 55 58 L 55 67 Q 60 70 65 67 L 65 58 Z" fill="${preset.skinShadow}"/>
+
+            <!-- Centered serene meditating head with closed crescent eyes & peaceful smile -->
+            <g transform="translate(22 5) scale(0.64)">
+              <g class="cu-zen-head">
+                <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                ${buildHairPaths(preset.hairStyle, ids, preset)}
+                <path d="M 37 52 C 37 33 46 26 60 26 C 74 26 83 33 83 52 C 83 68 74 83 60 84 C 46 83 37 68 37 52 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.3"/>
+                <ellipse cx="56" cy="39" rx="11" ry="4.5" fill="#ffffff" opacity="0.14"/>
+                <path d="M 41 65 Q 60 87 79 65 Q 74 82 60 84 Q 46 82 41 65 Z" fill="#4f3728" opacity="${preset.stubbleOpacity}"/>
+                <!-- Serene closed meditation eyes -->
+                <path d="M 44 54 Q 49.5 58.5 55 54" fill="none" stroke="#2d1e15" stroke-width="2.3" stroke-linecap="round"/>
+                <path d="M 65 54 Q 70.5 58.5 76 54" fill="none" stroke="#2d1e15" stroke-width="2.3" stroke-linecap="round"/>
+                <!-- Relaxed peaceful eyebrows -->
+                <path d="M 43.5 46 Q 49.5 43.8 55.5 45.8" fill="none" stroke="${preset.hairDark}" stroke-width="2.4" stroke-linecap="round"/>
+                <path d="M 64.5 45.8 Q 70.5 43.8 76.5 46" fill="none" stroke="${preset.hairDark}" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- Nose -->
+                <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Peaceful zen smile -->
+                <path d="M 52.5 71 Q 60 75.5 67.5 71" fill="none" stroke="#4a261d" stroke-width="2.1" stroke-linecap="round"/>
+                ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
+              </g>
+            </g>
+          </g>
+        </g>
+
         <!-- High-speed sea spray & wind streaks across lens -->
         <g class="cu-spray" style="opacity:0">
           <line x1="38" y1="18" x2="64" y2="12" stroke="rgba(255,255,255,0.68)" stroke-width="1.3" stroke-linecap="round"/>
@@ -824,8 +909,12 @@ export function renderWindsurferCloseups(
       windFlowDeg: item.windFlowDeg,
     });
 
-    const isPaddling = normalizedStyle === "action-real" && moodState.paddling;
+    const isZen = moodState.zen;
+    const isPaddling = !isZen && normalizedStyle === "action-real" && moodState.paddling;
     if (card.dataset.style !== normalizedStyle) card.dataset.style = normalizedStyle;
+    if (card.dataset.zen !== (isZen ? "1" : "0")) {
+      card.dataset.zen = isZen ? "1" : "0";
+    }
     if (card.dataset.paddling !== (isPaddling ? "1" : "0")) {
       card.dataset.paddling = isPaddling ? "1" : "0";
     }
@@ -843,7 +932,7 @@ export function renderWindsurferCloseups(
       flushEl.style.opacity = String(moodState.flushOpacity);
     }
     for (const sprayEl of card.querySelectorAll(".cu-spray")) {
-      sprayEl.style.opacity = String(isPaddling ? 0 : moodState.sprayOpacity);
+      sprayEl.style.opacity = String(isZen || isPaddling ? 0 : moodState.sprayOpacity);
     }
 
     const telEl = card.querySelector(".closeup-telemetry");

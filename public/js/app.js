@@ -6,6 +6,7 @@
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
 import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
+import { sampleFleetCurrent } from "./tide-engine.js";
 import { sampleFleetWind } from "./wind-engine.js";
 import {
   SPEED_SLIDER_MAX,
@@ -40,6 +41,7 @@ const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
 const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
+const TIDE_OVERLAY_STORAGE_KEY = "salish-tide-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
 const CLOSEUP_STYLE_STORAGE_KEY = "salish-closeup-style";
 const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
@@ -81,6 +83,13 @@ const dom = {
   windGaugeGust: document.querySelector("#wind-gauge-gust"),
   windGaugeStation: document.querySelector("#wind-gauge-station"),
   windGaugeDist: document.querySelector("#wind-gauge-dist"),
+  tideGauge: document.querySelector("#tide-gauge"),
+  tideGaugeArrow: document.querySelector("#tide-gauge-arrow"),
+  tideGaugeSpeed: document.querySelector("#tide-gauge-speed"),
+  tideGaugeDir: document.querySelector("#tide-gauge-dir"),
+  tideGaugePhase: document.querySelector("#tide-gauge-phase"),
+  tideGaugeStation: document.querySelector("#tide-gauge-station"),
+  tideGaugeDist: document.querySelector("#tide-gauge-dist"),
   closeupDock: document.querySelector("#closeup-dock"),
   dayTitleCard: document.querySelector("#day-title-card"),
   titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
@@ -115,6 +124,7 @@ const dom = {
   optLabelSpeed: document.querySelector("#opt-label-speed"),
   optSunDial: document.querySelector("#opt-sun-dial"),
   optWindGauge: document.querySelector("#opt-wind-gauge"),
+  optTideGauge: document.querySelector("#opt-tide-gauge"),
   optDayTitles: document.querySelector("#opt-day-titles"),
   optCloseup: document.querySelector("#opt-closeup"),
   closeupStyleRow: document.querySelector("#closeup-style-row"),
@@ -136,26 +146,29 @@ const state = {
   visibleRiders: new Set(),
   hrRiders: new Set(),
   basemap: "satellite-labels",
-  iconType: "windsurfer",
+  iconType: "lets-be-real",
   fullRouteEnabled: false,
   pinNamesEnabled: true,
   labelSpeedEnabled: true,
   follow: true,
   sunDialEnabled: true,
   windOverlayEnabled: true,
+  tideOverlayEnabled: true,
   dayTitlesEnabled: true,
   closeupEnabled: true,
-  closeupStyle: "portrait",
+  closeupStyle: "action-real",
   lastSunPhase: "morning",
   lastTargetPositions: [],
   windBundle: null,
+  tideBundle: null,
   titleCardActive: false,
   titleCardTimer: 0,
   titleCardFadeTimer: 0,
   shownTitleCardDayId: null,
   lastSunDialKey: "",
   lastWindKey: "",
-  speed: 360,
+  lastTideKey: "",
+  speed: 100,
   playing: false,
   wasPlayingBeforeScrub: false,
   rangeStart: 0,
@@ -408,12 +421,83 @@ function syncControlsFromState() {
   if (dom.optLabelSpeed) dom.optLabelSpeed.checked = state.labelSpeedEnabled;
   if (dom.optSunDial) dom.optSunDial.checked = state.sunDialEnabled;
   if (dom.optWindGauge) dom.optWindGauge.checked = state.windOverlayEnabled;
+  if (dom.optTideGauge) dom.optTideGauge.checked = state.tideOverlayEnabled;
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
   if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
   if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
   if (dom.basemapSelect) dom.basemapSelect.value = state.basemap;
+}
+
+function setTideOverlayEnabled(enabled, { persist = true } = {}) {
+  state.tideOverlayEnabled = Boolean(enabled);
+  if (dom.optTideGauge) dom.optTideGauge.checked = state.tideOverlayEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(TIDE_OVERLAY_STORAGE_KEY, state.tideOverlayEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  state.lastTideKey = "";
+  if (!state.tideOverlayEnabled) {
+    if (dom.tideGauge) dom.tideGauge.hidden = true;
+  } else {
+    renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
+function updateTideGauge(epochSeconds, positions) {
+  if (!dom.tideGauge) return;
+  if (!state.tideOverlayEnabled || !state.tideBundle || !Number.isFinite(epochSeconds)) {
+    dom.tideGauge.hidden = true;
+    return;
+  }
+  let lat = null;
+  let lon = null;
+  if (positions && positions.length > 0) {
+    lat = positions.reduce((sum, p) => sum + p[0], 0) / positions.length;
+    lon = positions.reduce((sum, p) => sum + p[1], 0) / positions.length;
+  }
+  const reading = sampleFleetCurrent(state.tideBundle, epochSeconds, lat, lon);
+  if (!reading) {
+    dom.tideGauge.hidden = true;
+    return;
+  }
+
+  const speedLabel = reading.phase === "slack" ? "Slack" : `${reading.speedKt.toFixed(1)} kt`;
+  const dirLabel = reading.hasDirection ? reading.cardinal : "";
+  const phaseBadge =
+    reading.phase === "slack"
+      ? "Slack water"
+      : reading.phase === "flood"
+        ? "Flood · In"
+        : "Ebb · Out";
+  const distText = Number.isFinite(reading.distanceNm) ? `${reading.distanceNm.toFixed(1)}nm` : "";
+  const farTag = reading.reliability === "distant" ? " · far" : "";
+  const distSuffix = distText ? `· ${distText}${farTag}` : "";
+  const key = `${reading.stationId}|${speedLabel}|${dirLabel}|${phaseBadge}|${reading.flowDeg}|${reading.tier}|${reading.phase}|${reading.reliability}|${distText}`;
+  if (dom.tideGauge.hidden) dom.tideGauge.hidden = false;
+  if (key === state.lastTideKey) return;
+  state.lastTideKey = key;
+
+  dom.tideGauge.dataset.phase = reading.phase;
+  dom.tideGauge.dataset.tier = reading.tier;
+  dom.tideGauge.dataset.hasDir = reading.hasDirection ? "1" : "0";
+  dom.tideGauge.dataset.reliability = reading.reliability || "local";
+  dom.tideGaugeArrow?.setAttribute("transform", `rotate(${reading.flowDeg} 50 50)`);
+  if (dom.tideGaugeSpeed) dom.tideGaugeSpeed.textContent = speedLabel;
+  if (dom.tideGaugeDir) dom.tideGaugeDir.textContent = dirLabel;
+  if (dom.tideGaugePhase) dom.tideGaugePhase.textContent = phaseBadge;
+  if (dom.tideGaugeStation) dom.tideGaugeStation.textContent = reading.stationName;
+  if (dom.tideGaugeDist) dom.tideGaugeDist.textContent = distSuffix;
+  dom.tideGauge.setAttribute(
+    "aria-label",
+    reading.phase === "slack"
+      ? `Tidal current slack water at ${reading.stationName} (${distText})`
+      : `Tidal current ${reading.speedKt.toFixed(1)} knots ${reading.phaseLabel} (${reading.flowLabel}) toward ${reading.cardinal} at ${reading.stationName} (${distText})`,
+  );
 }
 
 function setWindOverlayEnabled(enabled, { persist = true } = {}) {
@@ -801,10 +885,9 @@ function renderFrame(
       valueText: `Day ${chapter.dayNumber}, ${clockText}`,
     });
     updateSunDial(epochSeconds, chapter.dayNumber);
-    updateWindGauge(
-      epochSeconds,
-      activePositions.length > 0 ? activePositions : fallbackPositions,
-    );
+    const gaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
+    updateWindGauge(epochSeconds, gaugeCoords);
+    updateTideGauge(epochSeconds, gaugeCoords);
   } else {
     const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
     const fromStop = state.stopsById.get(dayMeta?.fromStop);
@@ -892,10 +975,9 @@ function renderFrame(
       solarEpoch = avgAnchor + state.currentTime;
     }
     updateSunDial(solarEpoch, dayMeta?.dayNumber ?? null);
-    updateWindGauge(
-      solarEpoch,
-      activePositions.length > 0 ? activePositions : fallbackPositions,
-    );
+    const dayGaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
+    updateWindGauge(solarEpoch, dayGaugeCoords);
+    updateTideGauge(solarEpoch, dayGaugeCoords);
   }
 
   // Keep rider name pills cleanly separated when riders are close together
@@ -1299,6 +1381,11 @@ function bindEvents() {
     renderer?.invalidateOverlayInsets();
   });
 
+  dom.optTideGauge?.addEventListener("change", () => {
+    setTideOverlayEnabled(dom.optTideGauge.checked);
+    renderer?.invalidateOverlayInsets();
+  });
+
   dom.optDayTitles?.addEventListener("change", () => {
     setDayTitlesEnabled(dom.optDayTitles.checked);
   });
@@ -1348,6 +1435,8 @@ async function init() {
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
+    const savedTide = localStorage.getItem(TIDE_OVERLAY_STORAGE_KEY);
+    if (savedTide === "0") state.tideOverlayEnabled = false;
     const savedCloseup = localStorage.getItem(CLOSEUP_STORAGE_KEY);
     if (savedCloseup === "0") state.closeupEnabled = false;
     const savedCloseupStyle = localStorage.getItem(CLOSEUP_STYLE_STORAGE_KEY);
@@ -1472,11 +1561,18 @@ async function init() {
       isTitleCardActive: () => state.titleCardActive,
     };
 
-    // Kick off historical Puget Sound wind bundle fetch concurrently with initial track load
+    // Kick off historical Puget Sound wind and harmonic tidal current fetches concurrently with tracks
     const windPromise = loader.loadWind(catalog).then((bundle) => {
       if (!bundle) return;
       state.windBundle = bundle;
       state.lastWindKey = "";
+      renderFrame(performance.now(), { forceHud: false });
+    });
+    const tidesPromise = loader.loadTides(catalog).then((bundle) => {
+      if (!bundle) return;
+      state.tideBundle = bundle;
+      state.lastTideKey = "";
+      renderer?.invalidateOverlayInsets();
       renderFrame(performance.now(), { forceHud: false });
     });
 
@@ -1484,7 +1580,7 @@ async function init() {
       pushHistory: false,
       initialOffset: initial.timeOffset,
     });
-    await windPromise;
+    await Promise.all([windPromise, tidesPromise]);
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not load Salish 100 tracks.");
   }

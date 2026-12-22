@@ -81,8 +81,8 @@ test("findChapterAtTime maps stitched timeline offsets to the exact day and epoc
   assert.equal(findChapterAtTime(chapters, 9999).epochSeconds, 7000);
 });
 
-// Intent: verify single-day absolute vs. launch-aligned bounds and default speed scaling for 5h legs vs. 45h full voyage.
-test("computeDayTimelineBounds and computeDefaultPlaybackSpeed scale appropriately", () => {
+// Intent: verify single-day absolute vs. launch-aligned bounds and default 100x playback speed across views.
+test("computeDayTimelineBounds and computeDefaultPlaybackSpeed default cleanly to 100x", () => {
   const items = [
     { decoded: SAMPLE_DECODED, launchEpoch: 1100, visible: true },
   ];
@@ -90,10 +90,9 @@ test("computeDayTimelineBounds and computeDefaultPlaybackSpeed scale appropriate
   assert.deepEqual(computeDayTimelineBounds(items, "aligned"), { start: -100, end: 700 });
   assert.equal(timelineToTrackEpoch(0, items[0], "aligned"), 1100);
 
-  const legSpeed = computeDefaultPlaybackSpeed(5 * 3600, false);
-  const allDaysSpeed = computeDefaultPlaybackSpeed(45.5 * 3600, true);
-  assert.ok(legSpeed >= 180 && legSpeed <= 720, `single leg speed=${legSpeed}`);
-  assert.ok(allDaysSpeed >= 1200 && allDaysSpeed <= 3600, `all-days speed=${allDaysSpeed}`);
+  assert.equal(computeDefaultPlaybackSpeed(5 * 3600, false), 100);
+  assert.equal(computeDefaultPlaybackSpeed(45.5 * 3600, true), 100);
+  assert.equal(sliderValueToSpeed(speedToSliderValue(100)), 100);
   assert.equal(formatDuration(3661), "01:01:01");
 });
 

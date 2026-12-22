@@ -90,5 +90,24 @@ test("computeCloseupState suppresses paddling when sailing within ±50° of stra
     windFlowDeg: 0,
   });
   assert.equal(beamSlow.paddling, true);
+  assert.equal(beamSlow.zen, false);
   assert.equal(beamSlow.mood, "annoyed");
+});
+
+// Intent: verify Break state (inGap === true) activates cross-legged Zen meditation pose with calm breathing and no paddling.
+test("computeCloseupState activates zen pose during Break (inGap) state", () => {
+  const onBreak = computeCloseupState({
+    speedKt: 0,
+    hrBpm: 145,
+    active: true,
+    inGap: true,
+  });
+  assert.equal(onBreak.zen, true);
+  assert.equal(onBreak.paddling, false);
+  assert.equal(onBreak.mood, "chill");
+  assert.equal(onBreak.moodLabel, "Break");
+  assert.equal(onBreak.exertion, "calm");
+  assert.equal(onBreak.sweatDrops, 0);
+  assert.equal(onBreak.sprayOpacity, 0);
+  assert.ok(onBreak.breathSec >= 3.2, `expected slow meditative breath, got ${onBreak.breathSec}s`);
 });

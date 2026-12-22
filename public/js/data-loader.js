@@ -4,6 +4,7 @@
  */
 
 import { decodeDeltaTrack } from "./track-codec.js";
+import { decodeTideBundle } from "./tide-engine.js";
 import { decodeWindBundle } from "./wind-engine.js";
 
 export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), baseUrl = "./data/" } = {}) {
@@ -13,6 +14,8 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
   let overviewPromise = null;
   let windCache = null;
   let windPromise = null;
+  let tidesCache = null;
+  let tidesPromise = null;
   const dayCache = new Map();
   const dayPromises = new Map();
 
@@ -160,11 +163,34 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
     return windCache;
   }
 
+  async function loadTides(catalog) {
+    if (!catalog?.tidesFile) return null;
+    if (tidesCache) return tidesCache;
+    if (!tidesPromise) {
+      tidesPromise = fetchJson(catalog.tidesFile)
+        .then((raw) => {
+          tidesCache = decodeTideBundle(raw);
+          return tidesCache;
+        })
+        .catch(() => {
+          tidesPromise = null;
+          return null;
+        });
+    }
+    return tidesPromise;
+  }
+
+  function getCachedTides() {
+    return tidesCache;
+  }
+
   return {
     loadCatalog,
     loadOverview,
     loadWind,
     getCachedWind,
+    loadTides,
+    getCachedTides,
     loadDay,
     getCachedDay,
     prefetchAllDays,

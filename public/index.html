@@ -72,52 +72,109 @@
             </div>
 
             <div class="map-instruments">
-              <div
-                id="wind-gauge"
-                class="wind-gauge"
-                data-tier="calm"
-                data-reliability="local"
-                aria-label="Historical wind direction and speed"
-                hidden
-              >
-                <svg class="wind-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
-                  <circle class="wind-gauge-disc" cx="50" cy="50" r="44"/>
-                  <circle class="wind-gauge-ring-outer" cx="50" cy="50" r="44"/>
-                  <circle class="wind-gauge-ring-inner" cx="50" cy="50" r="37"/>
-                  <g class="wind-gauge-ticks">
-                    <line x1="50" y1="6" x2="50" y2="11"/>
-                    <line x1="94" y1="50" x2="89" y2="50"/>
-                    <line x1="50" y1="94" x2="50" y2="89"/>
-                    <line x1="6" y1="50" x2="11" y2="50"/>
-                    <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
-                    <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
-                    <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
-                    <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
-                  </g>
-                  <g class="wind-gauge-cardinals">
-                    <text x="50" y="19.5">N</text>
-                    <text x="81.5" y="52.5">E</text>
-                    <text x="50" y="85.5">S</text>
-                    <text x="18.5" y="52.5">W</text>
-                  </g>
-                  <circle id="wind-gauge-calm-dot" class="wind-gauge-calm-dot" cx="50" cy="50" r="5"/>
-                  <!-- Wind flow vector: rotated to flowDeg (upwind tail at bottom, downwind arrowhead pointing in blow direction) -->
-                  <g id="wind-gauge-arrow" class="wind-gauge-arrow" transform="rotate(0 50 50)">
-                    <line class="wind-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
-                    <circle class="wind-arrow-tail" cx="50" cy="73" r="3.4"/>
-                    <polygon class="wind-arrow-head" points="50,21 43,34 50,30.5 57,34"/>
-                  </g>
-                </svg>
-                <div class="wind-gauge-readout">
-                  <div class="wind-gauge-primary">
-                    <span id="wind-gauge-speed" class="wind-gauge-speed">-- kt</span>
-                    <span id="wind-gauge-dir" class="wind-gauge-dir"></span>
+              <div class="left-gauges">
+                <div
+                  id="wind-gauge"
+                  class="wind-gauge"
+                  data-tier="calm"
+                  data-reliability="local"
+                  aria-label="Historical wind direction and speed"
+                  hidden
+                >
+                  <svg class="wind-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
+                    <circle class="wind-gauge-disc" cx="50" cy="50" r="44"/>
+                    <circle class="wind-gauge-ring-outer" cx="50" cy="50" r="44"/>
+                    <circle class="wind-gauge-ring-inner" cx="50" cy="50" r="37"/>
+                    <g class="wind-gauge-ticks">
+                      <line x1="50" y1="6" x2="50" y2="11"/>
+                      <line x1="94" y1="50" x2="89" y2="50"/>
+                      <line x1="50" y1="94" x2="50" y2="89"/>
+                      <line x1="6" y1="50" x2="11" y2="50"/>
+                      <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
+                      <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
+                      <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
+                      <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
+                    </g>
+                    <g class="wind-gauge-cardinals">
+                      <text x="50" y="19.5">N</text>
+                      <text x="81.5" y="52.5">E</text>
+                      <text x="50" y="85.5">S</text>
+                      <text x="18.5" y="52.5">W</text>
+                    </g>
+                    <circle id="wind-gauge-calm-dot" class="wind-gauge-calm-dot" cx="50" cy="50" r="5"/>
+                    <!-- Wind flow vector: rotated to flowDeg (upwind tail at bottom, downwind arrowhead pointing in blow direction) -->
+                    <g id="wind-gauge-arrow" class="wind-gauge-arrow" transform="rotate(0 50 50)">
+                      <line class="wind-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
+                      <circle class="wind-arrow-tail" cx="50" cy="73" r="3.4"/>
+                      <polygon class="wind-arrow-head" points="50,21 43,34 50,30.5 57,34"/>
+                    </g>
+                  </svg>
+                  <div class="wind-gauge-readout">
+                    <div class="wind-gauge-primary">
+                      <span id="wind-gauge-speed" class="wind-gauge-speed">-- kt</span>
+                      <span id="wind-gauge-dir" class="wind-gauge-dir"></span>
+                    </div>
+                    <span id="wind-gauge-gust" class="wind-gauge-gust" hidden></span>
+                    <div class="wind-gauge-meta">
+                      <span class="wind-rel-dot" aria-hidden="true"></span>
+                      <span id="wind-gauge-station" class="wind-gauge-station"></span>
+                      <span id="wind-gauge-dist" class="wind-gauge-dist"></span>
+                    </div>
                   </div>
-                  <span id="wind-gauge-gust" class="wind-gauge-gust" hidden></span>
-                  <div class="wind-gauge-meta">
-                    <span class="wind-rel-dot" aria-hidden="true"></span>
-                    <span id="wind-gauge-station" class="wind-gauge-station"></span>
-                    <span id="wind-gauge-dist" class="wind-gauge-dist"></span>
+                </div>
+
+                <div
+                  id="tide-gauge"
+                  class="tide-gauge"
+                  data-phase="slack"
+                  data-tier="slack"
+                  data-reliability="local"
+                  aria-label="Harmonic tidal current strength and direction"
+                  hidden
+                >
+                  <svg class="tide-gauge-svg" viewBox="0 0 100 100" role="img" aria-hidden="true">
+                    <circle class="tide-gauge-disc" cx="50" cy="50" r="44"/>
+                    <circle class="tide-gauge-ring-outer" cx="50" cy="50" r="44"/>
+                    <circle class="tide-gauge-ring-inner" cx="50" cy="50" r="37"/>
+                    <g class="tide-gauge-ticks">
+                      <line x1="50" y1="6" x2="50" y2="11"/>
+                      <line x1="94" y1="50" x2="89" y2="50"/>
+                      <line x1="50" y1="94" x2="50" y2="89"/>
+                      <line x1="6" y1="50" x2="11" y2="50"/>
+                      <line x1="81.1" y1="18.9" x2="77.6" y2="22.4"/>
+                      <line x1="81.1" y1="81.1" x2="77.6" y2="77.6"/>
+                      <line x1="18.9" y1="81.1" x2="22.4" y2="77.6"/>
+                      <line x1="18.9" y1="18.9" x2="22.4" y2="22.4"/>
+                    </g>
+                    <g class="tide-gauge-cardinals">
+                      <text x="50" y="19.5">N</text>
+                      <text x="81.5" y="52.5">E</text>
+                      <text x="50" y="85.5">S</text>
+                      <text x="18.5" y="52.5">W</text>
+                    </g>
+                    <g class="tide-gauge-slack-rings">
+                      <circle cx="50" cy="50" r="6"/>
+                      <circle cx="50" cy="50" r="13"/>
+                    </g>
+                    <!-- Tidal current stream vector pointing toward exact flowDeg -->
+                    <g id="tide-gauge-arrow" class="tide-gauge-arrow" transform="rotate(0 50 50)">
+                      <line class="tide-arrow-shaft" x1="50" y1="73" x2="50" y2="30"/>
+                      <polyline class="tide-arrow-chevron" points="43,62 50,55 57,62"/>
+                      <polyline class="tide-arrow-chevron" points="43,49 50,42 57,49"/>
+                      <polygon class="tide-arrow-head" points="50,21 42.5,34.5 50,31 57.5,34.5"/>
+                    </g>
+                  </svg>
+                  <div class="tide-gauge-readout">
+                    <div class="tide-gauge-primary">
+                      <span id="tide-gauge-speed" class="tide-gauge-speed">-- kt</span>
+                      <span id="tide-gauge-dir" class="tide-gauge-dir"></span>
+                    </div>
+                    <span id="tide-gauge-phase" class="tide-gauge-phase">Slack</span>
+                    <div class="tide-gauge-meta">
+                      <span class="tide-rel-dot" aria-hidden="true"></span>
+                      <span id="tide-gauge-station" class="tide-gauge-station"></span>
+                      <span id="tide-gauge-dist" class="tide-gauge-dist"></span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -279,11 +336,11 @@
                   aria-expanded="false"
                   aria-controls="speed-popover"
                   disabled
-                >360×</button>
+                >100×</button>
                 <div id="speed-popover" class="speed-popover" hidden>
                   <div class="speed-popover-head">
                     <label for="transport-speed-slider">Speed (log)</label>
-                    <output id="transport-speed-readout">360×</output>
+                    <output id="transport-speed-readout">100×</output>
                   </div>
                   <input
                     id="transport-speed-slider"
@@ -292,7 +349,7 @@
                     min="0"
                     max="1000"
                     step="1"
-                    value="690"
+                    value="541"
                     aria-label="Playback speed (logarithmic scale)"
                   >
                   <div class="speed-scale-ends" aria-hidden="true">
@@ -376,8 +433,8 @@
               <div class="setting-row">
                 <label for="icon-type-select">Sailor icon</label>
                 <select id="icon-type-select" autocomplete="off">
-                  <option value="windsurfer" selected>Windsurfer</option>
-                  <option value="lets-be-real">Let's Be Real</option>
+                  <option value="windsurfer">Windsurfer</option>
+                  <option value="lets-be-real" selected>Let's Be Real</option>
                   <option value="dot">Dot</option>
                 </select>
               </div>
@@ -407,6 +464,11 @@
                 <span>Show wind dial</span>
               </label>
 
+              <label class="toggle-row" for="opt-tide-gauge">
+                <input id="opt-tide-gauge" type="checkbox" checked autocomplete="off">
+                <span>Show tide current gauge</span>
+              </label>
+
               <label class="toggle-row" for="opt-day-titles">
                 <input id="opt-day-titles" type="checkbox" checked autocomplete="off">
                 <span>Show day title cards</span>
@@ -420,16 +482,16 @@
               <div id="closeup-style-row" class="setting-row">
                 <label for="closeup-style-select">Closeup animation</label>
                 <select id="closeup-style-select" autocomplete="off">
-                  <option value="portrait" selected>Face cam</option>
+                  <option value="portrait">Face cam</option>
                   <option value="action">Windsurfing</option>
-                  <option value="action-real">Let's Be Real</option>
+                  <option value="action-real" selected>Let's Be Real</option>
                 </select>
               </div>
 
               <div class="setting-row setting-speed-row">
                 <div class="setting-speed-head">
                   <label for="speed-slider">Playback speed (log)</label>
-                  <output id="speed-readout">360×</output>
+                  <output id="speed-readout">100×</output>
                 </div>
                 <input
                   id="speed-slider"
@@ -438,7 +500,7 @@
                   min="0"
                   max="1000"
                   step="1"
-                  value="690"
+                  value="541"
                   aria-label="Playback speed (logarithmic scale)"
                 >
                 <div class="speed-scale-ends" aria-hidden="true">

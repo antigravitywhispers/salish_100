@@ -5,17 +5,20 @@ import {
   MAX_PLAYBACK_SPEED,
   MIN_PLAYBACK_SPEED,
   SPEED_SLIDER_MAX,
+  SUSTAINED_ANIMATION_MIN_SECONDS,
   angularDifferenceDeg,
   buildAllDaysChapters,
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
   computeLegProgress,
+  computePaddlingRunSeconds,
   computeSailFlipForTack,
   findChapterAtTime,
   findTrackState,
   formatDuration,
   formatSpeedLabel,
   isSailingDownwind,
+  isZenState,
   shouldShowPaddlingIcon,
   shouldShowPumpingIcon,
   sliderValueToSpeed,
@@ -238,4 +241,74 @@ test("computeSailFlipForTack flips only on tack or gybe with hysteresis deadband
   // Calm wind preserves prior tack without snapping
   assert.equal(computeSailFlipForTack(90, null, true), true);
   assert.equal(computeSailFlipForTack(270, null, false), false);
+});
+
+// Intent: verify paddling and zen animations require the condition to hold continuously for >= 5 minutes (300 s).
+test("paddling and zen animations require >= 5 minutes sustained duration", () => {
+  assert.equal(SUSTAINED_ANIMATION_MIN_SECONDS, 300);
+
+  // Short 3-minute (180s) GPS gap should NOT activate Zen pose; 6-minute (360s) gap SHOULD
+  const gapTrack = decodeDeltaTrack({
+    riderId: "Thomas_M",
+    scale: 100_000,
+    t0: 1000,
+    lat: [4_700_000, 100, 100, 100, 100],
+    lon: [-12_290_000, 0, 0, 0, 0],
+    dt: [0, 30, 180, 30, 360],
+  });
+  const shortGap = findTrackState(gapTrack, 1100);
+  assert.equal(shortGap.inGap, true);
+  assert.equal(shortGap.gapDurationSec, 180);
+  assert.equal(isZenState(shortGap), false, "3-min break must NOT show Zen animation");
+
+  const longGap = findTrackState(gapTrack, 1400);
+  assert.equal(longGap.inGap, true);
+  assert.equal(longGap.gapDurationSec, 360);
+  assert.equal(isZenState(longGap), true, "6-min break MUST show Zen animation");
+
+  // Build track with: 2 min fast (6 kt) -> 3 min slow (1.2 kt) -> 2 min fast (6 kt) -> 6 min slow (1.2 kt) -> 2 min fast
+  // Each step is 30 s. Heading North (0°), wind blowing East (90°) so beam reach (outside ±50° downwind).
+  // 1.2 kt = 0.617 m/s -> 18.5 m per 30 s -> ~17 scale units lat; 6 kt = 3.09 m/s -> 92.6 m per 30 s -> ~83 scale units lat.
+  const dLat = [4_700_000];
+  const dLon = [-12_290_000];
+  const dt = [0];
+  const pushSegs = (n, latStep) => {
+    for (let i = 0; i < n; i += 1) {
+      dLat.push(latStep);
+      dLon.push(0);
+      dt.push(30);
+    }
+  };
+  pushSegs(4, 85);  // 0..120s fast (~6 kt)
+  pushSegs(6, 16);  // 120..300s slow (180s = 3 min < 5 min)
+  pushSegs(4, 85);  // 300..420s fast
+  pushSegs(12, 16); // 420..780s slow (360s = 6 min >= 5 min)
+  pushSegs(4, 85);  // 780..900s fast
+  const padTrack = decodeDeltaTrack({
+    riderId: "Thomas_M",
+    scale: 100_000,
+    t0: 10_000,
+    lat: dLat,
+    lon: dLon,
+    dt,
+  });
+
+  // Midpoint of the 3-minute slow spell (t = 10_210): duration < 300 s -> must NOT trigger paddling
+  const shortSlow = findTrackState(padTrack, 10_210);
+  shortSlow.paddlingDurationSec = computePaddlingRunSeconds(padTrack, shortSlow, 90);
+  assert.ok(shortSlow.paddlingDurationSec < 300, `expected <300s, got ${shortSlow.paddlingDurationSec}`);
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", shortSlow, 90), false);
+
+  // Near start AND near end of the 6-minute slow slog (t = 10_460 and t = 10_720): holds >= 300 s -> MUST paddle
+  for (const t of [10_460, 10_600, 10_720]) {
+    const sustainedSlow = findTrackState(padTrack, t);
+    sustainedSlow.paddlingDurationSec = computePaddlingRunSeconds(padTrack, sustainedSlow, 90);
+    assert.ok(
+      sustainedSlow.paddlingDurationSec >= 300,
+      `t=${t} expected >=300s sustained paddling, got ${sustainedSlow.paddlingDurationSec}`,
+    );
+    assert.equal(shouldShowPaddlingIcon("lets-be-real", sustainedSlow, 90), true);
+    // Same track with Northbound wind (flowDeg = 0° -> dead downwind): never paddles!
+    assert.equal(computePaddlingRunSeconds(padTrack, sustainedSlow, 0), 0);
+  }
 });

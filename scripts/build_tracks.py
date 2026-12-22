@@ -16,6 +16,7 @@ TRIP_PATH = ROOT / "trip.json"
 BY_DATE_DIR = ROOT / "by-date"
 WIND_SOURCE_PATH = ROOT / "data" / "wind-observations.json"
 TIDES_SOURCE_PATH = ROOT / "data" / "tide-currents.json"
+PHOTOS_SOURCE_PATH = ROOT / "data" / "photos.json"
 OUT_DATA_DIR = ROOT / "public" / "data"
 OUT_DAYS_DIR = OUT_DATA_DIR / "days"
 
@@ -419,6 +420,35 @@ def encode_tides_payload(source_path):
     return f"tides.{tides_hash}.json", tides_text
 
 
+def encode_photos_payload(source_path):
+    """Compile data/photos.json into a compact content-hashed public/data/photos.<hash>.json manifest."""
+    if not source_path.is_file():
+        return None, None
+    raw = json.loads(source_path.read_text(encoding="utf-8"))
+    photos_encoded = []
+    for p in raw.get("photos", []):
+        photos_encoded.append({
+            "id": p["id"],
+            "file": p["file"],
+            "dayId": p["dayId"],
+            "dayNumber": int(p["dayNumber"]),
+            "epoch": int(p["epoch"]),
+            "triggerEpoch": int(p["triggerEpoch"]),
+            "phase": p["phase"],
+            "lat": round(float(p["lat"]), 5),
+            "lon": round(float(p["lon"]), 5),
+            "width": int(p["width"]),
+            "height": int(p["height"]),
+        })
+    photos_payload = {
+        "schemaVersion": 1,
+        "photos": photos_encoded,
+    }
+    photos_text = canonical_json(photos_payload)
+    photos_hash = short_hash(photos_text)
+    return f"photos.{photos_hash}.json", photos_text
+
+
 def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     trip = json.loads(TRIP_PATH.read_text(encoding="utf-8"))
     stops_by_id = {s["id"]: s for s in trip["stops"]}
@@ -603,6 +633,7 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     overview_rel = f"overview.{overview_hash}.json"
     wind_rel, wind_text = encode_wind_payload(WIND_SOURCE_PATH)
     tides_rel, tides_text = encode_tides_payload(TIDES_SOURCE_PATH)
+    photos_rel, photos_text = encode_photos_payload(PHOTOS_SOURCE_PATH)
 
     # Order riders: explicit order from trip.json first, then alphabetical
     explicit_order = list(rider_overrides.keys())
@@ -621,6 +652,7 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
         "overviewFile": overview_rel,
         **({"windFile": wind_rel} if wind_rel else {}),
         **({"tidesFile": tides_rel} if tides_rel else {}),
+        **({"photosFile": photos_rel} if photos_rel else {}),
         "totalTimelineSeconds": timeline_cursor,
         "bounds": merge_bounds(all_bounds),
         "stops": trip["stops"],
@@ -629,10 +661,21 @@ def build_payloads(detail_tolerance=3.0, overview_tolerance=80.0):
     }
     catalog_text = json.dumps(catalog, indent=2, ensure_ascii=False) + "\n"
 
-    return catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles
+    return catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, photos_rel, photos_text, day_bundles
 
 
-def check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles):
+def check_outputs(
+    catalog_text,
+    overview_rel,
+    overview_text,
+    wind_rel,
+    wind_text,
+    tides_rel,
+    tides_text,
+    photos_rel,
+    photos_text,
+    day_bundles,
+):
     stale = []
     catalog_path = OUT_DATA_DIR / "catalog.json"
     if not catalog_path.is_file() or catalog_path.read_text(encoding="utf-8") != catalog_text:
@@ -652,6 +695,11 @@ def check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text
         if not tides_path.is_file() or tides_path.read_text(encoding="utf-8") != tides_text:
             stale.append(f"public/data/{tides_rel}")
 
+    if photos_rel and photos_text is not None:
+        photos_path = OUT_DATA_DIR / photos_rel
+        if not photos_path.is_file() or photos_path.read_text(encoding="utf-8") != photos_text:
+            stale.append(f"public/data/{photos_rel}")
+
     if OUT_DATA_DIR.is_dir():
         extra_overviews = [
             p.name for p in OUT_DATA_DIR.glob("overview.*.json") if p.name != overview_rel
@@ -667,6 +715,11 @@ def check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text
             p.name for p in OUT_DATA_DIR.glob("tides.*.json") if p.name != tides_rel
         ]
         for extra in extra_tides:
+            stale.append(f"stale file public/data/{extra}")
+        extra_photos = [
+            p.name for p in OUT_DATA_DIR.glob("photos.*.json") if p.name != photos_rel
+        ]
+        for extra in extra_photos:
             stale.append(f"stale file public/data/{extra}")
 
     expected_day_files = set()
@@ -684,13 +737,26 @@ def check_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text
     return stale
 
 
-def write_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles):
+def write_outputs(
+    catalog_text,
+    overview_rel,
+    overview_text,
+    wind_rel,
+    wind_text,
+    tides_rel,
+    tides_text,
+    photos_rel,
+    photos_text,
+    day_bundles,
+):
     OUT_DAYS_DIR.mkdir(parents=True, exist_ok=True)
     for old in OUT_DATA_DIR.glob("overview.*.json"):
         old.unlink()
     for old in OUT_DATA_DIR.glob("wind.*.json"):
         old.unlink()
     for old in OUT_DATA_DIR.glob("tides.*.json"):
+        old.unlink()
+    for old in OUT_DATA_DIR.glob("photos.*.json"):
         old.unlink()
     for old in OUT_DAYS_DIR.glob("*.json"):
         old.unlink()
@@ -701,6 +767,8 @@ def write_outputs(catalog_text, overview_rel, overview_text, wind_rel, wind_text
         (OUT_DATA_DIR / wind_rel).write_text(wind_text, encoding="utf-8")
     if tides_rel and tides_text is not None:
         (OUT_DATA_DIR / tides_rel).write_text(tides_text, encoding="utf-8")
+    if photos_rel and photos_text is not None:
+        (OUT_DATA_DIR / photos_rel).write_text(photos_text, encoding="utf-8")
     for rel, text in day_bundles.items():
         (OUT_DATA_DIR / rel).write_text(text, encoding="utf-8")
 
@@ -726,37 +794,68 @@ def main():
     )
     args = parser.parse_args()
 
-    catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles = build_payloads(
+    (
+        catalog_text,
+        overview_rel,
+        overview_text,
+        wind_rel,
+        wind_text,
+        tides_rel,
+        tides_text,
+        photos_rel,
+        photos_text,
+        day_bundles,
+    ) = build_payloads(
         detail_tolerance=args.tolerance,
         overview_tolerance=args.overview_tolerance,
     )
 
     if args.check:
         stale = check_outputs(
-            catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles
+            catalog_text,
+            overview_rel,
+            overview_text,
+            wind_rel,
+            wind_text,
+            tides_rel,
+            tides_text,
+            photos_rel,
+            photos_text,
+            day_bundles,
         )
         if stale:
             print("build_tracks check failed (run python3 scripts/build_tracks.py):", file=sys.stderr)
             for item in stale:
                 print(f"- {item}", file=sys.stderr)
             return 1
-        extras = "".join(f" + {rel}" for rel in (wind_rel, tides_rel) if rel)
+        extras = "".join(f" + {rel}" for rel in (wind_rel, tides_rel, photos_rel) if rel)
         print(f"public/data/ is up to date ({len(day_bundles)} day bundles + {overview_rel}{extras}).")
         return 0
 
     write_outputs(
-        catalog_text, overview_rel, overview_text, wind_rel, wind_text, tides_rel, tides_text, day_bundles
+        catalog_text,
+        overview_rel,
+        overview_text,
+        wind_rel,
+        wind_text,
+        tides_rel,
+        tides_text,
+        photos_rel,
+        photos_text,
+        day_bundles,
     )
     total_detail_kb = sum(len(t.encode("utf-8")) for t in day_bundles.values()) / 1024.0
     overview_kb = len(overview_text.encode("utf-8")) / 1024.0
     wind_kb = len(wind_text.encode("utf-8")) / 1024.0 if wind_text else 0.0
     tides_kb = len(tides_text.encode("utf-8")) / 1024.0 if tides_text else 0.0
+    photos_kb = len(photos_text.encode("utf-8")) / 1024.0 if photos_text else 0.0
     catalog_kb = len(catalog_text.encode("utf-8")) / 1024.0
     wind_msg = f", {wind_rel} ({wind_kb:.1f} KB)" if wind_rel else ""
     tides_msg = f", {tides_rel} ({tides_kb:.1f} KB)" if tides_rel else ""
+    photos_msg = f", {photos_rel} ({photos_kb:.1f} KB)" if photos_rel else ""
     print(
         f"Built {len(day_bundles)} day bundles ({total_detail_kb:.1f} KB total), "
-        f"{overview_rel} ({overview_kb:.1f} KB){wind_msg}{tides_msg}, and catalog.json ({catalog_kb:.1f} KB)."
+        f"{overview_rel} ({overview_kb:.1f} KB){wind_msg}{tides_msg}{photos_msg}, and catalog.json ({catalog_kb:.1f} KB)."
     )
     return 0
 

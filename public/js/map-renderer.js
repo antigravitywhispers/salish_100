@@ -25,6 +25,7 @@ import {
 } from "./tile-prefetch.js";
 import {
   computeSailFlipForTack,
+  isZenState,
   shouldShowPaddlingIcon,
   shouldShowPumpingIcon,
 } from "./timeline-engine.js";
@@ -193,6 +194,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
   const pastDaysGroup = L.layerGroup().addTo(map);
   const activeRouteGroup = L.layerGroup().addTo(map);
   const stopGroup = L.layerGroup().addTo(map);
+  const photoPinGroup = L.layerGroup().addTo(map);
   const markerGroup = L.layerGroup().addTo(map);
 
   /** @type {Map<string, { full: L.Polyline, progress: L.Polyline, tip: L.Polyline, builtCoords: Array, lastIndex: number, decoded: object | null }>} */
@@ -203,6 +205,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
 
   /** @type {Map<string, { marker: L.Marker, pillEl: HTMLElement | null, visible: boolean, lastLatLng: [number, number] | null }>} */
   const riderMarkers = new Map();
+
+  /** @type {Map<string, L.Marker>} bucketId -> camera pin marker */
+  const photoMarkers = new Map();
+  let highlightedPhotoId = null;
 
   let showFullRoutes = false;
   let pinNames = true;
@@ -503,6 +509,55 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     }
   }
 
+  function renderPhotoBuckets(buckets = [], { onSelectBucket } = {}) {
+    photoPinGroup.clearLayers();
+    photoMarkers.clear();
+    highlightedPhotoId = null;
+    if (!Array.isArray(buckets) || buckets.length === 0) return;
+
+    for (const bucket of buckets) {
+      if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+      const count = bucket.photos?.length ?? 1;
+      const countBadge =
+        count > 1 ? `<span class="photo-pin-count" aria-hidden="true">${count}</span>` : "";
+      const label =
+        count > 1
+          ? `Day ${bucket.dayNumber} trip photos (${count} in group)`
+          : `Day ${bucket.dayNumber} trip photo`;
+      const icon = L.divIcon({
+        className: "photo-marker-icon",
+        html: `<button type="button" class="photo-map-pin" data-bucket-id="${escapeHtml(bucket.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.5" r="3.2"/></svg>${countBadge}</button>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+      });
+      const marker = L.marker([bucket.lat, bucket.lon], {
+        icon,
+        zIndexOffset: 220,
+      });
+      marker.on("click", () => {
+        onSelectBucket?.(bucket);
+      });
+      photoPinGroup.addLayer(marker);
+      photoMarkers.set(bucket.id, marker);
+    }
+  }
+
+  function highlightPhotoBucket(bucketId = null) {
+    if (highlightedPhotoId && highlightedPhotoId !== bucketId) {
+      const prevMarker = photoMarkers.get(highlightedPhotoId);
+      const prevBtn = prevMarker?.getElement()?.querySelector(".photo-map-pin");
+      prevBtn?.classList.remove("is-active-photo");
+      prevMarker?.setZIndexOffset(220);
+    }
+    highlightedPhotoId = bucketId || null;
+    if (highlightedPhotoId) {
+      const nextMarker = photoMarkers.get(highlightedPhotoId);
+      const nextBtn = nextMarker?.getElement()?.querySelector(".photo-map-pin");
+      nextBtn?.classList.add("is-active-photo");
+      nextMarker?.setZIndexOffset(360);
+    }
+  }
+
   function clearPastDays() {
     pastDaysGroup.clearLayers();
     dayTrackLayers.clear();
@@ -682,7 +737,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
             markerRec.lastSailFlipped = sailFlipped;
           }
         }
-        const zen = Boolean(state.inGap);
+        const zen = isZenState(state);
         if (zen !== markerRec.lastZen) {
           surferEl?.classList.toggle("is-zen", zen);
           markerRec.lastZen = zen;
@@ -795,7 +850,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     iconType = normalized;
     for (const rec of riderMarkers.values()) {
       const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
-      const nextZen = Boolean(rec.lastState?.inGap);
+      const nextZen = isZenState(rec.lastState);
       const nextCheers = !nextZen && Boolean(rec.lastState?.finished && !rec.lastState?.active);
       const nextPaddling =
         !nextZen && !nextCheers && shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
@@ -1120,6 +1175,8 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     setBasemap,
     prewarmRouteTiles,
     renderHarborStops,
+    renderPhotoBuckets,
+    highlightPhotoBucket,
     clearActiveDayTracks,
     clearPastDays,
     setDayBackgroundRoute,

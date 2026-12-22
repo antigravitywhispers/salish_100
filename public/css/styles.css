@@ -304,7 +304,8 @@ button:disabled {
 .map-stage.has-open-popup .wind-gauge,
 .map-stage.has-open-popup .tide-gauge,
 .map-stage.has-open-popup .sun-dial,
-.map-stage.has-open-popup .closeup-dock {
+.map-stage.has-open-popup .closeup-dock,
+.map-stage.has-open-popup .photo-toast {
   opacity: 0;
   pointer-events: none;
 }
@@ -509,13 +510,13 @@ button:disabled {
 /* Desktop unified bottom-left vertical instrument stack: Wind -> Tide -> Sun */
 .map-instruments {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
+  left: 6px;
+  bottom: 8px;
   z-index: 435;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   pointer-events: none;
 }
 
@@ -532,7 +533,7 @@ button:disabled {
   --dial-muted: #b7c9d4;
 
   position: relative;
-  width: 194px;
+  width: 168px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1961,24 +1962,360 @@ button:disabled {
   }
 }
 
-/* Inter-day cinematic title card */
+/* Underway floating trip photo postcard (top-center corridor on desktop, below Sailors HUD on mobile) */
+.photo-toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 445;
+  margin: 0;
+  width: min(268px, calc(100% - 260px));
+  padding: 6px 6px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(10, 19, 27, 0.92);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56);
+  color: #f4efe4;
+  transform: translate(-50%, -10px) scale(0.95);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photo-toast[hidden] {
+  display: none;
+}
+
+.photo-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+:root[data-theme="light"] .photo-toast {
+  background: rgba(255, 254, 250, 0.96);
+  border-color: rgba(18, 38, 50, 0.22);
+  color: #142630;
+}
+
+.photo-toast-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(7, 15, 22, 0.72);
+  color: #ffffff;
+  font-size: 0.95rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.photo-toast-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #08121a;
+  cursor: zoom-in;
+}
+
+.photo-toast-img {
+  display: block;
+  width: 100%;
+  max-height: 186px;
+  object-fit: cover;
+}
+
+.photo-toast-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.photo-toast-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 217, 255, 0.18);
+  color: #6ce0ff;
+  font-size: 0.64rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.photo-toast-badge[hidden] {
+  display: none;
+}
+
+:root[data-theme="light"] .photo-toast-badge {
+  background: rgba(14, 111, 140, 0.14);
+  color: #0e6f8c;
+}
+
+/* Inter-day cinematic title card + flanking camp Polaroid collage */
 .day-title-card {
   position: absolute;
   inset: 0;
   z-index: 460;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 18px;
   background: radial-gradient(
     ellipse at center,
-    rgba(6, 14, 21, 0.82) 0%,
-    rgba(6, 14, 21, 0.62) 60%,
-    rgba(6, 14, 21, 0.36) 100%
+    rgba(6, 14, 21, 0.84) 0%,
+    rgba(6, 14, 21, 0.68) 60%,
+    rgba(6, 14, 21, 0.44) 100%
   );
   backdrop-filter: blur(4px);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.24s ease;
+}
+
+.day-title-card.has-camp-photos {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px) minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: 14px;
+}
+
+.title-card-photos {
+  display: none;
+}
+
+.day-title-card.has-camp-photos .title-card-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: 10px;
+  width: 100%;
+  max-height: 100%;
+  pointer-events: none;
+}
+
+.camp-polaroid {
+  --tilt: 0deg;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: clamp(92px, 10.4vw, 120px);
+  padding: 4px 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 7px;
+  background: #f9f6ee;
+  color: #1c2b35;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.56);
+  cursor: zoom-in;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(14px) scale(0.76) rotate(var(--tilt));
+  transition:
+    opacity 320ms ease,
+    transform 380ms cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+.camp-polaroid.is-popped {
+  opacity: 1;
+  transform: translateY(0) scale(1) rotate(var(--tilt));
+}
+
+.camp-polaroid:hover {
+  z-index: 3;
+  transform: translateY(-2px) scale(1.06) rotate(0deg);
+}
+
+.camp-polaroid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #10202b;
+}
+
+.camp-polaroid-cap {
+  margin-top: 4px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.01em;
+  color: #273a46;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clickable camera map markers along route */
+.photo-marker-icon {
+  border: 0;
+  background: transparent;
+}
+
+.photo-map-pin {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  border-radius: 999px;
+  background: rgba(11, 22, 32, 0.86);
+  color: #ffe394;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.photo-map-pin:hover,
+.photo-map-pin.is-active-photo {
+  background: #0e6f8c;
+  color: #ffffff;
+  transform: scale(1.22);
+  box-shadow: 0 0 0 4px rgba(56, 217, 255, 0.42), 0 3px 10px rgba(0, 0, 0, 0.65);
+}
+
+.photo-map-pin svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.photo-pin-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #ff6b35;
+  color: #ffffff;
+  font-size: 0.54rem;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+}
+
+/* Full-screen trip photo Lightbox viewer */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.photo-lightbox[hidden] {
+  display: none;
+}
+
+.photo-lightbox.is-open {
+  opacity: 1;
+}
+
+.lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 10, 16, 0.88);
+  backdrop-filter: blur(6px);
+}
+
+.lightbox-shell {
+  position: relative;
+  z-index: 1;
+  max-width: min(92vw, 980px);
+  max-height: 90vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.lightbox-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.lightbox-img {
+  display: block;
+  max-width: min(82vw, 860px);
+  max-height: 78vh;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.72);
+  background: #08121a;
+}
+
+.lightbox-caption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(11, 20, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f3efe6;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.lightbox-sub {
+  color: #8ccae0;
+  font-size: 0.72rem;
+}
+
+.lightbox-sub:empty {
+  display: none;
+}
+
+.lightbox-btn {
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(11, 20, 28, 0.86);
+  color: #ffffff;
+  font-size: 1.35rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lightbox-btn[hidden] {
+  display: none;
+}
+
+.lightbox-btn:hover {
+  background: #0e6f8c;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  z-index: 2;
 }
 
 .day-title-card[hidden] {
@@ -2067,67 +2404,67 @@ button:disabled {
 }
 
 @media (max-height: 620px) {
-  /* Keep Wind, Tide, and Sun aligned bottom-left right of +/- and below the leg banner */
+  /* Keep Wind, Tide, and Sun flush to bottom-left edge and strictly below the +/- zoom buttons */
   .map-instruments {
-    left: 54px;
+    left: 6px;
     top: auto;
-    bottom: 8px;
-    gap: 3px;
+    bottom: 4px;
+    gap: 2px;
   }
 
   .sun-dial {
-    width: 130px;
+    width: 112px;
   }
 
   .sun-dial-readout {
     padding: 1px 6px 2px;
-    font-size: 0.6rem;
+    font-size: 0.58rem;
   }
 
   .wind-gauge,
   .tide-gauge {
-    min-width: 98px;
-    max-width: 146px;
+    min-width: 96px;
+    max-width: 132px;
   }
 
   .wind-gauge-svg,
   .tide-gauge-svg {
-    width: 48px;
-    height: 48px;
+    width: 42px;
+    height: 42px;
   }
 
   .wind-gauge-readout,
   .tide-gauge-readout {
     margin-top: -5px;
     padding: 1px 6px 2px;
-    line-height: 1.15;
+    line-height: 1.12;
   }
 
   .wind-gauge-speed,
   .tide-gauge-speed {
-    font-size: 0.65rem;
+    font-size: 0.62rem;
   }
 
   .wind-gauge-dir,
   .tide-gauge-dir {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
   }
 
   .wind-gauge-gust,
   .tide-gauge-phase {
-    font-size: 0.52rem;
+    font-size: 0.5rem;
   }
 
   .wind-gauge-meta,
   .tide-gauge-meta {
-    max-width: 128px;
+    max-width: 120px;
   }
 
   .wind-gauge-station,
   .wind-gauge-dist,
   .tide-gauge-station,
   .tide-gauge-dist {
-    font-size: 0.51rem;
+    font-size: 0.49rem;
   }
 
   .hr-card {
@@ -2162,6 +2499,20 @@ button:disabled {
 
   .title-card-inner {
     padding: 14px 22px 12px;
+  }
+
+  .photo-toast {
+    top: 8px;
+    width: min(220px, calc(100% - 260px));
+  }
+
+  .photo-toast-img {
+    max-height: 120px;
+  }
+
+  .camp-polaroid {
+    width: clamp(72px, 8.6vw, 94px);
+    padding: 3px 3px 4px;
   }
 }
 
@@ -2837,6 +3188,13 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .photo-toast,
+  .camp-polaroid,
+  .photo-lightbox,
+  .photo-map-pin {
+    transition: none;
+  }
+
   .rider-pin-surfer.is-paddling .sup-body,
   .rider-pin-surfer.is-paddling .sup-paddle,
   .rider-pin-surfer.is-paddling .paddle-splash,
@@ -3050,34 +3408,49 @@ button:disabled {
     height: 48px;
   }
 
+  /* Unified bottom-left vertical gauge stack (Wind -> Tide -> Sun) matching desktop */
   .map-instruments {
+    position: absolute;
+    left: 6px;
+    bottom: 10px;
+    top: auto;
+    z-index: 435;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+
+  .left-gauges {
     display: contents;
   }
 
   .sun-dial {
-    position: absolute;
+    position: relative;
     left: auto;
-    right: 8px;
-    width: 152px;
-    bottom: 22px;
-    z-index: 435;
+    right: auto;
+    bottom: auto;
+    width: 126px;
   }
 
   .sun-dial-readout {
-    padding: 2px 8px;
-    font-size: 0.63rem;
+    padding: 2px 7px;
+    font-size: 0.61rem;
   }
 
-  /* Dock mobile portraits neatly at bottom-left opposite the bottom-right Sun Dial */
+  /* Vertically stack sailor camera views along bottom-right to maximize central water space */
   .closeup-dock {
-    left: 8px;
-    right: auto;
+    left: auto;
+    right: 8px;
     bottom: 22px;
-    gap: 4px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
   }
 
   .closeup-card {
-    width: 72px;
+    width: 74px;
     padding: 2px 2px 3px;
     border-radius: 8px;
   }
@@ -3100,28 +3473,16 @@ button:disabled {
     height: 5px;
   }
 
-  .left-gauges {
-    position: absolute;
-    left: 8px;
-    top: 82px;
-    z-index: 435;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
-    pointer-events: none;
-  }
-
   .wind-gauge,
   .tide-gauge {
-    min-width: 90px;
-    max-width: 118px;
+    min-width: 96px;
+    max-width: 122px;
   }
 
   .wind-gauge-svg,
   .tide-gauge-svg {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
   }
 
   .wind-gauge-readout,
@@ -3131,32 +3492,72 @@ button:disabled {
 
   .wind-gauge-speed,
   .tide-gauge-speed {
-    font-size: 0.66rem;
+    font-size: 0.65rem;
   }
 
   .wind-gauge-dir,
   .tide-gauge-dir {
-    font-size: 0.62rem;
+    font-size: 0.61rem;
   }
 
   .tide-gauge-phase {
-    font-size: 0.54rem;
+    font-size: 0.53rem;
   }
 
   .wind-gauge-meta,
   .tide-gauge-meta {
-    max-width: 106px;
+    max-width: 108px;
   }
 
   .wind-gauge-station,
   .wind-gauge-dist,
   .tide-gauge-station,
   .tide-gauge-dist {
-    font-size: 0.53rem;
+    font-size: 0.52rem;
   }
 
   .title-card-inner {
-    padding: 18px 20px 15px;
+    padding: 14px 18px 11px;
+  }
+
+  .photo-toast {
+    top: 52px;
+    right: 8px;
+    left: auto;
+    width: min(198px, 55vw);
+    transform: translateY(-8px) scale(0.95);
+  }
+
+  .photo-toast.is-visible {
+    transform: translateY(0) scale(1);
+  }
+
+  .photo-toast-img {
+    max-height: 128px;
+  }
+
+  .day-title-card.has-camp-photos {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .day-title-card.has-camp-photos .title-card-photos {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 6px;
+  }
+
+  .camp-polaroid {
+    width: clamp(62px, 18.2vw, 74px);
+    flex: 0 0 auto;
+    padding: 3px 3px 4px;
+  }
+
+  .camp-polaroid-cap {
+    font-size: 0.5rem;
   }
 
   .transport-bar {

@@ -4,6 +4,7 @@
  */
 
 import { decodeDeltaTrack } from "./track-codec.js";
+import { buildPhotoTimeline } from "./photo-engine.js";
 import { decodeTideBundle } from "./tide-engine.js";
 import { decodeWindBundle } from "./wind-engine.js";
 
@@ -16,6 +17,8 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
   let windPromise = null;
   let tidesCache = null;
   let tidesPromise = null;
+  let photosCache = null;
+  let photosPromise = null;
   const dayCache = new Map();
   const dayPromises = new Map();
 
@@ -184,6 +187,27 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
     return tidesCache;
   }
 
+  async function loadPhotos(catalog) {
+    if (!catalog?.photosFile) return null;
+    if (photosCache) return photosCache;
+    if (!photosPromise) {
+      photosPromise = fetchJson(catalog.photosFile)
+        .then((raw) => {
+          photosCache = buildPhotoTimeline(raw, catalog.days || []);
+          return photosCache;
+        })
+        .catch(() => {
+          photosPromise = null;
+          return null;
+        });
+    }
+    return photosPromise;
+  }
+
+  function getCachedPhotos() {
+    return photosCache;
+  }
+
   return {
     loadCatalog,
     loadOverview,
@@ -191,6 +215,8 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
     getCachedWind,
     loadTides,
     getCachedTides,
+    loadPhotos,
+    getCachedPhotos,
     loadDay,
     getCachedDay,
     prefetchAllDays,

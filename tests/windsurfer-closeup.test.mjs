@@ -113,6 +113,30 @@ test("computeCloseupState activates zen pose during Break (inGap) state", () => 
   assert.equal(onBreak.sweatDrops, 0);
   assert.equal(onBreak.sprayOpacity, 0);
   assert.ok(onBreak.breathSec >= 3.2, `expected slow meditative breath, got ${onBreak.breathSec}s`);
+
+  // Short (<5 min) gap suppresses Zen pose; >=5 min enables it
+  const shortBreak = computeCloseupState({ speedKt: 0, active: true, inGap: true, gapDurationSec: 240 });
+  assert.equal(shortBreak.zen, false);
+  const longBreak = computeCloseupState({ speedKt: 0, active: true, inGap: true, gapDurationSec: 300 });
+  assert.equal(longBreak.zen, true);
+
+  // Short (<5 min) slow spell suppresses paddling pose; >=5 min enables it
+  const shortPad = computeCloseupState({
+    speedKt: 1.5,
+    active: true,
+    bearingDeg: 80,
+    windFlowDeg: 0,
+    paddlingDurationSec: 240,
+  });
+  assert.equal(shortPad.paddling, false);
+  const longPad = computeCloseupState({
+    speedKt: 1.5,
+    active: true,
+    bearingDeg: 80,
+    windFlowDeg: 0,
+    paddlingDurationSec: 300,
+  });
+  assert.equal(longPad.paddling, true);
 });
 
 // Intent: verify Finished state activates post-leg beer drinking & cheering celebration instead of blank "Ready".

@@ -9,6 +9,7 @@
 
 import {
   PADDLING_SPEED_THRESHOLD_KT,
+  SUSTAINED_ANIMATION_MIN_SECONDS,
   isPaddlingSpeed,
   isSailingDownwind,
 } from "./timeline-engine.js";
@@ -100,6 +101,8 @@ export function computeCloseupState({
   hrBpm = null,
   active = false,
   inGap = false,
+  gapDurationSec = null,
+  paddlingDurationSec = null,
   finished = false,
   bearingDeg = null,
   windFlowDeg = null,
@@ -111,10 +114,15 @@ export function computeCloseupState({
   let mood = "chill";
   let moodLabel = "Ready";
   const downwind = Boolean(active && !inGap && isSailingDownwind(bearingDeg, windFlowDeg));
-  const zen = Boolean(inGap);
+  const zenSustained =
+    !Number.isFinite(gapDurationSec) || gapDurationSec >= SUSTAINED_ANIMATION_MIN_SECONDS;
+  const zen = Boolean(inGap && zenSustained);
   const celebrating = Boolean(!active && !inGap && finished);
   const slowSpeed = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed));
-  const paddling = Boolean(slowSpeed && !downwind);
+  const paddlingSustained =
+    !Number.isFinite(paddlingDurationSec) ||
+    paddlingDurationSec >= SUSTAINED_ANIMATION_MIN_SECONDS;
+  const paddling = Boolean(slowSpeed && !downwind && paddlingSustained);
   const pumping = Boolean(slowSpeed && downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
@@ -1049,6 +1057,8 @@ export function renderWindsurferCloseups(
       hrBpm: item.hrBpm,
       active: item.active,
       inGap: item.inGap,
+      gapDurationSec: item.gapDurationSec,
+      paddlingDurationSec: item.paddlingDurationSec,
       finished: item.finished,
       bearingDeg: item.bearingDeg,
       windFlowDeg: item.windFlowDeg,

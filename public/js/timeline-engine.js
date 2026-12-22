@@ -196,6 +196,7 @@ export function findTrackState(decoded, targetEpoch) {
       started: false,
       finished: false,
       inGap: false,
+      gapDurationSec: 0,
       active: false,
     };
   }
@@ -215,6 +216,7 @@ export function findTrackState(decoded, targetEpoch) {
       started: true,
       finished: true,
       inGap: false,
+      gapDurationSec: 0,
       active: false,
     };
   }
@@ -278,6 +280,7 @@ export function findTrackState(decoded, targetEpoch) {
     started: true,
     finished: false,
     inGap,
+    gapDurationSec: inGap ? dt : 0,
     active: true,
   };
 }
@@ -322,6 +325,7 @@ export const MPH_PER_KNOT = 1.150779448;
 export const PADDLING_SPEED_THRESHOLD_MPH = 2.5;
 export const PADDLING_SPEED_THRESHOLD_KT = PADDLING_SPEED_THRESHOLD_MPH / MPH_PER_KNOT;
 export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 50;
+export const SUSTAINED_ANIMATION_MIN_SECONDS = 300; // Require >= 5 minutes before triggering paddling or zen animations
 export const TACK_HYSTERESIS_DEG = 10;
 
 export function signedAngleDiffDeg(aDeg, bDeg) {
@@ -346,12 +350,82 @@ export function isPaddlingSpeed(speedKt) {
   return Number.isFinite(speedKt) && speedKt * MPH_PER_KNOT <= PADDLING_SPEED_THRESHOLD_MPH + 1e-9;
 }
 
-export function isPaddlingState(trackState, windFlowDeg = null) {
+export function isZenState(trackState, minSeconds = SUSTAINED_ANIMATION_MIN_SECONDS) {
+  if (!trackState || !trackState.inGap) return false;
+  if (Number.isFinite(trackState.gapDurationSec)) {
+    return trackState.gapDurationSec >= minSeconds;
+  }
+  return true;
+}
+
+export function isPaddlingState(
+  trackState,
+  windFlowDeg = null,
+  minSeconds = SUSTAINED_ANIMATION_MIN_SECONDS,
+) {
   if (!trackState || !trackState.active || trackState.inGap) return false;
   const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
   if (!isPaddlingSpeed(speed)) return false;
   if (isSailingDownwind(trackState.bearingDeg, windFlowDeg)) return false;
+  if (Number.isFinite(trackState.paddlingDurationSec)) {
+    return trackState.paddlingDurationSec >= minSeconds;
+  }
   return true;
+}
+
+/**
+ * Measure the contiguous duration (in seconds) of the paddling condition spanning `trackState`
+ * along a decoded track, scanning backward and forward up to `maxNeedSec` (default 5 minutes).
+ * Scrub-safe and playback-speed independent: returns >= 300 s if and only if paddling holds
+ * continuously for at least 5 minutes across the current segment.
+ */
+export function computePaddlingRunSeconds(
+  decoded,
+  trackState,
+  windFlowDeg = null,
+  maxNeedSec = SUSTAINED_ANIMATION_MIN_SECONDS,
+) {
+  if (!decoded || !trackState || !trackState.active || trackState.inGap) return 0;
+  const curSpeed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
+  if (!isPaddlingSpeed(curSpeed) || isSailingDownwind(trackState.bearingDeg, windFlowDeg)) {
+    return 0;
+  }
+
+  const { count, lats, lons, times, cumDistM, speedsKt, avgSpeedsKt } = decoded;
+  if (!count || count < 2) return 0;
+  const avgSrc = avgSpeedsKt ?? speedsKt;
+  const baseIdx = Math.max(0, Math.min(count - 2, trackState.index ?? 0));
+
+  const isSegPaddling = (segIdx) => {
+    const dt = times[segIdx + 1] - times[segIdx];
+    if (dt <= 0 || dt > GAP_THRESHOLD_SECONDS) return false;
+    const segSpeed = 0.5 * (avgSrc[segIdx] + avgSrc[segIdx + 1]);
+    if (!isPaddlingSpeed(segSpeed)) return false;
+    if (Number.isFinite(windFlowDeg)) {
+      const segM = cumDistM[segIdx + 1] - cumDistM[segIdx];
+      if (segM > 1) {
+        const segBearing = bearingDegrees(lats[segIdx], lons[segIdx], lats[segIdx + 1], lons[segIdx + 1]);
+        if (isSailingDownwind(segBearing, windFlowDeg)) return false;
+      }
+    }
+    return true;
+  };
+
+  let leftSeg = baseIdx;
+  let rightSeg = baseIdx;
+  let runStart = times[leftSeg];
+  let runEnd = times[rightSeg + 1];
+
+  while (runEnd - runStart < maxNeedSec && leftSeg > 0 && isSegPaddling(leftSeg - 1)) {
+    leftSeg -= 1;
+    runStart = times[leftSeg];
+  }
+  while (runEnd - runStart < maxNeedSec && rightSeg + 1 < count - 1 && isSegPaddling(rightSeg + 1)) {
+    rightSeg += 1;
+    runEnd = times[rightSeg + 1];
+  }
+
+  return Math.max(0, runEnd - runStart);
 }
 
 /**

@@ -5,6 +5,11 @@
 
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
+import {
+  findCrossedPhotoBucket,
+  findUpcomingPhotoBuckets,
+  pickRandomPhotoFromBucket,
+} from "./photo-engine.js";
 import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
 import { sampleFleetCurrent } from "./tide-engine.js";
 import { sampleFleetWind } from "./wind-engine.js";
@@ -14,12 +19,14 @@ import {
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
   computeLegProgress,
+  computePaddlingRunSeconds,
   findChapterAtTime,
   findTrackState,
   formatDuration,
   formatPacificClock,
   formatSignedDuration,
   formatSpeedLabel,
+  isPaddlingState,
   sliderValueToSpeed,
   speedToSliderValue,
   timelineToTrackEpoch,
@@ -41,6 +48,7 @@ const LEGACY_STORY_STORAGE_KEY = "salish-story-overlay";
 const SUN_DIAL_STORAGE_KEY = "salish-sun-dial";
 const DAY_TITLES_STORAGE_KEY = "salish-day-titles";
 const TITLE_CARD_WAIT_STORAGE_KEY = "salish-title-card-wait";
+const PHOTOS_STORAGE_KEY = "salish-trip-photos";
 const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const TIDE_OVERLAY_STORAGE_KEY = "salish-tide-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
@@ -52,6 +60,9 @@ const LABEL_SPEED_STORAGE_KEY = "salish-label-speed";
 const HR_RIDERS_STORAGE_KEY = "salish-hr-riders";
 const OPENING_TITLE_CARD_MS = 2300;
 const INTER_DAY_TITLE_CARD_MS = 3700;
+const UNDERWAY_PHOTO_DISPLAY_MS = 4500;
+const UNDERWAY_PHOTO_COOLDOWN_MS = 1600;
+const CAMP_PHOTO_STAGGER_MS = 460;
 
 const dom = {
   metaThemeColor: document.querySelector("#meta-theme-color"),
@@ -92,12 +103,28 @@ const dom = {
   tideGaugeStation: document.querySelector("#tide-gauge-station"),
   tideGaugeDist: document.querySelector("#tide-gauge-dist"),
   closeupDock: document.querySelector("#closeup-dock"),
+  photoToast: document.querySelector("#photo-toast"),
+  photoToastClose: document.querySelector("#photo-toast-close"),
+  photoToastBtn: document.querySelector("#photo-toast-btn"),
+  photoToastImg: document.querySelector("#photo-toast-img"),
+  photoToastMeta: document.querySelector("#photo-toast-meta"),
+  photoToastBadge: document.querySelector("#photo-toast-badge"),
   dayTitleCard: document.querySelector("#day-title-card"),
+  titleCardPhotosA: document.querySelector("#title-card-photos-a"),
+  titleCardPhotosB: document.querySelector("#title-card-photos-b"),
   titleCardEyebrow: document.querySelector("#title-card-eyebrow"),
   titleCardDay: document.querySelector("#title-card-day"),
   titleCardRoute: document.querySelector("#title-card-route"),
   titleCardMeta: document.querySelector("#title-card-meta"),
   titleCardHint: document.querySelector("#title-card-hint"),
+  photoLightbox: document.querySelector("#photo-lightbox"),
+  lightboxBackdrop: document.querySelector("#lightbox-backdrop"),
+  lightboxClose: document.querySelector("#lightbox-close"),
+  lightboxPrev: document.querySelector("#lightbox-prev"),
+  lightboxNext: document.querySelector("#lightbox-next"),
+  lightboxImg: document.querySelector("#lightbox-img"),
+  lightboxTitle: document.querySelector("#lightbox-title"),
+  lightboxSub: document.querySelector("#lightbox-sub"),
   statusToast: document.querySelector("#status-toast"),
   btnPlay: document.querySelector("#btn-play"),
   btnReset: document.querySelector("#btn-reset"),
@@ -130,6 +157,7 @@ const dom = {
   optDayTitles: document.querySelector("#opt-day-titles"),
   titleCardPauseRow: document.querySelector("#title-card-pause-row"),
   optTitleCardWait: document.querySelector("#opt-title-card-wait"),
+  optPhotos: document.querySelector("#opt-photos"),
   optCloseup: document.querySelector("#opt-closeup"),
   closeupStyleRow: document.querySelector("#closeup-style-row"),
   closeupStyleSelect: document.querySelector("#closeup-style-select"),
@@ -160,12 +188,27 @@ const state = {
   tideOverlayEnabled: true,
   dayTitlesEnabled: true,
   titleCardWaitForClick: false,
+  photosEnabled: true,
   closeupEnabled: true,
   closeupStyle: "action-real",
   lastSunPhase: "morning",
   lastTargetPositions: [],
   windBundle: null,
   tideBundle: null,
+  photoTimeline: null,
+  shownPhotoBuckets: new Set(),
+  preloadedPhotoUrls: new Set(),
+  lastPhotoDayId: null,
+  lastPhotoEpoch: null,
+  photoToastTimer: 0,
+  photoToastHovered: false,
+  lastAutoPhotoAt: 0,
+  activeToastBucket: null,
+  activeToastPhoto: null,
+  titleCardPhotoTimers: [],
+  lightboxList: [],
+  lightboxIndex: 0,
+  wasPlayingBeforeLightbox: false,
   titleCardActive: false,
   titleCardTimer: 0,
   titleCardFadeTimer: 0,
@@ -459,6 +502,7 @@ function syncControlsFromState() {
   if (dom.optDayTitles) dom.optDayTitles.checked = state.dayTitlesEnabled;
   if (dom.titleCardPauseRow) dom.titleCardPauseRow.hidden = !state.dayTitlesEnabled;
   if (dom.optTitleCardWait) dom.optTitleCardWait.checked = state.titleCardWaitForClick;
+  if (dom.optPhotos) dom.optPhotos.checked = state.photosEnabled;
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
   if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
@@ -609,6 +653,232 @@ function updateWindGauge(epochSeconds, positions) {
   );
 }
 
+function preloadPhotoUrl(url) {
+  if (!url || state.preloadedPhotoUrls.has(url)) return;
+  state.preloadedPhotoUrls.add(url);
+  const img = new Image();
+  img.decoding = "async";
+  img.src = url;
+}
+
+function resetPhotoTracking() {
+  state.shownPhotoBuckets.clear();
+  state.lastPhotoDayId = null;
+  state.lastPhotoEpoch = null;
+}
+
+function dismissPhotoToast() {
+  if (state.photoToastTimer) {
+    clearTimeout(state.photoToastTimer);
+    state.photoToastTimer = 0;
+  }
+  state.activeToastBucket = null;
+  state.activeToastPhoto = null;
+  renderer?.highlightPhotoBucket(null);
+  if (dom.photoToast) {
+    dom.photoToast.classList.remove("is-visible");
+    dom.photoToast.hidden = true;
+  }
+}
+
+function schedulePhotoToastDismiss(delayMs = UNDERWAY_PHOTO_DISPLAY_MS) {
+  if (state.photoToastTimer) {
+    clearTimeout(state.photoToastTimer);
+    state.photoToastTimer = 0;
+  }
+  state.photoToastTimer = setTimeout(() => {
+    state.photoToastTimer = 0;
+    if (state.photoToastHovered) {
+      schedulePhotoToastDismiss(1200);
+      return;
+    }
+    dismissPhotoToast();
+  }, delayMs);
+}
+
+function showUnderwayPhotoToast(bucket, pick) {
+  if (!dom.photoToast || !bucket || !pick?.photo) return;
+  const { photo, bucketSize } = pick;
+  state.activeToastBucket = bucket;
+  state.activeToastPhoto = photo;
+  state.lastAutoPhotoAt = performance.now();
+
+  const timeText = formatPacificClock(photo.epoch, true);
+  if (dom.photoToastImg) {
+    dom.photoToastImg.src = photo.url;
+    dom.photoToastImg.alt = `Day ${photo.dayNumber} photo at ${timeText}`;
+  }
+  if (dom.photoToastMeta) {
+    dom.photoToastMeta.textContent = `Day ${photo.dayNumber} · ${timeText}`;
+  }
+  if (dom.photoToastBadge) {
+    if (bucketSize > 1) {
+      dom.photoToastBadge.textContent = `1 of ${bucketSize}`;
+      dom.photoToastBadge.hidden = false;
+    } else {
+      dom.photoToastBadge.hidden = true;
+    }
+  }
+  dom.photoToast.hidden = false;
+  requestAnimationFrame(() => {
+    if (dom.photoToast && !dom.photoToast.hidden) {
+      dom.photoToast.classList.add("is-visible");
+    }
+  });
+  renderer?.highlightPhotoBucket(bucket.id);
+  schedulePhotoToastDismiss(UNDERWAY_PHOTO_DISPLAY_MS);
+}
+
+function renderActivePhotoPins(dayId) {
+  if (!renderer) return;
+  if (!state.photosEnabled || !state.photoTimeline || !dayId) {
+    renderer.renderPhotoBuckets([]);
+    return;
+  }
+  const buckets = state.photoTimeline.underwayBucketsByDay.get(dayId) ?? [];
+  renderer.renderPhotoBuckets(buckets, {
+    onSelectBucket: (bucket) => {
+      openPhotoLightbox(bucket.photos, 0);
+    },
+  });
+}
+
+function setPhotosEnabled(enabled, { persist = true } = {}) {
+  state.photosEnabled = Boolean(enabled);
+  if (dom.optPhotos) dom.optPhotos.checked = state.photosEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(PHOTOS_STORAGE_KEY, state.photosEnabled ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  if (!state.photosEnabled) {
+    dismissPhotoToast();
+    clearTitleCardPhotos();
+    renderer?.renderPhotoBuckets([]);
+  } else {
+    const activeDayId =
+      state.activeDay === "all"
+        ? (state.currentAllDaysChapterId ?? state.chapters[0]?.id)
+        : state.activeDay;
+    renderActivePhotoPins(activeDayId);
+  }
+}
+
+function maybeTriggerUnderwayPhoto(dayId, epochSeconds) {
+  if (!state.photosEnabled || !state.photoTimeline || !dayId || !Number.isFinite(epochSeconds)) {
+    return;
+  }
+  const buckets = state.photoTimeline.underwayBucketsByDay.get(dayId) ?? [];
+  if (buckets.length === 0) return;
+
+  // Quietly preload the next 2 underway photo buckets ahead of the fleet
+  for (const upcoming of findUpcomingPhotoBuckets(buckets, epochSeconds, 2)) {
+    for (const p of upcoming.photos) preloadPhotoUrl(p.url);
+  }
+
+  const prevDayId = state.lastPhotoDayId;
+  const prevEpoch = state.lastPhotoEpoch;
+  state.lastPhotoDayId = dayId;
+  state.lastPhotoEpoch = epochSeconds;
+
+  if (!state.playing || state.titleCardActive) return;
+  if (prevDayId !== dayId || !Number.isFinite(prevEpoch) || epochSeconds <= prevEpoch) return;
+
+  const crossed = findCrossedPhotoBucket(buckets, prevEpoch, epochSeconds, state.shownPhotoBuckets);
+  if (!crossed) return;
+
+  state.shownPhotoBuckets.add(crossed.id);
+  const now = performance.now();
+  // Avoid rapid photo strobing during extreme 2000x-5000x playback
+  if (!dom.photoToast.hidden && now - state.lastAutoPhotoAt < UNDERWAY_PHOTO_COOLDOWN_MS) {
+    return;
+  }
+  const pick = pickRandomPhotoFromBucket(crossed);
+  if (pick) showUnderwayPhotoToast(crossed, pick);
+}
+
+function clearTitleCardPhotos() {
+  for (const tid of state.titleCardPhotoTimers) clearTimeout(tid);
+  state.titleCardPhotoTimers = [];
+  dom.titleCardPhotosA?.replaceChildren();
+  dom.titleCardPhotosB?.replaceChildren();
+  dom.dayTitleCard?.classList.remove("has-camp-photos");
+}
+
+function renderLightboxCurrent() {
+  const photo = state.lightboxList[state.lightboxIndex];
+  if (!photo || !dom.photoLightbox) return;
+  const timeText = formatPacificClock(photo.epoch, true);
+  const phaseTag =
+    photo.phase === "camp" ? "Camp" : photo.phase === "launch" ? "Launch" : "Underway";
+  if (dom.lightboxImg) {
+    dom.lightboxImg.src = photo.url;
+    dom.lightboxImg.alt = `Day ${photo.dayNumber} ${phaseTag.toLowerCase()} photo at ${timeText}`;
+  }
+  if (dom.lightboxTitle) {
+    dom.lightboxTitle.textContent = `Day ${photo.dayNumber} · ${phaseTag} · ${timeText}`;
+  }
+  if (dom.lightboxSub) {
+    dom.lightboxSub.textContent =
+      state.lightboxList.length > 1
+        ? `Photo ${state.lightboxIndex + 1} of ${state.lightboxList.length}`
+        : "";
+  }
+  const hasMultiple = state.lightboxList.length > 1;
+  if (dom.lightboxPrev) dom.lightboxPrev.hidden = !hasMultiple;
+  if (dom.lightboxNext) dom.lightboxNext.hidden = !hasMultiple;
+}
+
+function openPhotoLightbox(photos, startIndex = 0) {
+  if (!dom.photoLightbox || !Array.isArray(photos) || photos.length === 0) return;
+  state.wasPlayingBeforeLightbox = state.playing && !state.titleCardActive;
+  if (state.playing && !state.titleCardActive) {
+    // Pause animation loop cleanly without dismissing an open Day Title Card
+    state.playing = false;
+    if (state.frameId) cancelAnimationFrame(state.frameId);
+    state.frameId = 0;
+    state.lastFrameAt = null;
+    dom.btnPlay.textContent = "Play";
+  }
+  if (state.titleCardActive && state.titleCardTimer) {
+    clearTimeout(state.titleCardTimer);
+    state.titleCardTimer = 0;
+  }
+  dismissPhotoToast();
+  state.lightboxList = photos;
+  state.lightboxIndex = Math.max(0, Math.min(photos.length - 1, startIndex));
+  renderLightboxCurrent();
+  dom.photoLightbox.hidden = false;
+  requestAnimationFrame(() => {
+    dom.photoLightbox?.classList.add("is-open");
+    dom.lightboxClose?.focus();
+  });
+}
+
+function closePhotoLightbox() {
+  if (!dom.photoLightbox || dom.photoLightbox.hidden) return;
+  dom.photoLightbox.classList.remove("is-open");
+  dom.photoLightbox.hidden = true;
+  if (state.titleCardActive && !state.titleCardWaitForClick && !state.titleCardTimer) {
+    state.titleCardTimer = setTimeout(() => {
+      state.titleCardTimer = 0;
+      dismissDayTitleCard({ resume: state.playing, immediate: false });
+    }, OPENING_TITLE_CARD_MS);
+  } else if (state.wasPlayingBeforeLightbox) {
+    state.wasPlayingBeforeLightbox = false;
+    play();
+  }
+}
+
+function stepLightbox(delta) {
+  if (!state.lightboxList || state.lightboxList.length <= 1) return;
+  const n = state.lightboxList.length;
+  state.lightboxIndex = (state.lightboxIndex + delta + n) % n;
+  renderLightboxCurrent();
+}
+
 function dismissDayTitleCard({ resume = false, immediate = false } = {}) {
   if (state.titleCardTimer) {
     clearTimeout(state.titleCardTimer);
@@ -618,6 +888,7 @@ function dismissDayTitleCard({ resume = false, immediate = false } = {}) {
     clearTimeout(state.titleCardFadeTimer);
     state.titleCardFadeTimer = 0;
   }
+  clearTitleCardPhotos();
   const wasActive = state.titleCardActive;
   state.titleCardActive = false;
 
@@ -684,6 +955,43 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
       : "Click to continue";
   }
 
+  // Pop up camp / pre-launch photos one by one around the Day Title Card
+  clearTitleCardPhotos();
+  dismissPhotoToast();
+  const campPhotos =
+    state.photosEnabled && state.photoTimeline
+      ? (state.photoTimeline.campPhotosByDay.get(dayMeta.id) ?? [])
+      : [];
+  if (campPhotos.length > 0 && dom.titleCardPhotosA && dom.titleCardPhotosB) {
+    dom.dayTitleCard.classList.add("has-camp-photos");
+    const tilts = [-4.5, 3.8, -2.6, 4.2, -3.5, 2.8, -4.0, 3.4, -2.2];
+    campPhotos.forEach((photo, idx) => {
+      preloadPhotoUrl(photo.url);
+      const fig = document.createElement("button");
+      fig.type = "button";
+      fig.className = "camp-polaroid";
+      fig.style.setProperty("--tilt", `${tilts[idx % tilts.length]}deg`);
+      fig.dataset.photoId = photo.id;
+      const shortTime = formatPacificClock(photo.epoch, true).replace(/\s+[A-Z]{2,4}$/, "");
+      const capText = `${photo.phase === "launch" ? "Morning" : "Camp"} · ${shortTime}`;
+      fig.setAttribute("aria-label", `View ${capText} photo`);
+      fig.innerHTML = `
+        <img src="${photo.url}" alt="${capText}" decoding="async">
+        <span class="camp-polaroid-cap">${capText}</span>
+      `;
+      fig.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openPhotoLightbox(campPhotos, idx);
+      });
+      const host = idx % 2 === 0 ? dom.titleCardPhotosA : dom.titleCardPhotosB;
+      host.append(fig);
+      const tid = setTimeout(() => {
+        fig.classList.add("is-popped");
+      }, 240 + idx * CAMP_PHOTO_STAGGER_MS);
+      state.titleCardPhotoTimers.push(tid);
+    });
+  }
+
   state.titleCardActive = true;
   dom.dayTitleCard.hidden = false;
   // Trigger CSS fade-in on next frame
@@ -694,10 +1002,14 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
   });
 
   if (!state.titleCardWaitForClick) {
+    const effectiveMs =
+      campPhotos.length > 0
+        ? Math.min(7800, Math.max(durationMs, 240 + campPhotos.length * CAMP_PHOTO_STAGGER_MS + 2200))
+        : durationMs;
     state.titleCardTimer = setTimeout(() => {
       state.titleCardTimer = 0;
       dismissDayTitleCard({ resume: state.playing, immediate: false });
-    }, durationMs);
+    }, effectiveMs);
   }
   return true;
 }
@@ -719,6 +1031,7 @@ function play() {
   if (nearEnd) {
     state.currentTime = state.rangeStart;
     state.shownTitleCardDayId = null;
+    resetPhotoTracking();
     renderFrame(performance.now(), { forceHud: true, forceFollow: state.follow });
   }
   state.playing = true;
@@ -850,6 +1163,14 @@ function renderFrame(
       state.currentAllDaysChapterId = chapter.id;
       renderer.clearActiveDayTracks();
       updateAllDaysBackgroundRoutes(chapterIndex);
+      renderActivePhotoPins(chapter.id);
+      // Preload next day's camp photos so inter-day title card Polaroids pop in instantly
+      const nextCh = state.chapters[chapterIndex + 1];
+      if (nextCh && state.photosEnabled && state.photoTimeline) {
+        for (const p of state.photoTimeline.campPhotosByDay.get(nextCh.id) ?? []) {
+          preloadPhotoUrl(p.url);
+        }
+      }
       // Prewarm z=12 tiles for this day + upcoming day so panning ahead stays flash-free
       const nextStops = [];
       for (let i = chapterIndex; i <= Math.min(state.chapters.length - 1, chapterIndex + 1); i += 1) {
@@ -882,6 +1203,11 @@ function renderFrame(
         const windFlowDeg = trackState
           ? sampleWindFlowForPoint(epochSeconds, trackState.lat, trackState.lon)
           : null;
+        if (trackState) {
+          trackState.paddlingDurationSec = isPaddlingState(trackState, windFlowDeg)
+            ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg)
+            : 0;
+        }
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
@@ -908,6 +1234,8 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              gapDurationSec: trackState.gapDurationSec,
+              paddlingDurationSec: trackState.paddlingDurationSec,
               finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,
@@ -932,6 +1260,7 @@ function renderFrame(
     const gaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
     updateWindGauge(epochSeconds, gaugeCoords);
     updateTideGauge(epochSeconds, gaugeCoords);
+    maybeTriggerUnderwayPhoto(chapter.id, epochSeconds);
   } else {
     const dayMeta = state.catalog.days.find((d) => d.id === state.activeDay);
     const fromStop = state.stopsById.get(dayMeta?.fromStop);
@@ -956,6 +1285,11 @@ function renderFrame(
         const windFlowDeg = trackState
           ? sampleWindFlowForPoint(targetEpoch, trackState.lat, trackState.lon)
           : null;
+        if (trackState) {
+          trackState.paddlingDurationSec = isPaddlingState(trackState, windFlowDeg)
+            ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg)
+            : 0;
+        }
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
@@ -982,6 +1316,8 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              gapDurationSec: trackState.gapDurationSec,
+              paddlingDurationSec: trackState.paddlingDurationSec,
               finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,
@@ -1023,6 +1359,7 @@ function renderFrame(
     const dayGaugeCoords = activePositions.length > 0 ? activePositions : fallbackPositions;
     updateWindGauge(solarEpoch, dayGaugeCoords);
     updateTideGauge(solarEpoch, dayGaugeCoords);
+    maybeTriggerUnderwayPhoto(state.activeDay, solarEpoch);
   }
 
   // Keep rider name pills cleanly separated when riders are close together
@@ -1152,6 +1489,8 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
   state.currentAllDaysChapterId = null;
   state.shownTitleCardDayId = null;
   state.lastSunDialKey = "";
+  resetPhotoTracking();
+  dismissPhotoToast();
   if (dayId === "all") state.mode = "absolute";
   if (pushHistory) setFollow(dayId === "all");
 
@@ -1225,6 +1564,7 @@ async function activateView(dayId, { pushHistory = false, initialOffset = null }
     state.activeDayBundle = await loader.loadDay(state.catalog, dayId);
     const legDuration = Math.max(1, dayMeta.endEpoch - dayMeta.startEpoch);
     setSpeed(computeDefaultPlaybackSpeed(legDuration, false));
+    renderActivePhotoPins(dayId);
     refreshTimelineBounds({ initialOffset });
     setStatus("");
   }
@@ -1266,12 +1606,36 @@ function bindEvents() {
   dom.btnReset.addEventListener("click", () => {
     pause();
     state.shownTitleCardDayId = null;
+    resetPhotoTracking();
+    dismissPhotoToast();
     state.currentTime =
       state.activeDay !== "all" && state.mode === "aligned"
         ? Math.max(state.rangeStart, Math.min(state.rangeEnd, 0))
         : state.rangeStart;
     renderFrame(performance.now(), { forceHud: true });
   });
+
+  dom.photoToastClose?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dismissPhotoToast();
+  });
+  dom.photoToastBtn?.addEventListener("click", () => {
+    if (!state.activeToastBucket) return;
+    const photos = state.activeToastBucket.photos;
+    const idx = Math.max(0, photos.indexOf(state.activeToastPhoto));
+    openPhotoLightbox(photos, idx);
+  });
+  dom.photoToast?.addEventListener("mouseenter", () => {
+    state.photoToastHovered = true;
+  });
+  dom.photoToast?.addEventListener("mouseleave", () => {
+    state.photoToastHovered = false;
+  });
+
+  dom.lightboxClose?.addEventListener("click", closePhotoLightbox);
+  dom.lightboxBackdrop?.addEventListener("click", closePhotoLightbox);
+  dom.lightboxPrev?.addEventListener("click", () => stepLightbox(-1));
+  dom.lightboxNext?.addEventListener("click", () => stepLightbox(1));
 
   dom.dayTitleCard?.addEventListener("click", () => {
     if (state.titleCardActive) {
@@ -1322,6 +1686,19 @@ function bindEvents() {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (dom.photoLightbox && !dom.photoLightbox.hidden) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closePhotoLightbox();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepLightbox(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepLightbox(1);
+      }
+      return;
+    }
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON") return;
     if (e.key === " ") {
@@ -1439,6 +1816,10 @@ function bindEvents() {
     setTitleCardWaitForClick(dom.optTitleCardWait.checked);
   });
 
+  dom.optPhotos?.addEventListener("change", () => {
+    setPhotosEnabled(dom.optPhotos.checked);
+  });
+
   dom.optCloseup?.addEventListener("change", () => {
     setCloseupEnabled(dom.optCloseup.checked);
   });
@@ -1484,6 +1865,8 @@ async function init() {
     if (savedTitles === "0" || (savedTitles === null && legacyStory === "0")) state.dayTitlesEnabled = false;
     const savedTitleWait = localStorage.getItem(TITLE_CARD_WAIT_STORAGE_KEY);
     if (savedTitleWait === "1") state.titleCardWaitForClick = true;
+    const savedPhotos = localStorage.getItem(PHOTOS_STORAGE_KEY);
+    if (savedPhotos === "0") state.photosEnabled = false;
     const savedWind = localStorage.getItem(WIND_OVERLAY_STORAGE_KEY);
     if (savedWind === "0") state.windOverlayEnabled = false;
     const savedTide = localStorage.getItem(TIDE_OVERLAY_STORAGE_KEY);
@@ -1528,6 +1911,8 @@ async function init() {
         renderer?.cancelFollowGlide();
         state.wasPlayingBeforeScrub = state.playing;
         state.shownTitleCardDayId = null;
+        resetPhotoTracking();
+        dismissPhotoToast();
         if (state.playing) pause();
         else dismissDayTitleCard({ resume: false, immediate: true });
       },
@@ -1610,9 +1995,27 @@ async function init() {
       isFollowing: () => state.follow,
       isFollowGlideActive: () => renderer.isFollowGlideActive(),
       isTitleCardActive: () => state.titleCardActive,
+      showUnderwayPhotoSample: (dayId = "2026-07-19", bucketIdx = 0) => {
+        const buckets = state.photoTimeline?.underwayBucketsByDay?.get(dayId) ?? [];
+        const b = buckets[bucketIdx];
+        if (!b) return null;
+        const pick = pickRandomPhotoFromBucket(b, () => 0);
+        showUnderwayPhotoToast(b, pick);
+        return { bucketId: b.id, count: b.photos.length, url: pick.photo.url };
+      },
+      showDayCardSample: (dayId = "2026-07-21") => {
+        const meta = state.catalog?.days?.find((d) => d.id === dayId);
+        if (!meta) return false;
+        return showDayTitleCard(meta, { durationMs: 12000 });
+      },
+      getPhotoStats: () => ({
+        loaded: Boolean(state.photoTimeline),
+        totalPhotos: state.photoTimeline?.allPhotos?.length ?? 0,
+        underwayDays: state.photoTimeline?.underwayBucketsByDay?.size ?? 0,
+      }),
     };
 
-    // Kick off historical Puget Sound wind and harmonic tidal current fetches concurrently with tracks
+    // Kick off historical Puget Sound wind, tidal current, and trip photo manifest fetches concurrently
     const windPromise = loader.loadWind(catalog).then((bundle) => {
       if (!bundle) return;
       state.windBundle = bundle;
@@ -1626,12 +2029,25 @@ async function init() {
       renderer?.invalidateOverlayInsets();
       renderFrame(performance.now(), { forceHud: false });
     });
+    const photosPromise = loader.loadPhotos(catalog).then((timeline) => {
+      if (!timeline) return;
+      state.photoTimeline = timeline;
+      const activeDayId =
+        state.activeDay === "all"
+          ? (state.currentAllDaysChapterId ?? state.chapters[0]?.id)
+          : state.activeDay;
+      renderActivePhotoPins(activeDayId);
+      // Preload Day 1 launch/camp photos immediately
+      for (const p of timeline.campPhotosByDay.get(state.chapters[0]?.id) ?? []) {
+        preloadPhotoUrl(p.url);
+      }
+    });
 
     await activateView(state.activeDay, {
       pushHistory: false,
       initialOffset: initial.timeOffset,
     });
-    await Promise.all([windPromise, tidesPromise]);
+    await Promise.all([windPromise, tidesPromise, photosPromise]);
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not load Salish 100 tracks.");
   }

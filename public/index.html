@@ -186,7 +186,7 @@
                 aria-label="Time of day and sun position"
                 hidden
               >
-                <svg class="sun-dial-svg" viewBox="0 0 200 100" role="img" aria-hidden="true">
+                <svg class="sun-dial-svg" viewBox="15 0 170 100" role="img" aria-hidden="true">
                   <defs>
                     <linearGradient id="sun-dial-sky-grad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stop-color="var(--dial-sky-top)"/>
@@ -294,6 +294,17 @@
               hidden
             ></div>
 
+            <figure id="photo-toast" class="photo-toast" aria-live="polite" hidden>
+              <button id="photo-toast-close" type="button" class="photo-toast-close" aria-label="Dismiss photo">×</button>
+              <button id="photo-toast-btn" type="button" class="photo-toast-btn" aria-label="View full-size trip photo">
+                <img id="photo-toast-img" class="photo-toast-img" alt="Salish 100 underway photo" decoding="async">
+              </button>
+              <figcaption class="photo-toast-caption">
+                <span id="photo-toast-meta" class="photo-toast-meta"></span>
+                <span id="photo-toast-badge" class="photo-toast-badge" hidden></span>
+              </figcaption>
+            </figure>
+
             <div
               id="day-title-card"
               class="day-title-card"
@@ -302,6 +313,7 @@
               aria-label="Skip day title card"
               hidden
             >
+              <div id="title-card-photos-a" class="title-card-photos title-card-photos-a" aria-label="Camp photos"></div>
               <div class="title-card-inner">
                 <div class="title-card-ornament" aria-hidden="true">✦</div>
                 <p id="title-card-eyebrow" class="title-card-eyebrow"></p>
@@ -311,6 +323,7 @@
                 <p id="title-card-meta" class="title-card-meta"></p>
                 <span id="title-card-hint" class="title-card-hint">Click to continue</span>
               </div>
+              <div id="title-card-photos-b" class="title-card-photos title-card-photos-b" aria-label="Camp photos"></div>
             </div>
 
             <div id="status-toast" class="status-toast" role="status" aria-live="polite">Loading voyage tracks…</div>
@@ -479,6 +492,11 @@
                 <span>Pause day cards until clicked</span>
               </label>
 
+              <label class="toggle-row" for="opt-photos">
+                <input id="opt-photos" type="checkbox" checked autocomplete="off">
+                <span>Show trip photos</span>
+              </label>
+
               <label class="toggle-row" for="opt-closeup">
                 <input id="opt-closeup" type="checkbox" checked autocomplete="off">
                 <span>Show windsurfer closeup</span>
@@ -519,6 +537,22 @@
             </footer>
           </div>
         </aside>
+      </div>
+
+      <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Trip photo viewer" hidden>
+        <div id="lightbox-backdrop" class="lightbox-backdrop"></div>
+        <div class="lightbox-shell">
+          <button id="lightbox-close" type="button" class="lightbox-btn lightbox-close" aria-label="Close photo viewer">×</button>
+          <button id="lightbox-prev" type="button" class="lightbox-btn lightbox-nav lightbox-prev" aria-label="Previous photo">‹</button>
+          <figure class="lightbox-figure">
+            <img id="lightbox-img" class="lightbox-img" alt="Salish 100 trip photo">
+            <figcaption class="lightbox-caption">
+              <span id="lightbox-title" class="lightbox-title"></span>
+              <span id="lightbox-sub" class="lightbox-sub"></span>
+            </figcaption>
+          </figure>
+          <button id="lightbox-next" type="button" class="lightbox-btn lightbox-nav lightbox-next" aria-label="Next photo">›</button>
+        </div>
       </div>
     </div>
 

@@ -33,5 +33,11 @@
 /data/tides.*.json
   Cache-Control: public, max-age=31536000, immutable
 
+/data/photos.*.json
+  Cache-Control: public, max-age=31536000, immutable
+
+/photos/*
+  Cache-Control: public, max-age=31536000, immutable
+
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable

@@ -108,6 +108,8 @@ def check_http_headers_and_compression(base_url):
         data_files.append(catalog["windFile"])
     if catalog.get("tidesFile"):
         data_files.append(catalog["tidesFile"])
+    if catalog.get("photosFile"):
+        data_files.append(catalog["photosFile"])
     for rel in data_files:
         req = urllib.request.Request(f"{base_url}/data/{rel}", headers={"Accept-Encoding": "br"})
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -117,8 +119,18 @@ def check_http_headers_and_compression(base_url):
             assert "immutable" in cc and "31536000" in cc, f"Bad Cache-Control on {rel}: {cc}"
             total_data_br += len(resp.read())
 
-    assert total_data_br < 75_000, f"Total Brotli track/wind/tide data too large: {total_data_br} B"
-    print(f"[PASS] HTTP headers & Brotli compression: all 7 days + overview + wind + tides + catalog = {total_data_br/1024:.1f} KB Brotli")
+    assert total_data_br < 75_000, f"Total Brotli track/wind/tide/photo manifest data too large: {total_data_br} B"
+    if catalog.get("photosFile"):
+        photos_manifest = json.loads((ROOT / "public" / "data" / catalog["photosFile"]).read_text(encoding="utf-8"))
+        sample_file = photos_manifest["photos"][0]["file"]
+        with urllib.request.urlopen(f"{base_url}/photos/{sample_file}", timeout=10) as resp:
+            assert resp.status == 200, f"Photo {sample_file} returned {resp.status}"
+            ctype = resp.headers.get("Content-Type") or ""
+            assert "image/webp" in ctype, f"Expected image/webp for {sample_file}, got {ctype}"
+            cc = resp.headers.get("Cache-Control") or ""
+            assert "immutable" in cc and "31536000" in cc, f"Bad Cache-Control on {sample_file}: {cc}"
+            assert len(resp.read()) > 4000, f"Sample photo {sample_file} unexpectedly tiny"
+    print(f"[PASS] HTTP headers & Brotli compression: all 7 days + overview + wind + tides + photos manifest + catalog = {total_data_br/1024:.1f} KB Brotli")
 
 
 def wait_for_app_ready(client, target_expr="window"):
@@ -257,6 +269,8 @@ def run_suite(base_url, shot_dir):
                     dayTitles: document.querySelector('#opt-day-titles').checked,
                     titleCardWait: document.querySelector('#opt-title-card-wait').checked,
                     titleCardPauseRowVisible: !document.querySelector('#title-card-pause-row').hidden,
+                    photos: document.querySelector('#opt-photos').checked,
+                    photoPinCount: document.querySelectorAll('.photo-map-pin').length,
                     closeup: document.querySelector('#opt-closeup').checked,
                     closeupDomVisible: !document.querySelector('#closeup-dock').hidden,
                     closeupStyleRowVisible: !document.querySelector('#closeup-style-row').hidden,
@@ -272,6 +286,7 @@ def run_suite(base_url, shot_dir):
             assert init_boxes["windGauge"] is True and init_boxes["windGaugeDomVisible"] is True
             assert init_boxes["tideGauge"] is True and init_boxes["tideGaugeDomVisible"] is True
             assert init_boxes["dayTitles"] is True and init_boxes["titleCardWait"] is False and init_boxes["titleCardPauseRowVisible"] is True
+            assert init_boxes["photos"] is True and init_boxes["photoPinCount"] >= 1, f"Expected trip photos ON with camera pins: {init_boxes}"
             assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
 
             # Verify toggling checkboxes OFF/ON persists cleanly across a real page reload with zero UI/DOM drift
@@ -281,6 +296,7 @@ def run_suite(base_url, shot_dir):
                 setCk('#opt-wind-gauge', false);
                 setCk('#opt-tide-gauge', false);
                 setCk('#opt-title-card-wait', true);
+                setCk('#opt-photos', false);
                 setCk('#opt-full-route', true);
             """)
             client.cmd("WebDriver:Refresh")
@@ -295,6 +311,8 @@ def run_suite(base_url, shot_dir):
                     tideChecked: document.querySelector('#opt-tide-gauge').checked,
                     tideHidden: document.querySelector('#tide-gauge').hidden,
                     titleCardWaitChecked: document.querySelector('#opt-title-card-wait').checked,
+                    photosChecked: document.querySelector('#opt-photos').checked,
+                    photoPinsAfterOff: document.querySelectorAll('.photo-map-pin').length,
                     fullRouteChecked: document.querySelector('#opt-full-route').checked,
                 };
             """)
@@ -307,6 +325,8 @@ def run_suite(base_url, shot_dir):
                 "tideChecked": False,
                 "tideHidden": True,
                 "titleCardWaitChecked": True,
+                "photosChecked": False,
+                "photoPinsAfterOff": 0,
                 "fullRouteChecked": True,
             }, f"Checkbox reload coherence failed: {reloaded_boxes}"
             # Restore defaults and reload cleanly for the rest of the suite
@@ -316,6 +336,7 @@ def run_suite(base_url, shot_dir):
                 setCk('#opt-wind-gauge', true);
                 setCk('#opt-tide-gauge', true);
                 setCk('#opt-title-card-wait', false);
+                setCk('#opt-photos', true);
                 setCk('#opt-full-route', false);
             """)
             client.cmd("WebDriver:Refresh")
@@ -403,6 +424,7 @@ def run_suite(base_url, shot_dir):
                         visible: !document.querySelector('#sun-dial').hidden,
                         width: Math.round(dialRect.width),
                         top: Math.round(dialRect.top),
+                        leftGapPx: Math.round(dialRect.left - mapRectNow.left),
                         bottomAligned: Math.abs(mapRectNow.bottom - dialRect.bottom) <= 22,
                         belowTide: dialRect.top >= tideRect.bottom - 1,
                         leftStacked: Math.abs((windRect.left + windRect.right) / 2 - (dialRect.left + dialRect.right) / 2) <= 12,
@@ -724,7 +746,7 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
-            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 180 <= day5_check["dialBefore"]["width"] <= 220 and day5_check["dialBefore"]["bottomAligned"] and day5_check["dialBefore"]["belowTide"] and day5_check["dialBefore"]["leftStacked"] and day5_check["dialBefore"]["insideMapBottom"], f"Bottom-left vertical stack wind->tide->sun check failed: {day5_check['dialBefore']}"
+            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 155 <= day5_check["dialBefore"]["width"] <= 185 and day5_check["dialBefore"]["leftGapPx"] <= 10 and day5_check["dialBefore"]["bottomAligned"] and day5_check["dialBefore"]["belowTide"] and day5_check["dialBefore"]["leftStacked"] and day5_check["dialBefore"]["insideMapBottom"], f"Bottom-left flush vertical stack wind->tide->sun check failed: {day5_check['dialBefore']}"
             assert "Sailworks Retro 10M" in day5_check["stewartGearText"], f"Expected Stewart M Sailworks Retro 10M gear, got: {day5_check['stewartGearText']!r}"
             assert day5_check["stewartHasGlasses"] is True and day5_check["thomasHasGlasses"] is False, f"Stewart round glasses check failed: stewart={day5_check['stewartHasGlasses']} thomas={day5_check['thomasHasGlasses']}"
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["leftAlignedDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 120 <= day5_check["windBefore"]["width"] <= 195 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Bottom-left wind dial & toggle check failed: {day5_check['windBefore']}"
@@ -766,8 +788,136 @@ def run_suite(base_url, shot_dir):
             client.screenshot(shot_dir / "desktop-day5-daylight.png")
             print(f"[PASS] 5000x containment ({day5_check['totalSamples']} samples, 0 offscreen), log slider ({day5_check['midSpeedLabel']}..{day5_check['maxSpeedLabel']}), SVG non-scaling-stroke ({day5_check['pathCount']} paths) verified")
 
-            # Reset theme back to dark for mobile screenshots
+            # Reset theme back to dark for trip photo & mobile screenshots
             client.eval("localStorage.setItem('salish-playback-theme', 'dark');")
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19"})
+            wait_for_app_ready(client)
+            time.sleep(0.5)
+
+            # Trip Photos Desktop Verification: Underway floating toast, camera pin highlight, Lightbox, and Blake Island camp Polaroids
+            underway_photo = client.eval_async("""
+                const done = arguments[0];
+                (async () => {
+                    const stats = window.__salishDebug.getPhotoStats();
+                    // Find a multi-photo underway bucket on Day 3 (2026-07-19)
+                    let sample = null;
+                    for (let i = 0; i < 12; i++) {
+                        const s = window.__salishDebug.showUnderwayPhotoSample('2026-07-19', i);
+                        if (!s) break;
+                        sample = s;
+                        if (s.count > 1) break;
+                    }
+                    const img = document.querySelector('#photo-toast-img');
+                    for (let i = 0; i < 40 && !(img.complete && img.naturalWidth > 0); i++) {
+                        await new Promise(r => setTimeout(r, 75));
+                    }
+                    await new Promise(r => setTimeout(r, 260));
+                    const toast = document.querySelector('#photo-toast');
+                    const tr = toast.getBoundingClientRect();
+                    const others = ['#leg-banner', '#voyage-hud', '#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock'];
+                    const toastOverlaps = [];
+                    for (const sel of others) {
+                        const el = document.querySelector(sel);
+                        if (!el || el.hidden || getComputedStyle(el).display === 'none') continue;
+                        const r = el.getBoundingClientRect();
+                        if (tr.left < r.right - 1 && tr.right > r.left + 1 && tr.top < r.bottom - 1 && tr.bottom > r.top + 1) {
+                            toastOverlaps.push(sel);
+                        }
+                    }
+                    done({
+                        stats,
+                        sample,
+                        visible: !toast.hidden && toast.classList.contains('is-visible'),
+                        naturalWidth: img.naturalWidth,
+                        badge: document.querySelector('#photo-toast-badge')?.textContent?.trim(),
+                        activePins: document.querySelectorAll('.photo-map-pin.is-active-photo').length,
+                        totalPins: document.querySelectorAll('.photo-map-pin').length,
+                        toastOverlaps,
+                    });
+                })();
+            """)
+            assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] == 84, f"Photo stats invalid: {underway_photo['stats']}"
+            assert underway_photo["visible"] and underway_photo["naturalWidth"] > 0, f"Underway photo toast failed to render: {underway_photo}"
+            assert underway_photo["sample"]["count"] >= 2 and "1 of " in underway_photo["badge"], f"Expected multi-photo bucket badge: {underway_photo}"
+            assert underway_photo["activePins"] == 1 and underway_photo["totalPins"] >= 5, f"Camera pin highlight failed: {underway_photo}"
+            assert underway_photo["toastOverlaps"] == [], f"Underway photo toast overlaps desktop overlays: {underway_photo['toastOverlaps']}"
+            client.screenshot(shot_dir / "desktop-underway-photo.png")
+
+            # Click floating photo -> Lightbox opens, steps to photo 2, closes cleanly
+            lightbox_res = client.eval_async("""
+                const done = arguments[0];
+                (async () => {
+                    document.querySelector('#photo-toast-btn').click();
+                    const lbImg = document.querySelector('#lightbox-img');
+                    for (let i = 0; i < 40 && !(lbImg.complete && lbImg.naturalWidth > 0); i++) {
+                        await new Promise(r => setTimeout(r, 75));
+                    }
+                    await new Promise(r => setTimeout(r, 200));
+                    const openState = {
+                        hidden: document.querySelector('#photo-lightbox').hidden,
+                        naturalWidth: lbImg.naturalWidth,
+                        subBefore: document.querySelector('#lightbox-sub')?.textContent?.trim(),
+                    };
+                    document.querySelector('#lightbox-next').click();
+                    await new Promise(r => setTimeout(r, 150));
+                    const subAfter = document.querySelector('#lightbox-sub')?.textContent?.trim();
+                    done({ ...openState, subAfter });
+                })();
+            """)
+            assert not lightbox_res["hidden"] and lightbox_res["naturalWidth"] > 0, f"Lightbox did not load image: {lightbox_res}"
+            assert "Photo 1 of" in lightbox_res["subBefore"] and "Photo 2 of" in lightbox_res["subAfter"], f"Lightbox next button failed: {lightbox_res}"
+            client.screenshot(shot_dir / "desktop-photo-lightbox.png")
+            client.eval("document.querySelector('#lightbox-close').click();")
+            assert client.eval("return document.querySelector('#photo-lightbox').hidden;") is True, "Lightbox failed to close"
+
+            # Day 5 Blake Island Camp Title Card: verify all 9 Polaroids pop up around the center card with zero overlap
+            camp_card = client.eval_async("""
+                const done = arguments[0];
+                (async () => {
+                    const shown = window.__salishDebug.showDayCardSample('2026-07-21');
+                    for (let i = 0; i < 60; i++) {
+                        const all = [...document.querySelectorAll('.camp-polaroid')];
+                        const popped = document.querySelectorAll('.camp-polaroid.is-popped').length;
+                        const loaded = all.every(el => {
+                            const im = el.querySelector('img');
+                            return im && im.complete && im.naturalWidth > 0;
+                        });
+                        if (all.length >= 7 && popped === all.length && loaded) break;
+                        await new Promise(r => setTimeout(r, 120));
+                    }
+                    await new Promise(r => setTimeout(r, 380));
+                    const innerR = document.querySelector('.title-card-inner').getBoundingClientRect();
+                    const cardR = document.querySelector('#day-title-card').getBoundingClientRect();
+                    const polaroids = [...document.querySelectorAll('.camp-polaroid')];
+                    let overlapsCenter = 0;
+                    let brokenImgs = 0;
+                    let clippedOutside = 0;
+                    for (const p of polaroids) {
+                        const im = p.querySelector('img');
+                        if (!im || im.naturalWidth === 0) brokenImgs += 1;
+                        const r = p.getBoundingClientRect();
+                        if (r.left < innerR.right - 2 && r.right > innerR.left + 2 && r.top < innerR.bottom - 2 && r.bottom > innerR.top + 2) {
+                            overlapsCenter += 1;
+                        }
+                        if (r.left < cardR.left - 8 || r.right > cardR.right + 8 || r.top < cardR.top - 8 || r.bottom > cardR.bottom + 8) {
+                            clippedOutside += 1;
+                        }
+                    }
+                    done({
+                        shown,
+                        totalPolaroids: polaroids.length,
+                        poppedCount: document.querySelectorAll('.camp-polaroid.is-popped').length,
+                        brokenImgs,
+                        overlapsCenter,
+                        clippedOutside,
+                    });
+                })();
+            """)
+            assert camp_card["shown"] and camp_card["totalPolaroids"] >= 7 and camp_card["poppedCount"] == camp_card["totalPolaroids"], f"Blake Island camp Polaroids did not finish popping: {camp_card}"
+            assert camp_card["brokenImgs"] == 0 and camp_card["overlapsCenter"] == 0 and camp_card["clippedOutside"] == 0, f"Blake Island camp Polaroid layout failed: {camp_card}"
+            client.screenshot(shot_dir / "desktop-day5-camp-card.png")
+            client.eval("document.querySelector('#day-title-card').click();")
+            print(f"[PASS] Desktop Trip Photos: underway toast (0 overlaps) + Lightbox + Day 5 camp collage ({camp_card['totalPolaroids']} Polaroids, 0 center overlaps) verified")
 
             # Deep link & Legacy ?date= URL verification
             client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19&t=7200&basemap=nautical"})
@@ -819,18 +969,21 @@ def run_suite(base_url, shot_dir):
                     }
                 }
                 const mapR = document.querySelector('#map').getBoundingClientRect();
+                const zoomR = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
                 const wR = document.querySelector('#wind-gauge').getBoundingClientRect();
                 const tR = document.querySelector('#tide-gauge').getBoundingClientRect();
                 const sR = document.querySelector('#sun-dial').getBoundingClientRect();
                 return {
                     innerW: window.innerWidth,
                     innerH: window.innerHeight,
+                    leftGapPx: Math.round(sR.left - mapR.left),
+                    clearsZoomVertically: wR.top >= zoomR.bottom - 1,
                     verticalStack: wR.bottom <= tR.top + 1 && tR.bottom <= sR.top + 1 && sR.bottom <= mapR.bottom - 1,
                     boxes,
                     overlaps,
                 };
             """)
-            assert wide_check["overlaps"] == [] and wide_check["verticalStack"], f"1600x600 vertical left stack or overlap failed: {wide_check}"
+            assert wide_check["overlaps"] == [] and wide_check["verticalStack"] and wide_check["leftGapPx"] <= 12 and wide_check["clearsZoomVertically"], f"1600x600 flush vertical left stack or overlap failed: {wide_check}"
             client.screenshot(shot_dir / "desktop-wide-1600x600.png")
             print(f"[PASS] Wide/Short 1600x600 zero overlay overlap ({len(wide_check['boxes'])} gauges/controls verified)")
 
@@ -904,6 +1057,15 @@ def run_suite(base_url, shot_dir):
                             }
                         }
                     }
+                    const wR = d.querySelector('#wind-gauge').getBoundingClientRect();
+                    const tR = d.querySelector('#tide-gauge').getBoundingClientRect();
+                    const sR = d.querySelector('#sun-dial').getBoundingClientRect();
+                    const cDockR = d.querySelector('#closeup-dock').getBoundingClientRect();
+                    const cCards = [...d.querySelectorAll('.closeup-card')].map(el => el.getBoundingClientRect());
+                    const mobileLeftStack = wR.bottom <= tR.top + 1 && tR.bottom <= sR.top + 1 && sR.left <= mapR.left + 16;
+                    const mobileCamerasVerticalRight = cCards.length >= 2 &&
+                        cDockR.right >= mapR.right - 16 &&
+                        cCards[1].top >= cCards[0].bottom - 1;
                     return {
                         errors: w.__testErrors || [],
                         innerW: w.innerWidth,
@@ -920,6 +1082,8 @@ def run_suite(base_url, shot_dir):
                         labelOverlap,
                         bannerHudOverlap,
                         gaugeOverlaps,
+                        mobileLeftStack,
+                        mobileCamerasVerticalRight,
                     };
                 """)
                 assert mob["errors"] == [], f"{label} JS errors: {mob['errors']}"
@@ -935,6 +1099,8 @@ def run_suite(base_url, shot_dir):
                 assert not mob["labelOverlap"], f"{label} overlapping rider labels"
                 assert not mob["bannerHudOverlap"], f"{label} leg banner overlaps voyage HUD!"
                 assert mob["gaugeOverlaps"] == [], f"{label} overlapping map gauges: {mob['gaugeOverlaps']}"
+                assert mob["mobileLeftStack"], f"{label} expected Wind->Tide->Sun vertically on left edge"
+                assert mob["mobileCamerasVerticalRight"], f"{label} expected closeup camera views vertically stacked on right edge"
 
                 # Capture crisp exact-viewport screenshot of the iframe element
                 frame_el = client.cmd("WebDriver:FindElement", {"using": "css selector", "value": "#mobile-viewport-frame"})["value"]
@@ -1021,6 +1187,85 @@ def run_suite(base_url, shot_dir):
                 assert scrub["riderPinCountAfterScrub"] <= 2, f"{label}: tooltip/marker leak after scrubbing!"
 
                 client.screenshot(shot_dir / f"{label}-drawer-open.png", elem_id=elem_id)
+
+                if label == "mobile-390x844":
+                    # Close bottom drawer and verify mobile underway photo toast + Blake Island camp collage
+                    mob_photos = client.eval_async("""
+                        const done = arguments[0];
+                        (async () => {
+                            const w = document.querySelector('#mobile-viewport-frame').contentWindow;
+                            const d = w.document;
+                            d.querySelector('#btn-drawer-toggle').click();
+                            await new Promise(r => setTimeout(r, 150));
+                            w.__salishDebug.showUnderwayPhotoSample('2026-07-19', 0);
+                            const img = d.querySelector('#photo-toast-img');
+                            for (let i = 0; i < 40 && !(img.complete && img.naturalWidth > 0); i++) {
+                                await new Promise(r => setTimeout(r, 75));
+                            }
+                            await new Promise(r => setTimeout(r, 260));
+                            const tr = d.querySelector('#photo-toast').getBoundingClientRect();
+                            const toastOverlaps = [];
+                            for (const sel of ['#voyage-hud', '#wind-gauge', '#tide-gauge', '#sun-dial', '#closeup-dock']) {
+                                const el = d.querySelector(sel);
+                                if (!el || el.hidden || w.getComputedStyle(el).display === 'none') continue;
+                                const r = el.getBoundingClientRect();
+                                if (tr.left < r.right - 1 && tr.right > r.left + 1 && tr.top < r.bottom - 1 && tr.bottom > r.top + 1) {
+                                    toastOverlaps.push(sel);
+                                }
+                            }
+                            done({
+                                naturalWidth: img.naturalWidth,
+                                overflowX: d.documentElement.scrollWidth > w.innerWidth,
+                                toastOverlaps,
+                            });
+                        })();
+                    """)
+                    assert mob_photos["naturalWidth"] > 0 and not mob_photos["overflowX"] and mob_photos["toastOverlaps"] == [], f"Mobile underway photo failed: {mob_photos}"
+                    client.screenshot(shot_dir / f"{label}-underway-photo.png", elem_id=elem_id)
+
+                    mob_camp = client.eval_async("""
+                        const done = arguments[0];
+                        (async () => {
+                            const w = document.querySelector('#mobile-viewport-frame').contentWindow;
+                            const d = w.document;
+                            d.querySelector('#photo-toast-close')?.click();
+                            w.__salishDebug.showDayCardSample('2026-07-21');
+                            for (let i = 0; i < 60; i++) {
+                                const all = [...d.querySelectorAll('.camp-polaroid')];
+                                const popped = d.querySelectorAll('.camp-polaroid.is-popped').length;
+                                const loaded = all.every(el => {
+                                    const im = el.querySelector('img');
+                                    return im && im.complete && im.naturalWidth > 0;
+                                });
+                                if (all.length >= 7 && popped === all.length && loaded) break;
+                                await new Promise(r => setTimeout(r, 120));
+                            }
+                            await new Promise(r => setTimeout(r, 380));
+                            const innerR = d.querySelector('.title-card-inner').getBoundingClientRect();
+                            const polaroids = [...d.querySelectorAll('.camp-polaroid')];
+                            let overlapsCenter = 0;
+                            let brokenImgs = 0;
+                            for (const p of polaroids) {
+                                const im = p.querySelector('img');
+                                if (!im || im.naturalWidth === 0) brokenImgs += 1;
+                                const r = p.getBoundingClientRect();
+                                if (r.left < innerR.right - 2 && r.right > innerR.left + 2 && r.top < innerR.bottom - 2 && r.bottom > innerR.top + 2) {
+                                    overlapsCenter += 1;
+                                }
+                            }
+                            done({
+                                totalPolaroids: polaroids.length,
+                                poppedCount: d.querySelectorAll('.camp-polaroid.is-popped').length,
+                                brokenImgs,
+                                overlapsCenter,
+                                overflowX: d.documentElement.scrollWidth > w.innerWidth,
+                            });
+                        })();
+                    """)
+                    assert mob_camp["totalPolaroids"] >= 7 and mob_camp["poppedCount"] == mob_camp["totalPolaroids"] and mob_camp["brokenImgs"] == 0 and mob_camp["overlapsCenter"] == 0 and not mob_camp["overflowX"], f"Mobile Day 5 camp card failed: {mob_camp}"
+                    client.screenshot(shot_dir / f"{label}-day5-camp-card.png", elem_id=elem_id)
+                    print(f"[PASS] {label} Trip Photos: underway toast (0 overlaps) + Day 5 camp collage ({mob_camp['totalPolaroids']} Polaroids, 0 center overlaps) verified")
+
                 print(f"[PASS] {label}: map={mob['mapHeight']}px playBottom={mob['playBottom']}px scrubH={mob['scrubHeight']}px scrubCenterLat={scrub['centerAfterScrub']['lat']:.3f} touchPreventDefault=True drawerOverflow=False")
 
         finally:

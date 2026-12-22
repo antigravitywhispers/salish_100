@@ -397,9 +397,16 @@ def run_suite(base_url, shot_dir):
                         visible: !document.querySelector('#sun-dial').hidden,
                         width: Math.round(dialRect.width),
                         top: Math.round(dialRect.top),
+                        belowTide: dialRect.top >= tideRect.bottom - 1,
+                        leftStacked: Math.abs((windRect.left + windRect.right) / 2 - (dialRect.left + dialRect.right) / 2) <= 12,
+                        insideMapBottom: dialRect.bottom <= mapRectNow.bottom - 2,
                         needle: document.querySelector('#sun-dial-needle')?.getAttribute('transform'),
                         day: document.querySelector('#sun-dial-day')?.textContent,
                     };
+                    const stewartGearText = [...document.querySelectorAll('.rider-card')]
+                        .find(c => c.dataset.riderId === 'Stewart_M')?.querySelector('.rider-gear')?.textContent?.trim() || '';
+                    const stewartHasGlasses = Boolean(document.querySelector('.closeup-card[data-rider-id="Stewart_M"] .cu-glasses'));
+                    const thomasHasGlasses = Boolean(document.querySelector('.closeup-card[data-rider-id="Thomas_M"] .cu-glasses'));
                     const windBefore = {
                         visible: !document.querySelector('#wind-gauge').hidden,
                         width: Math.round(windRect.width),
@@ -454,17 +461,22 @@ def run_suite(base_url, shot_dir):
                     cuStyleSel.value = 'action-real';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     window.__salishDebug.renderCloseupSample([
-                        { rider: { id: 'T1', name: 'BeamSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, bearingDeg: 75, windFlowDeg: 0 },
-                        { rider: { id: 'T2', name: 'DownwindSlow', color: '#ff6f3c' }, speedKt: 1.5, hrBpm: 95, active: true, inGap: false, bearingDeg: 45, windFlowDeg: 0 },
-                        { rider: { id: 'T3', name: 'ThreeKt', color: '#3ee6a8' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
-                        { rider: { id: 'T4', name: 'ZenBreak', color: '#c77dff' }, speedKt: 0, hrBpm: 90, active: true, inGap: true, bearingDeg: 0, windFlowDeg: 0 },
+                        { rider: { id: 'T1', name: 'BeamSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, finished: false, bearingDeg: 75, windFlowDeg: 0 },
+                        { rider: { id: 'T2', name: 'DownwindSlow', color: '#ff6f3c' }, speedKt: 1.5, hrBpm: 95, active: true, inGap: false, finished: false, bearingDeg: 45, windFlowDeg: 0 },
+                        { rider: { id: 'T3', name: 'ThreeKt', color: '#3ee6a8' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false, finished: false, bearingDeg: 180, windFlowDeg: 0 },
+                        { rider: { id: 'T4', name: 'ZenBreak', color: '#c77dff' }, speedKt: 0, hrBpm: 90, active: true, inGap: true, finished: false, bearingDeg: 0, windFlowDeg: 0 },
+                        { rider: { id: 'Stewart_M', name: 'DoneCheers', color: '#ff6b35' }, speedKt: 0, hrBpm: 100, active: false, inGap: false, finished: true, bearingDeg: 0, windFlowDeg: 0 },
                     ], { skyPhase: 'morning', style: 'action-real' });
                     const cuRealCards = [...document.querySelectorAll('.closeup-card')].map(c => ({
                         id: c.dataset.riderId,
                         mood: c.dataset.mood,
                         paddling: c.dataset.paddling,
                         zen: c.dataset.zen,
+                        celebrating: c.dataset.celebrating,
                         zenVisible: getComputedStyle(c.querySelector('.cu-action-zen')).display !== 'none',
+                        cheersVisible: getComputedStyle(c.querySelector('.cu-action-cheers')).display !== 'none',
+                        mugCount: c.querySelectorAll('.cu-cheers-mug').length,
+                        tel: c.querySelector('.closeup-telemetry')?.textContent?.trim(),
                     }));
                     cuStyleSel.value = 'action-real';
                     cuStyleSel.dispatchEvent(new Event('change'));
@@ -673,7 +685,7 @@ def run_suite(base_url, shot_dir):
 
                     done({
                         popVisible, midSpeedLabel, maxSpeedLabel, settingsSliderSynced,
-                        dialBefore, windBefore, tideBefore, tideHiddenWhenOff, tideRestored, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
+                        dialBefore, stewartGearText, stewartHasGlasses, thomasHasGlasses, windBefore, tideBefore, tideHiddenWhenOff, tideRestored, safeInsetsDesktop, closeupBefore, closeupHiddenWhenOff, closeupRestored, closeupStyleOptions, closeupActionRendered, cuRealCards, windHiddenWhenOff, dialStaysVisibleWithoutWind, windRestored,
                         iconOptions, surferCountDefault, dotCountSwitched, realSurferCount, surferCountRestored, paddlingCountMidPlay,
                         hrRiderIds, hrHiddenByDefault, hrVisibleWhenEnabled, hrSingleLayout, hrCompactLayout, hrCompactHeight4, hrBpmDuringPlay, hrHiddenAfterDisable,
                         activeLabels, labelsWithoutSpeed,
@@ -694,18 +706,22 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert day5_check["popVisible"] and day5_check["settingsSliderSynced"], f"Log speed popover/sync failed: {day5_check}"
-            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 190 <= day5_check["dialBefore"]["width"] <= 245, f"Stacked resized sun dial check failed: {day5_check['dialBefore']}"
+            assert day5_check["dialBefore"]["visible"] and day5_check["dialBefore"]["day"] == "D1" and 155 <= day5_check["dialBefore"]["width"] <= 220 and day5_check["dialBefore"]["belowTide"] and day5_check["dialBefore"]["leftStacked"] and day5_check["dialBefore"]["insideMapBottom"], f"Left vertical stack wind->tide->sun check failed: {day5_check['dialBefore']}"
+            assert "Sailworks Retro 10M" in day5_check["stewartGearText"], f"Expected Stewart M Sailworks Retro 10M gear, got: {day5_check['stewartGearText']!r}"
+            assert day5_check["stewartHasGlasses"] is True and day5_check["thomasHasGlasses"] is False, f"Stewart glasses check failed: stewart={day5_check['stewartHasGlasses']} thomas={day5_check['thomasHasGlasses']}"
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["topLeftDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 110 <= day5_check["windBefore"]["width"] <= 185 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Top-left wind dial & toggle check failed: {day5_check['windBefore']}"
             assert day5_check["tideBefore"]["visible"] and day5_check["tideBefore"]["belowWind"] and day5_check["tideBefore"]["aboveSunDial"] and day5_check["tideBefore"]["phase"] in ("flood", "ebb", "slack") and "nm" in day5_check["tideBefore"]["dist"] and day5_check["tideHiddenWhenOff"] and day5_check["tideRestored"], f"Tide current gauge check failed: {day5_check['tideBefore']}"
             assert day5_check["safeInsetsDesktop"]["left"] >= 120 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
             assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
             assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
-            assert day5_check["cuRealCards"] == [
-                {"id": "T1", "mood": "annoyed", "paddling": "1", "zen": "0", "zenVisible": False},
-                {"id": "T2", "mood": "annoyed", "paddling": "0", "zen": "0", "zenVisible": False},
-                {"id": "T3", "mood": "chill", "paddling": "0", "zen": "0", "zenVisible": False},
-                {"id": "T4", "mood": "chill", "paddling": "0", "zen": "1", "zenVisible": True},
-            ], f"Board-bow Let's Be Real downwind/3kt/zen check failed: {day5_check['cuRealCards']}"
+            cu_by_id = {c["id"]: c for c in day5_check["cuRealCards"]}
+            assert cu_by_id == {
+                "T1": {"id": "T1", "mood": "annoyed", "paddling": "1", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "2kt · ♥130"},
+                "T2": {"id": "T2", "mood": "annoyed", "paddling": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "2kt · ♥95"},
+                "T3": {"id": "T3", "mood": "chill", "paddling": "0", "zen": "0", "celebrating": "0", "zenVisible": False, "cheersVisible": False, "mugCount": 1, "tel": "3kt · ♥95"},
+                "T4": {"id": "T4", "mood": "chill", "paddling": "0", "zen": "1", "celebrating": "0", "zenVisible": True, "cheersVisible": False, "mugCount": 1, "tel": "Break"},
+                "Stewart_M": {"id": "Stewart_M", "mood": "stoked", "paddling": "0", "zen": "0", "celebrating": "1", "zenVisible": False, "cheersVisible": True, "mugCount": 1, "tel": "Cheers!"},
+            }, f"Board-bow Let's Be Real downwind/3kt/zen/cheers check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"
@@ -784,9 +800,19 @@ def run_suite(base_url, shot_dir):
                         }
                     }
                 }
-                return { innerW: window.innerWidth, innerH: window.innerHeight, boxes, overlaps };
+                const mapR = document.querySelector('#map').getBoundingClientRect();
+                const wR = document.querySelector('#wind-gauge').getBoundingClientRect();
+                const tR = document.querySelector('#tide-gauge').getBoundingClientRect();
+                const sR = document.querySelector('#sun-dial').getBoundingClientRect();
+                return {
+                    innerW: window.innerWidth,
+                    innerH: window.innerHeight,
+                    verticalStack: wR.bottom <= tR.top + 1 && tR.bottom <= sR.top + 1 && sR.bottom <= mapR.bottom - 1,
+                    boxes,
+                    overlaps,
+                };
             """)
-            assert wide_check["overlaps"] == [], f"1600x600 gauge overlap detected: {wide_check['overlaps']}"
+            assert wide_check["overlaps"] == [] and wide_check["verticalStack"], f"1600x600 vertical left stack or overlap failed: {wide_check}"
             client.screenshot(shot_dir / "desktop-wide-1600x600.png")
             print(f"[PASS] Wide/Short 1600x600 zero overlay overlap ({len(wide_check['boxes'])} gauges/controls verified)")
 

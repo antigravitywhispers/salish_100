@@ -506,9 +506,17 @@ button:disabled {
   color: var(--hr-accent);
 }
 
-/* Map instrument wrapper passes through so wind (top-left) and sun (bottom-left/right) position cleanly */
+/* Desktop unified left vertical instrument stack: Wind -> Tide -> Sun */
 .map-instruments {
-  display: contents;
+  position: absolute;
+  left: 14px;
+  top: 84px;
+  z-index: 435;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  pointer-events: none;
 }
 
 /* Majora's Mask-inspired semicircular sun dial & time-of-day indicator */
@@ -523,11 +531,8 @@ button:disabled {
   --dial-text: #f3ece0;
   --dial-muted: #b7c9d4;
 
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  z-index: 435;
-  width: 218px;
+  position: relative;
+  width: 174px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -697,15 +702,15 @@ button:disabled {
 
 .sun-dial-readout {
   margin-top: -4px;
-  padding: 3px 13px 4px;
+  padding: 2px 10px 3px;
   border: 1px solid var(--dial-gold-soft);
   border-radius: 999px;
   background: var(--dial-frame-bg);
   backdrop-filter: blur(8px);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
+  gap: 5px;
+  font-size: 0.72rem;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -725,17 +730,9 @@ button:disabled {
   font-weight: 600;
 }
 
-/* Top-left stacked instrument column: Wind dial + Tidal current gauge (switches to horizontal row on short viewports) */
+/* On desktop, .left-gauges passes through into .map-instruments so Wind, Tide, and Sun align in one vertical column */
 .left-gauges {
-  position: absolute;
-  left: 14px;
-  top: 84px;
-  z-index: 435;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  pointer-events: none;
+  display: contents;
 }
 
 /* Historical Puget Sound wind direction vector & speed gauge */
@@ -750,7 +747,7 @@ button:disabled {
 
   position: relative;
   min-width: 124px;
-  max-width: 176px;
+  max-width: 174px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1388,9 +1385,14 @@ button:disabled {
 .closeup-card .cu-eye-happy-arc,
 .closeup-card .cu-eye-zen-arc,
 .closeup-card .cu-zen-halo-face,
+.closeup-card .cu-face-cheers,
 .closeup-card .cu-sweat,
 .closeup-card .cu-puff {
   display: none;
+}
+
+.closeup-card[data-celebrating="1"] .cu-face-cheers {
+  display: inline;
 }
 
 .closeup-card[data-mood="stoked"] .cu-mouth-stoked,
@@ -1550,27 +1552,62 @@ button:disabled {
   animation: cu-sail-luff var(--cu-hair-sec) ease-in-out infinite alternate;
 }
 
-/* Toggle between Windsurfing, Stand-Up Paddling (SUP), and Cross-Legged Zen Break inside Board-Bow views */
+/* Toggle between Windsurfing, Stand-Up Paddling (SUP), Cross-Legged Zen Break, and Post-Finish Beer Cheers inside Board-Bow views */
 .closeup-card .cu-action-sup,
-.closeup-card .cu-action-zen {
+.closeup-card .cu-action-zen,
+.closeup-card .cu-action-cheers {
   display: none;
 }
 
-.closeup-card[data-paddling="1"]:not([data-zen="1"]) .cu-action-sailing {
+.closeup-card[data-paddling="1"]:not([data-zen="1"]):not([data-celebrating="1"]) .cu-action-sailing {
   display: none;
 }
 
-.closeup-card[data-paddling="1"]:not([data-zen="1"]) .cu-action-sup {
+.closeup-card[data-paddling="1"]:not([data-zen="1"]):not([data-celebrating="1"]) .cu-action-sup {
   display: inline;
 }
 
 .closeup-card[data-zen="1"] .cu-action-sailing,
-.closeup-card[data-zen="1"] .cu-action-sup {
+.closeup-card[data-zen="1"] .cu-action-sup,
+.closeup-card[data-zen="1"] .cu-action-cheers {
   display: none;
 }
 
 .closeup-card[data-zen="1"] .cu-action-zen {
   display: inline;
+}
+
+.closeup-card[data-celebrating="1"]:not([data-zen="1"]) .cu-action-sailing,
+.closeup-card[data-celebrating="1"]:not([data-zen="1"]) .cu-action-sup,
+.closeup-card[data-celebrating="1"]:not([data-zen="1"]) .cu-action-zen {
+  display: none;
+}
+
+.closeup-card[data-celebrating="1"]:not([data-zen="1"]) .cu-action-cheers {
+  display: inline;
+}
+
+.closeup-card[data-celebrating="1"] .cu-cheers-mug {
+  transform-box: view-box;
+  transform-origin: 42px 72px;
+  animation: cu-beer-toast 1.5s ease-in-out infinite;
+}
+
+.closeup-card[data-celebrating="1"] .cu-face-cheers .cu-cheers-mug {
+  transform-origin: 92px 114px;
+  animation: cu-face-beer-toast 1.6s ease-in-out infinite;
+}
+
+.closeup-card[data-celebrating="1"] .cu-cheers-wave {
+  transform-box: view-box;
+  transform-origin: 72px 66px;
+  animation: cu-cheers-arm 0.9s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-celebrating="1"] .cu-cheers-sparkles {
+  transform-box: view-box;
+  transform-origin: 60px 30px;
+  animation: cu-cheers-twinkle 1.4s ease-in-out infinite alternate;
 }
 
 .closeup-card[data-zen="1"] .cu-zen-rig {
@@ -1807,6 +1844,47 @@ button:disabled {
   }
 }
 
+@keyframes cu-beer-toast {
+  0%, 100% {
+    transform: rotate(-4deg) translateY(1px);
+  }
+  45% {
+    transform: rotate(9deg) translate(3px, -3px);
+  }
+  70% {
+    transform: rotate(6deg) translate(2px, -2px);
+  }
+}
+
+@keyframes cu-face-beer-toast {
+  0%, 100% {
+    transform: rotate(-5deg) translateY(2px);
+  }
+  50% {
+    transform: rotate(7deg) translate(-2px, -3px);
+  }
+}
+
+@keyframes cu-cheers-arm {
+  0% {
+    transform: rotate(-6deg);
+  }
+  100% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes cu-cheers-twinkle {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .closeup-card .cu-rig,
   .closeup-card .cu-sup-rig,
@@ -1815,6 +1893,9 @@ button:disabled {
   .closeup-card .cu-zen-rig,
   .closeup-card .cu-zen-aura,
   .closeup-card .cu-zen-halo-face,
+  .closeup-card .cu-cheers-mug,
+  .closeup-card .cu-cheers-wave,
+  .closeup-card .cu-cheers-sparkles,
   .closeup-card .cu-head,
   .closeup-card .cu-horizon,
   .closeup-card .cu-waves,
@@ -1935,62 +2016,66 @@ button:disabled {
 }
 
 @media (max-height: 620px) {
+  /* Keep Wind, Tide, and Sun stacked vertically on the left right of +/- and below the leg banner */
+  .map-instruments {
+    left: 54px;
+    top: 44px;
+    gap: 3px;
+  }
+
   .sun-dial {
-    left: 10px;
-    bottom: 10px;
-    width: 176px;
+    width: 126px;
   }
 
   .sun-dial-readout {
-    padding: 2px 9px 3px;
-    font-size: 0.68rem;
-  }
-
-  /* Place Wind + Tide side-by-side under leg banner and right of +/- so both clear zoom controls and bottom sun dial */
-  .left-gauges {
-    left: 54px;
-    top: 50px;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 8px;
+    padding: 1px 6px 2px;
+    font-size: 0.6rem;
   }
 
   .wind-gauge,
   .tide-gauge {
-    min-width: 108px;
-    max-width: 156px;
+    min-width: 96px;
+    max-width: 142px;
   }
 
   .wind-gauge-svg,
   .tide-gauge-svg {
-    width: 64px;
-    height: 64px;
+    width: 46px;
+    height: 46px;
+  }
+
+  .wind-gauge-readout,
+  .tide-gauge-readout {
+    margin-top: -5px;
+    padding: 1px 6px 2px;
+    line-height: 1.15;
   }
 
   .wind-gauge-speed,
   .tide-gauge-speed {
-    font-size: 0.72rem;
+    font-size: 0.65rem;
   }
 
   .wind-gauge-dir,
   .tide-gauge-dir {
-    font-size: 0.66rem;
+    font-size: 0.6rem;
   }
 
+  .wind-gauge-gust,
   .tide-gauge-phase {
-    font-size: 0.58rem;
+    font-size: 0.52rem;
   }
 
   .wind-gauge-meta,
   .tide-gauge-meta {
-    max-width: 140px;
+    max-width: 128px;
   }
 
   .wind-gauge-station,
   .wind-gauge-dist,
   .tide-gauge-station,
   .tide-gauge-dist {
-    font-size: 0.56rem;
+    font-size: 0.51rem;
   }
 
   .hr-card {
@@ -2560,25 +2645,43 @@ button:disabled {
 }
 
 .rider-surfer-svg .surfer-paddling,
-.rider-surfer-svg .surfer-zen {
+.rider-surfer-svg .surfer-zen,
+.rider-surfer-svg .surfer-cheers {
   display: none;
 }
 
-.rider-pin-surfer.is-paddling:not(.is-zen) .surfer-sailing {
+.rider-pin-surfer.is-paddling:not(.is-zen):not(.is-cheers) .surfer-sailing {
   display: none;
 }
 
-.rider-pin-surfer.is-paddling:not(.is-zen) .surfer-paddling {
+.rider-pin-surfer.is-paddling:not(.is-zen):not(.is-cheers) .surfer-paddling {
   display: inline;
 }
 
 .rider-pin-surfer.is-zen .surfer-sailing,
-.rider-pin-surfer.is-zen .surfer-paddling {
+.rider-pin-surfer.is-zen .surfer-paddling,
+.rider-pin-surfer.is-zen .surfer-cheers {
   display: none;
 }
 
 .rider-pin-surfer.is-zen .surfer-zen {
   display: inline;
+}
+
+.rider-pin-surfer.is-cheers:not(.is-zen) .surfer-sailing,
+.rider-pin-surfer.is-cheers:not(.is-zen) .surfer-paddling,
+.rider-pin-surfer.is-cheers:not(.is-zen) .surfer-zen {
+  display: none;
+}
+
+.rider-pin-surfer.is-cheers:not(.is-zen) .surfer-cheers {
+  display: inline;
+}
+
+.rider-pin-surfer.is-cheers .cheers-body {
+  transform-box: view-box;
+  transform-origin: 15.5px 22px;
+  animation: cheers-bounce 0.85s ease-in-out infinite alternate;
 }
 
 .rider-pin-surfer.is-zen .zen-body {
@@ -2647,11 +2750,21 @@ button:disabled {
   }
 }
 
+@keyframes cheers-bounce {
+  0% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  100% {
+    transform: translateY(-1.2px) rotate(3deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rider-pin-surfer.is-paddling .sup-body,
   .rider-pin-surfer.is-paddling .sup-paddle,
   .rider-pin-surfer.is-paddling .paddle-splash,
-  .rider-pin-surfer.is-zen .zen-body {
+  .rider-pin-surfer.is-zen .zen-body,
+  .rider-pin-surfer.is-cheers .cheers-body {
     animation: none;
   }
 }
@@ -2910,11 +3023,15 @@ button:disabled {
   }
 
   .left-gauges {
+    position: absolute;
     left: 8px;
     top: 82px;
+    z-index: 435;
+    display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 5px;
+    pointer-events: none;
   }
 
   .wind-gauge,

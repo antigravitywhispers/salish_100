@@ -359,6 +359,23 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
             <circle cx="15.5" cy="11.6" r="2.1" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
           </g>
         </g>
+        <g class="surfer-cheers">
+          <!-- Long Windsurfer LT board with furled sail stowed aft -->
+          <path d="M 2 22.8 Q 14 25.4 26 22.2 Q 14.5 21.2 2 22.8 Z" fill="#ffffff" stroke="#08141c" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M 2.5 21.8 Q 6.4 20.0 10.6 21.6 L 9.6 22.4 L 3.2 22.4 Z" fill="${color}" stroke="#08141c" stroke-width="1.15" stroke-linejoin="round"/>
+          <!-- Cheering sailor standing on deck raising a frosty golden beer mug -->
+          <g class="cheers-body">
+            <path d="M 13.4 22.2 L 14.2 16.4 M 16.6 22.2 L 15.8 16.4" fill="none" stroke="#08141c" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 13.4 22.2 L 14.2 16.4 M 16.6 22.2 L 15.8 16.4" fill="none" stroke="#e2eef4" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M 13.2 16.8 L 13.8 11.2 L 16.8 11.2 L 17.4 16.8 Z" fill="${color}" stroke="#08141c" stroke-width="1.25" stroke-linejoin="round"/>
+            <!-- Cheering arms raised -->
+            <path d="M 13.8 12.2 L 10.8 8.6 M 16.8 12.2 L 20.2 8.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+            <!-- Frosty golden beer mug held high -->
+            <rect x="19.6" y="4.5" width="3.8" height="4.8" rx="0.9" fill="#f7be38" stroke="#08141c" stroke-width="0.95"/>
+            <path d="M 19.3 4.8 Q 21.5 2.8 23.7 4.8 Z" fill="#fffdf6" stroke="#08141c" stroke-width="0.7"/>
+            <circle cx="15.3" cy="8.4" r="2.05" fill="#ffffff" stroke="#08141c" stroke-width="1.25"/>
+          </g>
+        </g>
       </svg>
     `;
   }
@@ -369,9 +386,10 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     facingWest = false,
     paddling = false,
     zen = false,
+    cheers = false,
   ) {
     const isSurfer = iconType !== "dot";
-    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling && !zen ? " is-paddling" : ""}${zen ? " is-zen" : ""}`;
+    const surferClasses = `rider-pin-surfer${facingWest ? " is-facing-west" : ""}${paddling && !zen && !cheers ? " is-paddling" : ""}${zen ? " is-zen" : ""}${cheers && !zen ? " is-cheers" : ""}`;
     const glyphHtml = isSurfer
       ? `<span class="${surferClasses}">${buildWindsurferSvg(rider.color)}</span>`
       : `<span class="rider-pin-dot" style="background:${rider.color}"></span>`;
@@ -406,6 +424,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       lastFacingWest: false,
       lastPaddling: false,
       lastZen: false,
+      lastCheers: false,
       lastWindFlowDeg: null,
     };
     riderMarkers.set(rider.id, record);
@@ -656,7 +675,12 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
           surferEl?.classList.toggle("is-zen", zen);
           markerRec.lastZen = zen;
         }
-        const paddling = !zen && shouldShowPaddlingIcon(iconType, state, windFlowDeg);
+        const cheers = !zen && Boolean(state.finished && !state.active);
+        if (cheers !== markerRec.lastCheers) {
+          surferEl?.classList.toggle("is-cheers", cheers);
+          markerRec.lastCheers = cheers;
+        }
+        const paddling = !zen && !cheers && shouldShowPaddlingIcon(iconType, state, windFlowDeg);
         if (paddling !== markerRec.lastPaddling) {
           surferEl?.classList.toggle("is-paddling", paddling);
           markerRec.lastPaddling = paddling;
@@ -755,12 +779,15 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     for (const rec of riderMarkers.values()) {
       const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
       const nextZen = Boolean(rec.lastState?.inGap);
-      const nextPaddling = !nextZen && shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
+      const nextCheers = !nextZen && Boolean(rec.lastState?.finished && !rec.lastState?.active);
+      const nextPaddling =
+        !nextZen && !nextCheers && shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
       rec.lastLabelText = nextLabel;
       rec.lastPaddling = nextPaddling;
       rec.lastZen = nextZen;
+      rec.lastCheers = nextCheers;
       rec.marker.setIcon(
-        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling, nextZen),
+        createRiderMarkerIcon(rec.rider, nextLabel, rec.lastFacingWest, nextPaddling, nextZen, nextCheers),
       );
     }
     if (pinNames) deoverlapRiderLabels();

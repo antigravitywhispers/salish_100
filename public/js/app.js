@@ -865,6 +865,7 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,
             });
@@ -938,6 +939,7 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,
             });

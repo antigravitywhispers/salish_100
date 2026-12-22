@@ -1,7 +1,13 @@
 {
   "syncLine": {
-    "start": [47.543287, -122.478665],
-    "end": [47.547781, -122.478885]
+    "start": [
+      47.543287,
+      -122.478665
+    ],
+    "end": [
+      47.547781,
+      -122.478885
+    ]
   },
   "tracks": [
     {
@@ -15,7 +21,7 @@
       "name": "Stewart M",
       "discipline": "Windsurf",
       "file": "Stewart_M.gpx",
-      "gear": "Windsurfer LT",
+      "gear": "Windsurfer LT and Sailworks Retro 10M sail",
       "color": "#e4572e"
     }
   ]

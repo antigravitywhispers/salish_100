@@ -37,6 +37,7 @@ const CHARACTER_PRESETS = [
     iris: "#2e6b8a",
     stubbleOpacity: 0.14,
     hairStyle: "wavy",
+    hasGlasses: false,
   },
   {
     skinLight: "#f3c7a1",
@@ -48,6 +49,7 @@ const CHARACTER_PRESETS = [
     iris: "#4f3a29",
     stubbleOpacity: 0.34,
     hairStyle: "swept",
+    hasGlasses: true,
   },
   {
     skinLight: "#fae0c8",
@@ -59,6 +61,7 @@ const CHARACTER_PRESETS = [
     iris: "#3b7652",
     stubbleOpacity: 0.08,
     hairStyle: "tufted",
+    hasGlasses: false,
   },
   {
     skinLight: "#e5b68f",
@@ -70,6 +73,7 @@ const CHARACTER_PRESETS = [
     iris: "#3a4a5e",
     stubbleOpacity: 0.25,
     hairStyle: "swept",
+    hasGlasses: false,
   },
 ];
 
@@ -96,6 +100,7 @@ export function computeCloseupState({
   hrBpm = null,
   active = false,
   inGap = false,
+  finished = false,
   bearingDeg = null,
   windFlowDeg = null,
 } = {}) {
@@ -107,6 +112,7 @@ export function computeCloseupState({
   let moodLabel = "Ready";
   const downwind = Boolean(active && !inGap && isSailingDownwind(bearingDeg, windFlowDeg));
   const zen = Boolean(inGap);
+  const celebrating = Boolean(!active && !inGap && finished);
   const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed) && !downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
@@ -128,12 +134,15 @@ export function computeCloseupState({
   } else if (inGap) {
     mood = "chill";
     moodLabel = "Break";
+  } else if (celebrating) {
+    mood = "stoked";
+    moodLabel = "Cheers!";
   }
 
   let exertion = "calm";
   let sweatDrops = 0;
   let flushOpacity = 0;
-  let breathSec = zen ? 3.6 : 2.6;
+  let breathSec = zen ? 3.6 : celebrating ? 1.7 : 2.6;
   if (hasHr && active && !inGap) {
     flushOpacity = Math.max(0, Math.min(0.92, (safeHr - 96) / 64));
     if (safeHr >= CLOSEUP_HR_THRESHOLDS.flusteredMax) {
@@ -166,6 +175,7 @@ export function computeCloseupState({
     mood,
     moodLabel,
     zen,
+    celebrating,
     paddling,
     exertion,
     sweatDrops,
@@ -221,6 +231,20 @@ function buildHeadOverlayHair(style, ids, preset) {
     return `<path class="cu-hair-front" d="M 40 38 Q 49 23 65 23 Q 77 24 82 37 Q 73 29 60 28 Q 49 29 40 38 Z" fill="url(#${ids.hair})"/>`;
   }
   return `<path class="cu-hair-front" d="M 39 39 Q 47 23 64 23 Q 78 24 82 38 Q 73 29 61 28 Q 48 29 39 39 Z" fill="url(#${ids.hair})"/>`;
+}
+
+function buildGlassesMarkup(preset) {
+  if (!preset?.hasGlasses) return "";
+  return `
+    <g class="cu-glasses" aria-hidden="true">
+      <path d="M 36.8 53.2 L 40.8 52.8 M 79.2 52.8 L 83.2 53.2" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
+      <rect x="40.8" y="48.2" width="16.4" height="11.6" rx="4.2" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
+      <rect x="62.8" y="48.2" width="16.4" height="11.6" rx="4.2" fill="rgba(205, 240, 255, 0.2)" stroke="#1b222a" stroke-width="2.2"/>
+      <path d="M 57.2 53.2 Q 60 51.5 62.8 53.2" fill="none" stroke="#1b222a" stroke-width="2.1" stroke-linecap="round"/>
+      <line x1="43.8" y1="50.4" x2="47.4" y2="54.2" stroke="rgba(255, 255, 255, 0.68)" stroke-width="1.25" stroke-linecap="round"/>
+      <line x1="65.8" y1="50.4" x2="69.4" y2="54.2" stroke="rgba(255, 255, 255, 0.68)" stroke-width="1.25" stroke-linecap="round"/>
+    </g>
+  `;
 }
 
 function buildPortraitSvg(rider, index) {
@@ -357,6 +381,7 @@ function buildPortraitSvg(rider, index) {
             <!-- Sculpted nose bridge + shadow -->
             <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
             <line x1="60.6" y1="53.5" x2="60.1" y2="60.2" stroke="#ffffff" stroke-width="1" opacity="0.28" stroke-linecap="round"/>
+            ${buildGlassesMarkup(preset)}
 
             <!-- 5 distinct expressive mouths (toggled cleanly via card[data-mood]) -->
             <g class="cu-mouth cu-mouth-stoked">
@@ -406,6 +431,30 @@ function buildPortraitSvg(rider, index) {
               <circle cx="94" cy="64" r="2.2" fill="rgba(255,255,255,0.58)"/>
               <circle cx="88" cy="73" r="1.4" fill="rgba(255,255,255,0.48)"/>
             </g>
+          </g>
+        </g>
+
+        <!-- Post-finish celebration mug & sparkles in Face cam -->
+        <g class="cu-face-cheers">
+          <g class="cu-cheers-sparkles" fill="#ffe58f">
+            <path d="M 22 30 L 24 24 L 26 30 L 32 32 L 26 34 L 24 40 L 22 34 L 16 32 Z"/>
+            <path d="M 96 28 L 97.5 23 L 99 28 L 104 29.5 L 99 31 L 97.5 36 L 96 31 L 91 29.5 Z"/>
+            <circle cx="102" cy="52" r="2.1"/>
+            <circle cx="18" cy="58" r="1.8"/>
+          </g>
+          <g class="cu-cheers-mug">
+            <!-- Frosty pint mug raised in lower-right foreground -->
+            <path d="M 101 92 Q 112 92 112 102 Q 112 112 101 112" fill="none" stroke="#dceaf2" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M 101 92 Q 112 92 112 102 Q 112 112 101 112" fill="none" stroke="#182730" stroke-width="1.2" stroke-linecap="round"/>
+            <rect x="78" y="84" width="24" height="34" rx="4" fill="#e89a1c" stroke="#14222c" stroke-width="1.6"/>
+            <rect x="81" y="87" width="18" height="28" rx="2.5" fill="#f7be38"/>
+            <rect x="83" y="90" width="4.2" height="22" rx="2" fill="rgba(255,255,255,0.34)"/>
+            <circle cx="91" cy="107" r="1.4" fill="#fff7d6" opacity="0.85"/>
+            <circle cx="94" cy="99" r="1.2" fill="#fff7d6" opacity="0.85"/>
+            <circle cx="88" cy="95" r="1.0" fill="#fff7d6" opacity="0.85"/>
+            <!-- Fluffy frothy foam head -->
+            <path d="M 76 86 Q 76 76 84 77 Q 90 71 96 77 Q 104 76 104 86 Q 101 90 95 88 Q 90 92 85 88 Q 79 90 76 86 Z" fill="#fffdf6" stroke="#14222c" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M 96 86 L 96 93 Q 98 96 100 93 L 100 86 Z" fill="#fffdf6"/>
           </g>
         </g>
 
@@ -585,6 +634,7 @@ function buildActionWindsurferSvg(rider, index) {
             <path class="cu-brow cu-brow-right" d="M 64.5 46.2 Q 70.5 44.2 77 46.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
 
             <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+            ${buildGlassesMarkup(preset)}
 
             <g class="cu-mouth cu-mouth-stoked">
               <path d="M 48.5 68.5 Q 60 71 71.5 68.5 Q 70.5 79 60 79.5 Q 49.5 79 48.5 68.5 Z" fill="#82232c" stroke="#3a1c19" stroke-width="1.2" stroke-linejoin="round"/>
@@ -685,6 +735,7 @@ function buildActionWindsurferSvg(rider, index) {
                 <path class="cu-brow cu-brow-left" d="M 43 46.5 Q 49.5 44.2 55.5 46.2" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
                 <path class="cu-brow cu-brow-right" d="M 64.5 46.2 Q 70.5 44.2 77 46.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.6" stroke-linecap="round"/>
                 <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                ${buildGlassesMarkup(preset)}
                 <g class="cu-mouth cu-mouth-stoked">
                   <path d="M 48.5 68.5 Q 60 71 71.5 68.5 Q 70.5 79 60 79.5 Q 49.5 79 48.5 68.5 Z" fill="#82232c" stroke="#3a1c19" stroke-width="1.2" stroke-linejoin="round"/>
                   <path d="M 50 69.2 Q 60 71.2 70 69.2 L 69 72.8 Q 60 73.6 51 72.8 Z" fill="#ffffff"/>
@@ -813,10 +864,93 @@ function buildActionWindsurferSvg(rider, index) {
                 <path d="M 64.5 45.8 Q 70.5 43.8 76.5 46" fill="none" stroke="${preset.hairDark}" stroke-width="2.4" stroke-linecap="round"/>
                 <!-- Nose -->
                 <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                ${buildGlassesMarkup(preset)}
                 <!-- Peaceful zen smile -->
                 <path d="M 52.5 71 Q 60 75.5 67.5 71" fill="none" stroke="#4a261d" stroke-width="2.1" stroke-linecap="round"/>
                 ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
               </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Post-finish celebration pose: drinking a frosty beer & cheering in victory -->
+        <g class="cu-action-cheers">
+          <!-- Celebratory golden sparkles around raised arms -->
+          <g class="cu-cheers-sparkles" fill="#ffe58f" aria-hidden="true">
+            <path d="M 16 26 L 18 20 L 20 26 L 26 28 L 20 30 L 18 36 L 16 30 L 10 28 Z"/>
+            <path d="M 98 22 L 99.6 17 L 101.2 22 L 106 23.6 L 101.2 25.2 L 99.6 30 L 98 25.2 L 93 23.6 Z"/>
+            <circle cx="34" cy="18" r="2.0"/>
+            <circle cx="88" cy="40" r="1.8"/>
+            <circle cx="15" cy="52" r="1.7"/>
+          </g>
+
+          <!-- Centered white Windsurfer LT bow deck & furled sail resting after finishing -->
+          <path d="M 20 126 Q 30 102 60 100 Q 90 102 100 126 Z" fill="#edf4f7" stroke="#0c1922" stroke-width="1.6"/>
+          <path d="M 48 126 L 52 103 L 68 103 L 72 126 Z" fill="${accent}" opacity="0.22"/>
+          <path d="M 78 101 Q 99 96 118 102 L 116 110 Q 97 106 81 109 Z" fill="${accent}" stroke="#0c1820" stroke-width="1.2"/>
+          <line x1="79" y1="105" x2="117" y2="106" stroke="#1a2730" stroke-width="2"/>
+
+          <!-- Cheering sailor standing triumphantly on board -->
+          <g class="cu-cheers-rig">
+            <!-- Legs -->
+            <path d="M 46 116 L 51 87 L 69 87 L 74 116 L 64 116 L 60 97 L 56 116 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
+            <!-- Torso + colored PFD life vest -->
+            <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+            <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <rect x="54" y="75" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+
+            <!-- Raised victory cheering arm pumping overhead (right side) -->
+            <g class="cu-cheers-wave">
+              <path d="M 72 66 Q 88 55 95 36" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              <circle cx="96" cy="34" r="3.8" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1.1"/>
+            </g>
+
+            <!-- Neck -->
+            <path d="M 55 54 L 55 63 Q 60 66 65 63 L 65 54 Z" fill="${preset.skinShadow}"/>
+
+            <!-- Joyful beaming cheering face -->
+            <g transform="translate(22 1) scale(0.64)">
+              <g class="cu-cheers-head">
+                <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                ${buildHairPaths(preset.hairStyle, ids, preset)}
+                <path d="M 37 52 C 37 33 46 26 60 26 C 74 26 83 33 83 52 C 83 68 74 83 60 84 C 46 83 37 68 37 52 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.3"/>
+                <ellipse cx="56" cy="39" rx="11" ry="4.5" fill="#ffffff" opacity="0.14"/>
+                <path d="M 41 65 Q 60 87 79 65 Q 74 82 60 84 Q 46 82 41 65 Z" fill="#4f3728" opacity="${preset.stubbleOpacity}"/>
+                <!-- Happy squinting celebration eyes -->
+                <path d="M 44 55 Q 49.5 49.5 55 55" fill="none" stroke="#2d1e15" stroke-width="2.4" stroke-linecap="round"/>
+                <path d="M 65 55 Q 70.5 49.5 76 55" fill="none" stroke="#2d1e15" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- Raised cheerful eyebrows -->
+                <path d="M 43 43.5 Q 49.5 40.5 55.5 43.2" fill="none" stroke="${preset.hairDark}" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M 64.5 43.2 Q 70.5 40.5 77 43.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                ${buildGlassesMarkup(preset)}
+                <!-- Big open cheering grin -->
+                <path d="M 48.5 68.5 Q 60 71 71.5 68.5 Q 70.5 79 60 79.5 Q 49.5 79 48.5 68.5 Z" fill="#82232c" stroke="#3a1c19" stroke-width="1.2" stroke-linejoin="round"/>
+                <path d="M 50 69.2 Q 60 71.2 70 69.2 L 69 72.8 Q 60 73.6 51 72.8 Z" fill="#ffffff"/>
+                <path d="M 54 76.2 Q 60 74.5 66 76.2 Q 63 78.8 60 78.9 Q 57 78.8 54 76.2 Z" fill="#d95965"/>
+                ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
+              </g>
+            </g>
+
+            <!-- Toasting arm & frosty golden beer pint mug raised up to drink & cheer (left side) -->
+            <g class="cu-cheers-mug">
+              <path d="M 48 67 Q 36 72 34 61" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              <!-- Mug handle -->
+              <path d="M 21 51 Q 13 51 13 59 Q 13 67 21 67" fill="none" stroke="#dceaf2" stroke-width="3" stroke-linecap="round"/>
+              <path d="M 21 51 Q 13 51 13 59 Q 13 67 21 67" fill="none" stroke="#14222c" stroke-width="1" stroke-linecap="round"/>
+              <!-- Golden beer pint glass -->
+              <rect x="20" y="45" width="17" height="26" rx="3.2" fill="#e59618" stroke="#101d26" stroke-width="1.4"/>
+              <rect x="22.2" y="47.5" width="12.6" height="21.2" rx="2" fill="#f9c23c"/>
+              <rect x="23.8" y="50" width="3.2" height="16" rx="1.4" fill="rgba(255,255,255,0.36)"/>
+              <circle cx="30" cy="63" r="1.2" fill="#fff7d6"/>
+              <circle cx="32" cy="56" r="1.0" fill="#fff7d6"/>
+              <!-- Fluffy frothy foam head -->
+              <path d="M 18.5 47 Q 18.5 39 24.5 40 Q 28.5 35.5 33 40 Q 38.5 39 38.5 47 Q 36 50 31.5 48.5 Q 28.5 51 25 48.5 Q 21 50 18.5 47 Z" fill="#fffdf6" stroke="#101d26" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M 33.2 47 L 33.2 52.5 Q 34.8 54.5 36.2 52.5 L 36.2 47 Z" fill="#fffdf6"/>
+              <!-- Hand gripping the frosty pint -->
+              <circle cx="35.5" cy="60" r="3.4" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1.05"/>
             </g>
           </g>
         </g>
@@ -905,15 +1039,20 @@ export function renderWindsurferCloseups(
       hrBpm: item.hrBpm,
       active: item.active,
       inGap: item.inGap,
+      finished: item.finished,
       bearingDeg: item.bearingDeg,
       windFlowDeg: item.windFlowDeg,
     });
 
     const isZen = moodState.zen;
-    const isPaddling = !isZen && normalizedStyle === "action-real" && moodState.paddling;
+    const isCelebrating = !isZen && moodState.celebrating;
+    const isPaddling = !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.paddling;
     if (card.dataset.style !== normalizedStyle) card.dataset.style = normalizedStyle;
     if (card.dataset.zen !== (isZen ? "1" : "0")) {
       card.dataset.zen = isZen ? "1" : "0";
+    }
+    if (card.dataset.celebrating !== (isCelebrating ? "1" : "0")) {
+      card.dataset.celebrating = isCelebrating ? "1" : "0";
     }
     if (card.dataset.paddling !== (isPaddling ? "1" : "0")) {
       card.dataset.paddling = isPaddling ? "1" : "0";
@@ -932,7 +1071,7 @@ export function renderWindsurferCloseups(
       flushEl.style.opacity = String(moodState.flushOpacity);
     }
     for (const sprayEl of card.querySelectorAll(".cu-spray")) {
-      sprayEl.style.opacity = String(isZen || isPaddling ? 0 : moodState.sprayOpacity);
+      sprayEl.style.opacity = String(isZen || isCelebrating || isPaddling ? 0 : moodState.sprayOpacity);
     }
 
     const telEl = card.querySelector(".closeup-telemetry");

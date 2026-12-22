@@ -111,3 +111,18 @@ test("computeCloseupState activates zen pose during Break (inGap) state", () => 
   assert.equal(onBreak.sprayOpacity, 0);
   assert.ok(onBreak.breathSec >= 3.2, `expected slow meditative breath, got ${onBreak.breathSec}s`);
 });
+
+// Intent: verify Finished state activates post-leg beer drinking & cheering celebration instead of blank "Ready".
+test("computeCloseupState activates beer-cheering celebration when a sailor finishes", () => {
+  const preStart = computeCloseupState({ speedKt: 0, active: false, finished: false });
+  assert.equal(preStart.celebrating, false);
+  assert.equal(preStart.moodLabel, "Ready");
+
+  const done = computeCloseupState({ speedKt: 0, active: false, finished: true });
+  assert.equal(done.celebrating, true);
+  assert.equal(done.zen, false);
+  assert.equal(done.paddling, false);
+  assert.equal(done.mood, "stoked");
+  assert.equal(done.moodLabel, "Cheers!");
+  assert.equal(done.sprayOpacity, 0);
+});

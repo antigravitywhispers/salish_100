@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 import {
   FINISH_GRACE_SECONDS,
   PHOTO_BUCKET_GAP_SECONDS,
+  PHOTO_TRIGGER_RADIUS_METERS,
   buildPhotoTimeline,
   findCrossedPhotoBucket,
+  findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
   pickRandomPhotoFromBucket,
   resolvePhotoUrl,
@@ -114,6 +116,40 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
     findUpcomingPhotoBuckets(buckets, 2500, 2).map((b) => b.id),
     [buckets[1].id],
   );
+
+  // First-sailor proximity trigger fires as soon as ANY active sailor enters 450 m of the marker,
+  // even before bucket.triggerEpoch is crossed; falls back to timestamp crossing when far away.
+  const proxShown = new Set();
+  const earlyNearHit = findTriggeredPhotoBucket(buckets, {
+    activePositions: [
+      [47.01, -122.95], // trailing sailor far away
+      [buckets[0].lat + 0.001, buckets[0].lon], // lead sailor ~111 m from marker
+    ],
+    prevEpoch: 1500,
+    nextEpoch: 1520,
+    shownBucketIds: proxShown,
+    triggerRadiusMeters: PHOTO_TRIGGER_RADIUS_METERS,
+  });
+  assert.equal(earlyNearHit?.id, buckets[0].id);
+  proxShown.add(earlyNearHit.id);
+  // Already-shown bucket does not re-trigger while still nearby
+  assert.equal(
+    findTriggeredPhotoBucket(buckets, {
+      activePositions: [[buckets[0].lat, buckets[0].lon]],
+      prevEpoch: 1520,
+      nextEpoch: 1540,
+      shownBucketIds: proxShown,
+    }),
+    null,
+  );
+  // Far-away fleet falls back cleanly to timestamp crossing for bucket 1 (triggerEpoch=3200)
+  const fallbackHit = findTriggeredPhotoBucket(buckets, {
+    activePositions: [[47.01, -122.95]],
+    prevEpoch: 3180,
+    nextEpoch: 3220,
+    shownBucketIds: proxShown,
+  });
+  assert.equal(fallbackHit?.id, buckets[1].id);
 });
 
 // Intent: verify the real compiled Salish 100 photos manifest and all 84 WebP assets on disk cover all 7 voyage days.

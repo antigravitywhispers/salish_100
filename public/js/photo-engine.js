@@ -9,8 +9,11 @@
  *   the Day Title Card one by one.
  */
 
+import { distanceMeters } from "./track-codec.js";
+
 export const PHOTO_BUCKET_GAP_SECONDS = 300; // 5-minute underway clustering window
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
+export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as the first sailor comes within 450 m of marker
 
 /**
  * Resolve a photo's public relative image URL from its compiled filename.
@@ -174,6 +177,44 @@ export function findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucke
     }
   }
   return null;
+}
+
+/**
+ * Trigger an unshown underway photo bucket as soon as the FIRST active sailor comes within
+ * `triggerRadiusMeters` of the camera marker, with forward timestamp crossing as fallback
+ * (in case the fleet sailed on a wider tack > 450 m away from the photographer).
+ */
+export function findTriggeredPhotoBucket(
+  buckets,
+  {
+    activePositions = [],
+    prevEpoch = null,
+    nextEpoch = null,
+    shownBucketIds = null,
+    triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
+  } = {},
+) {
+  if (!Array.isArray(buckets) || buckets.length === 0) return null;
+
+  if (Array.isArray(activePositions) && activePositions.length > 0 && triggerRadiusMeters > 0) {
+    let bestBucket = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const bucket of buckets) {
+      if (shownBucketIds?.has(bucket.id)) continue;
+      if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+      for (const pos of activePositions) {
+        if (!Array.isArray(pos) || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) continue;
+        const d = distanceMeters(pos[0], pos[1], bucket.lat, bucket.lon);
+        if (d <= triggerRadiusMeters && d < bestDist) {
+          bestDist = d;
+          bestBucket = bucket;
+        }
+      }
+    }
+    if (bestBucket) return bestBucket;
+  }
+
+  return findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucketIds);
 }
 
 /**

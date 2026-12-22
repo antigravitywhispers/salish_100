@@ -511,12 +511,12 @@ button:disabled {
 .map-instruments {
   position: absolute;
   left: 6px;
-  bottom: 8px;
+  bottom: 4px;
   z-index: 435;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   pointer-events: none;
 }
 
@@ -533,7 +533,7 @@ button:disabled {
   --dial-muted: #b7c9d4;
 
   position: relative;
-  width: 168px;
+  width: clamp(184px, calc(30vh - 12px), 214px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -702,16 +702,16 @@ button:disabled {
 }
 
 .sun-dial-readout {
-  margin-top: -4px;
-  padding: 2px 11px 3px;
+  margin-top: -6px;
+  padding: 2px 13px 3px;
   border: 1px solid var(--dial-gold-soft);
   border-radius: 999px;
   background: var(--dial-frame-bg);
   backdrop-filter: blur(8px);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.76rem;
+  gap: 7px;
+  font-size: 0.9rem;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -747,8 +747,8 @@ button:disabled {
   --wind-rel: #3ee6a8;
 
   position: relative;
-  min-width: 132px;
-  max-width: 188px;
+  min-width: 164px;
+  max-width: 224px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -820,8 +820,8 @@ button:disabled {
 }
 
 .wind-gauge-svg {
-  width: 88px;
-  height: 88px;
+  width: clamp(86px, calc(22vh - 56px), 112px);
+  height: clamp(86px, calc(22vh - 56px), 112px);
   display: block;
 }
 
@@ -895,10 +895,10 @@ button:disabled {
 }
 
 .wind-gauge-readout {
-  margin-top: -6px;
-  padding: 4px 11px 5px;
+  margin-top: -8px;
+  padding: 4px 13px 5px;
   border: 1px solid var(--wind-gold-soft);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--wind-bg);
   backdrop-filter: blur(8px);
   display: flex;
@@ -912,24 +912,24 @@ button:disabled {
 .wind-gauge-primary {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 7px;
 }
 
 .wind-gauge-speed {
   color: var(--wind-text);
-  font-size: 0.82rem;
+  font-size: 0.98rem;
   font-weight: 800;
 }
 
 .wind-gauge-dir {
   color: var(--wind-vec);
-  font-size: 0.76rem;
+  font-size: 0.9rem;
   font-weight: 800;
 }
 
 .wind-gauge-gust {
   color: var(--wind-muted);
-  font-size: 0.66rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
@@ -940,14 +940,14 @@ button:disabled {
 .wind-gauge-meta {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  margin-top: 1px;
-  max-width: 164px;
+  gap: 4px;
+  margin-top: 2px;
+  max-width: 200px;
 }
 
 .wind-rel-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: 0 0 auto;
   background: var(--wind-rel);
@@ -956,7 +956,7 @@ button:disabled {
 .wind-gauge-station {
   min-width: 0;
   color: var(--wind-muted);
-  font-size: 0.62rem;
+  font-size: 0.74rem;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -965,7 +965,7 @@ button:disabled {
 .wind-gauge-dist {
   flex: 0 0 auto;
   color: var(--wind-muted);
-  font-size: 0.62rem;
+  font-size: 0.74rem;
   font-weight: 700;
 }
 
@@ -980,8 +980,8 @@ button:disabled {
   --tide-rel: #3ee6a8;
 
   position: relative;
-  min-width: 132px;
-  max-width: 188px;
+  min-width: 164px;
+  max-width: 224px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1054,8 +1054,8 @@ button:disabled {
 }
 
 .tide-gauge-svg {
-  width: 88px;
-  height: 88px;
+  width: clamp(86px, calc(22vh - 56px), 112px);
+  height: clamp(86px, calc(22vh - 56px), 112px);
   display: block;
 }
 
@@ -1142,10 +1142,10 @@ button:disabled {
 }
 
 .tide-gauge-readout {
-  margin-top: -6px;
-  padding: 4px 10px 5px;
+  margin-top: -8px;
+  padding: 4px 12px 5px;
   border: 1px solid var(--tide-rim-soft);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--tide-bg);
   backdrop-filter: blur(8px);
   display: flex;
@@ -1159,24 +1159,24 @@ button:disabled {
 .tide-gauge-primary {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
 }
 
 .tide-gauge-speed {
   color: var(--tide-text);
-  font-size: 0.82rem;
+  font-size: 0.98rem;
   font-weight: 800;
 }
 
 .tide-gauge-dir {
   color: var(--tide-vec);
-  font-size: 0.76rem;
+  font-size: 0.9rem;
   font-weight: 800;
 }
 
 .tide-gauge-phase {
   color: var(--tide-vec);
-  font-size: 0.65rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1185,14 +1185,14 @@ button:disabled {
 .tide-gauge-meta {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  margin-top: 1px;
-  max-width: 158px;
+  gap: 4px;
+  margin-top: 2px;
+  max-width: 196px;
 }
 
 .tide-rel-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: 0 0 auto;
   background: var(--tide-rel);
@@ -1201,7 +1201,7 @@ button:disabled {
 .tide-gauge-station {
   min-width: 0;
   color: var(--tide-muted);
-  font-size: 0.61rem;
+  font-size: 0.73rem;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1210,7 +1210,7 @@ button:disabled {
 .tide-gauge-dist {
   flex: 0 0 auto;
   color: var(--tide-muted);
-  font-size: 0.61rem;
+  font-size: 0.73rem;
   font-weight: 700;
 }
 
@@ -1965,17 +1965,18 @@ button:disabled {
 /* Underway floating trip photo postcard (top-center corridor on desktop, below Sailors HUD on mobile) */
 .photo-toast {
   position: absolute;
-  top: 12px;
+  top: 10px;
   left: 50%;
   z-index: 445;
   margin: 0;
-  width: min(268px, calc(100% - 260px));
-  padding: 6px 6px 7px;
+  width: min(390px, calc(100% - 440px));
+  min-width: 260px;
+  padding: 7px 7px 8px;
   border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 12px;
-  background: rgba(10, 19, 27, 0.92);
+  border-radius: 13px;
+  background: rgba(10, 19, 27, 0.93);
   backdrop-filter: blur(10px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
   color: #f4efe4;
   transform: translate(-50%, -10px) scale(0.95);
   opacity: 0;
@@ -2030,7 +2031,7 @@ button:disabled {
 .photo-toast-img {
   display: block;
   width: 100%;
-  max-height: 186px;
+  max-height: 276px;
   object-fit: cover;
 }
 
@@ -2039,9 +2040,9 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
-  padding: 0 4px;
-  font-size: 0.7rem;
+  margin-top: 7px;
+  padding: 0 5px;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
@@ -2085,10 +2086,15 @@ button:disabled {
 }
 
 .day-title-card.has-camp-photos {
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 268px) minmax(0, 1fr);
   align-items: center;
   justify-items: center;
-  gap: 14px;
+  gap: 12px;
+  padding: 12px;
+}
+
+.day-title-card.has-camp-photos .title-card-inner {
+  padding: 18px 20px 15px;
 }
 
 .title-card-photos {
@@ -2112,13 +2118,15 @@ button:disabled {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: clamp(92px, 10.4vw, 120px);
-  padding: 4px 4px 6px;
+  width: calc(50% - 6px);
+  max-width: 224px;
+  min-width: 124px;
+  padding: 5px 5px 7px;
   border: 1px solid rgba(255, 255, 255, 0.26);
-  border-radius: 7px;
+  border-radius: 8px;
   background: #f9f6ee;
   color: #1c2b35;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.56);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
   cursor: zoom-in;
   pointer-events: auto;
   opacity: 0;
@@ -2126,6 +2134,11 @@ button:disabled {
   transition:
     opacity 320ms ease,
     transform 380ms cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+.day-title-card[data-camp-density="sparse"] .camp-polaroid {
+  width: min(88%, 260px);
+  max-width: 260px;
 }
 
 .camp-polaroid.is-popped {
@@ -2148,8 +2161,8 @@ button:disabled {
 }
 
 .camp-polaroid-cap {
-  margin-top: 4px;
-  font-size: 0.58rem;
+  margin-top: 5px;
+  font-size: 0.68rem;
   font-weight: 800;
   text-align: center;
   letter-spacing: 0.01em;
@@ -2503,16 +2516,28 @@ button:disabled {
 
   .photo-toast {
     top: 8px;
-    width: min(220px, calc(100% - 260px));
+    width: min(320px, calc(100% - 420px));
+    min-width: 220px;
   }
 
   .photo-toast-img {
-    max-height: 120px;
+    max-height: 196px;
   }
 
   .camp-polaroid {
-    width: clamp(72px, 8.6vw, 94px);
-    padding: 3px 3px 4px;
+    width: calc(33.33% - 7px);
+    max-width: 158px;
+    min-width: 96px;
+    padding: 4px 4px 5px;
+  }
+
+  .day-title-card[data-camp-density="sparse"] .camp-polaroid {
+    width: min(46%, 210px);
+    max-width: 210px;
+  }
+
+  .camp-polaroid-cap {
+    font-size: 0.58rem;
   }
 }
 
@@ -3500,6 +3525,7 @@ button:disabled {
     font-size: 0.61rem;
   }
 
+  .wind-gauge-gust,
   .tide-gauge-phase {
     font-size: 0.53rem;
   }
@@ -3524,7 +3550,8 @@ button:disabled {
     top: 52px;
     right: 8px;
     left: auto;
-    width: min(198px, 55vw);
+    width: min(286px, calc(100vw - 64px));
+    min-width: 0;
     transform: translateY(-8px) scale(0.95);
   }
 
@@ -3533,7 +3560,7 @@ button:disabled {
   }
 
   .photo-toast-img {
-    max-height: 128px;
+    max-height: 196px;
   }
 
   .day-title-card.has-camp-photos {
@@ -3552,8 +3579,15 @@ button:disabled {
 
   .camp-polaroid {
     width: clamp(62px, 18.2vw, 74px);
+    min-width: 0;
+    max-width: none;
     flex: 0 0 auto;
     padding: 3px 3px 4px;
+  }
+
+  .day-title-card[data-camp-density="sparse"] .camp-polaroid {
+    width: clamp(98px, 34vw, 134px);
+    max-width: 134px;
   }
 
   .camp-polaroid-cap {

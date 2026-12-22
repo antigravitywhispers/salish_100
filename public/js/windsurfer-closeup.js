@@ -7,7 +7,11 @@
  * - Sky backdrop syncs live with the Sun Dial phase (dawn, morning, midday, afternoon, golden, dusk, night).
  */
 
-import { PADDLING_SPEED_THRESHOLD_KT, isPaddlingSpeed } from "./timeline-engine.js";
+import {
+  PADDLING_SPEED_THRESHOLD_KT,
+  isPaddlingSpeed,
+  isSailingDownwind,
+} from "./timeline-engine.js";
 
 export const CLOSEUP_SPEED_THRESHOLDS = Object.freeze({
   frustratedMax: 1.3,
@@ -92,6 +96,8 @@ export function computeCloseupState({
   hrBpm = null,
   active = false,
   inGap = false,
+  bearingDeg = null,
+  windFlowDeg = null,
 } = {}) {
   const safeSpeed = Number.isFinite(speedKt) && speedKt > 0 ? speedKt : 0;
   const hasHr = Number.isFinite(hrBpm) && hrBpm > 0;
@@ -99,7 +105,8 @@ export function computeCloseupState({
 
   let mood = "chill";
   let moodLabel = "Ready";
-  const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed));
+  const downwind = Boolean(active && !inGap && isSailingDownwind(bearingDeg, windFlowDeg));
+  const paddling = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed) && !downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
       mood = "stoked";
@@ -112,10 +119,10 @@ export function computeCloseupState({
       moodLabel = "Cruising";
     } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.frustratedMax) {
       mood = "annoyed";
-      moodLabel = "Paddling";
+      moodLabel = paddling ? "Paddling" : "Drifting";
     } else {
       mood = "frustrated";
-      moodLabel = "Doldrums";
+      moodLabel = paddling ? "Doldrums" : "Drifting";
     }
   } else if (inGap) {
     mood = "chill";
@@ -813,6 +820,8 @@ export function renderWindsurferCloseups(
       hrBpm: item.hrBpm,
       active: item.active,
       inGap: item.inGap,
+      bearingDeg: item.bearingDeg,
+      windFlowDeg: item.windFlowDeg,
     });
 
     const isPaddling = normalizedStyle === "action-real" && moodState.paddling;

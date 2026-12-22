@@ -419,8 +419,9 @@ def run_suite(base_url, shot_dir):
                     cuStyleSel.value = 'action-real';
                     cuStyleSel.dispatchEvent(new Event('change'));
                     window.__salishDebug.renderCloseupSample([
-                        { rider: { id: 'T1', name: 'Slow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false },
-                        { rider: { id: 'T2', name: 'ThreeKt', color: '#ff6f3c' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false },
+                        { rider: { id: 'T1', name: 'UpwindSlow', color: '#39c5f3' }, speedKt: 2.0, hrBpm: 130, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
+                        { rider: { id: 'T2', name: 'DownwindSlow', color: '#ff6f3c' }, speedKt: 1.5, hrBpm: 95, active: true, inGap: false, bearingDeg: 45, windFlowDeg: 0 },
+                        { rider: { id: 'T3', name: 'ThreeKt', color: '#3ee6a8' }, speedKt: 3.0, hrBpm: 95, active: true, inGap: false, bearingDeg: 180, windFlowDeg: 0 },
                     ], { skyPhase: 'morning', style: 'action-real' });
                     const cuRealCards = [...document.querySelectorAll('.closeup-card')].map(c => ({
                         id: c.dataset.riderId, mood: c.dataset.mood, paddling: c.dataset.paddling
@@ -658,7 +659,11 @@ def run_suite(base_url, shot_dir):
             assert day5_check["safeInsetsDesktop"]["left"] >= 140 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
             assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
             assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
-            assert day5_check["cuRealCards"] == [{"id": "T1", "mood": "annoyed", "paddling": "1"}, {"id": "T2", "mood": "chill", "paddling": "0"}], f"Board-bow Let's Be Real SUP/3kt-neutral check failed: {day5_check['cuRealCards']}"
+            assert day5_check["cuRealCards"] == [
+                {"id": "T1", "mood": "annoyed", "paddling": "1"},
+                {"id": "T2", "mood": "annoyed", "paddling": "0"},
+                {"id": "T3", "mood": "chill", "paddling": "0"},
+            ], f"Board-bow Let's Be Real downwind/3kt check failed: {day5_check['cuRealCards']}"
             assert day5_check["day5FollowPressed"] == "false" and day5_check["day5FollowAfterClick"] == "true" and day5_check["day5FollowZoom"] > day5_check["day5OverviewZoom"] + 0.5, f"Day-switch Follow coherence failed: overview={day5_check['day5OverviewZoom']} follow={day5_check['day5FollowZoom']} pressed={day5_check['day5FollowPressed']}/{day5_check['day5FollowAfterClick']}"
             assert day5_check["iconOptions"] == ["windsurfer", "lets-be-real", "dot"] and day5_check["surferCountDefault"] >= 2 and day5_check["dotCountSwitched"] >= 2 and day5_check["realSurferCount"] >= 2 and day5_check["surferCountRestored"] >= 2, f"Icon dropdown check failed: {day5_check['iconOptions']}"
             assert day5_check["hrRiderIds"] == ["Thomas_M"] and day5_check["hrHiddenByDefault"] and day5_check["hrVisibleWhenEnabled"] and day5_check["hrSingleLayout"] == "single" and day5_check["hrCompactLayout"] == "compact" and day5_check["hrCompactHeight4"] <= 175 and day5_check["hrBpmDuringPlay"].isdigit() and 40 <= int(day5_check["hrBpmDuringPlay"]) <= 200 and day5_check["hrHiddenAfterDisable"], f"Per-racer HR gauge check failed: ids={day5_check['hrRiderIds']} layout={day5_check['hrSingleLayout']}/{day5_check['hrCompactLayout']} h4={day5_check['hrCompactHeight4']} bpm={day5_check['hrBpmDuringPlay']}"

@@ -247,8 +247,23 @@ export function findTrackState(decoded, targetEpoch) {
     else if (hr1 > 0) hrBpm = hr1;
     else if (hr2 > 0) hrBpm = hr2;
   }
-  const bearingDeg =
-    segM > 1 ? bearingDegrees(lats[low], lons[low], lats[high], lons[high]) : 0;
+  let bearingDeg = null;
+  if (segM > 1) {
+    bearingDeg = bearingDegrees(lats[low], lons[low], lats[high], lons[high]);
+  } else if (!inGap) {
+    // Look briefly across nearby non-gap points so slow GPS segments retain true heading
+    let loW = low;
+    let hiW = high;
+    while (loW > 0 && times[low] - times[loW - 1] <= 25 && times[loW] - times[loW - 1] <= GAP_THRESHOLD_SECONDS) {
+      loW -= 1;
+    }
+    while (hiW < last && times[hiW + 1] - times[high] <= 25 && times[hiW + 1] - times[hiW] <= GAP_THRESHOLD_SECONDS) {
+      hiW += 1;
+    }
+    if (distanceMeters(lats[loW], lons[loW], lats[hiW], lons[hiW]) > 3) {
+      bearingDeg = bearingDegrees(lats[loW], lons[loW], lats[hiW], lons[hiW]);
+    }
+  }
 
   return {
     index: low,
@@ -314,18 +329,41 @@ export function computeDefaultPlaybackSpeed(totalDurationSeconds, isAllDays = fa
 
 /**
  * In "Let's Be Real" modes, switch to stand-up paddling whenever an active sailor
- * is moving at or below 2.5 mph (~2.172 knots).
+ * is moving at or below 2.5 mph (~2.172 knots) AND is not sailing downwind
+ * (within ±100° of straight downwind, where sailors keep the sail up and drift/sail).
  */
 export const MPH_PER_KNOT = 1.150779448;
 export const PADDLING_SPEED_THRESHOLD_MPH = 2.5;
 export const PADDLING_SPEED_THRESHOLD_KT = PADDLING_SPEED_THRESHOLD_MPH / MPH_PER_KNOT;
+export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 100;
+
+export function angularDifferenceDeg(aDeg, bDeg) {
+  if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return Number.NaN;
+  return Math.abs(((((aDeg - bDeg) % 360) + 540) % 360) - 180);
+}
+
+export function isSailingDownwind(
+  bearingDeg,
+  windFlowDeg,
+  halfAngleDeg = DOWNWIND_SAILING_HALF_ANGLE_DEG,
+) {
+  if (!Number.isFinite(bearingDeg) || !Number.isFinite(windFlowDeg)) return false;
+  return angularDifferenceDeg(bearingDeg, windFlowDeg) <= halfAngleDeg + 1e-9;
+}
 
 export function isPaddlingSpeed(speedKt) {
   return Number.isFinite(speedKt) && speedKt * MPH_PER_KNOT <= PADDLING_SPEED_THRESHOLD_MPH + 1e-9;
 }
 
-export function shouldShowPaddlingIcon(iconType, trackState) {
-  if (iconType !== "lets-be-real" || !trackState || !trackState.active) return false;
+export function isPaddlingState(trackState, windFlowDeg = null) {
+  if (!trackState || !trackState.active || trackState.inGap) return false;
   const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
-  return isPaddlingSpeed(speed);
+  if (!isPaddlingSpeed(speed)) return false;
+  if (isSailingDownwind(trackState.bearingDeg, windFlowDeg)) return false;
+  return true;
+}
+
+export function shouldShowPaddlingIcon(iconType, trackState, windFlowDeg = null) {
+  if (iconType !== "lets-be-real") return false;
+  return isPaddlingState(trackState, windFlowDeg);
 }

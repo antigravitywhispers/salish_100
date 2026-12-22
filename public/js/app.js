@@ -434,6 +434,12 @@ function setWindOverlayEnabled(enabled, { persist = true } = {}) {
   }
 }
 
+function sampleWindFlowForPoint(epochSeconds, lat, lon) {
+  if (!state.windBundle || !Number.isFinite(epochSeconds)) return null;
+  const reading = sampleFleetWind(state.windBundle, epochSeconds, lat, lon);
+  return reading?.hasDirection ? reading.flowDeg : null;
+}
+
 function updateWindGauge(epochSeconds, positions) {
   if (!dom.windGauge) return;
   if (!state.windOverlayEnabled || !state.windBundle || !Number.isFinite(epochSeconds)) {
@@ -746,7 +752,10 @@ function renderFrame(
           continue;
         }
         const trackState = findTrackState(decoded, epochSeconds);
-        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
+        const windFlowDeg = trackState
+          ? sampleWindFlowForPoint(epochSeconds, trackState.lat, trackState.lon)
+          : null;
+        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
@@ -772,6 +781,8 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              bearingDeg: trackState.bearingDeg,
+              windFlowDeg,
             });
           }
         }
@@ -815,7 +826,10 @@ function renderFrame(
           state.mode,
         );
         const trackState = findTrackState(decoded, targetEpoch);
-        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true });
+        const windFlowDeg = trackState
+          ? sampleWindFlowForPoint(targetEpoch, trackState.lat, trackState.lon)
+          : null;
+        renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
@@ -841,6 +855,8 @@ function renderFrame(
               hrBpm: trackState.hrBpm,
               active: trackState.active,
               inGap: trackState.inGap,
+              bearingDeg: trackState.bearingDeg,
+              windFlowDeg,
             });
           }
         }

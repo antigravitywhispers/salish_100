@@ -381,6 +381,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
       lastLabelText: rider.name,
       lastFacingWest: false,
       lastPaddling: false,
+      lastWindFlowDeg: null,
     };
     riderMarkers.set(rider.id, record);
     return record;
@@ -570,7 +571,12 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
    * Incrementally advance or rewind a rider's trail polyline and live interpolated tip.
    * Forward playback appends only newly crossed vertices (amortized O(1) per frame).
    */
-  function updateActiveRiderFrame(rider, decoded, state, { visible = true } = {}) {
+  function updateActiveRiderFrame(
+    rider,
+    decoded,
+    state,
+    { visible = true, windFlowDeg = null } = {},
+  ) {
     const entry = setActiveTrack(rider, decoded);
     const markerRec = ensureRiderMarker(rider);
 
@@ -597,6 +603,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     // Update marker position, label speed readout, and windsurfer tack orientation
     markerRec.lastLatLng = [state.lat, state.lon];
     markerRec.lastState = state;
+    markerRec.lastWindFlowDeg = windFlowDeg;
     markerRec.marker.setLatLng(markerRec.lastLatLng);
     if (!markerRec.visible) {
       markerGroup.addLayer(markerRec.marker);
@@ -619,7 +626,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
             markerRec.lastFacingWest = facingWest;
           }
         }
-        const paddling = shouldShowPaddlingIcon(iconType, state);
+        const paddling = shouldShowPaddlingIcon(iconType, state, windFlowDeg);
         if (paddling !== markerRec.lastPaddling) {
           surferEl?.classList.toggle("is-paddling", paddling);
           markerRec.lastPaddling = paddling;
@@ -717,7 +724,7 @@ export function createMapRenderer(containerId, { initialBounds, initialBasemap =
     iconType = normalized;
     for (const rec of riderMarkers.values()) {
       const nextLabel = formatRiderLabel(rec.rider, rec.lastState);
-      const nextPaddling = shouldShowPaddlingIcon(iconType, rec.lastState);
+      const nextPaddling = shouldShowPaddlingIcon(iconType, rec.lastState, rec.lastWindFlowDeg);
       rec.lastLabelText = nextLabel;
       rec.lastPaddling = nextPaddling;
       rec.marker.setIcon(

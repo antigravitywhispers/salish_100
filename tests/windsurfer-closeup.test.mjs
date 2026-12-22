@@ -69,3 +69,26 @@ test("computeCloseupState maps heart rate BPM to calm, warm, flustered, and redl
   assert.ok(redline.flushOpacity >= 0.85);
   assert.ok(redline.breathSec < calm.breathSec);
 });
+
+// Intent: verify sailing downwind (within ±100° of wind flow) suppresses closeup paddling even at <=2.5 mph.
+test("computeCloseupState suppresses paddling when sailing within ±100° of straight downwind", () => {
+  // Wind flowing North (0°); sailor drifting 1.6 kt heading NNE (25°) -> NOT paddling
+  const downwindDrift = computeCloseupState({
+    speedKt: 1.6,
+    active: true,
+    bearingDeg: 25,
+    windFlowDeg: 0,
+  });
+  assert.equal(downwindDrift.paddling, false);
+  assert.equal(downwindDrift.mood, "annoyed");
+
+  // Same wind flowing North (0°); sailor grinding 1.6 kt heading SSW (195°, upwind) -> paddling!
+  const upwindGrind = computeCloseupState({
+    speedKt: 1.6,
+    active: true,
+    bearingDeg: 195,
+    windFlowDeg: 0,
+  });
+  assert.equal(upwindGrind.paddling, true);
+  assert.equal(upwindGrind.mood, "annoyed");
+});

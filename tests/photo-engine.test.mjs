@@ -22,6 +22,7 @@ import {
   markBucketWitnessedByNearbyRiders,
   partitionCampPhotos,
   pickRandomPhotoFromBucket,
+  resolveEffectivePhotoOwner,
   resolvePhotoUrl,
   selectBalancedCampPhotos,
 } from "../public/js/photo-engine.js";
@@ -290,12 +291,14 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     assert.ok(photo.owner && photo.ownerName, `Photo ${photo.file} missing contributor owner metadata`);
     if (photo.phase !== "water") continue;
     const tracks = decodedByDay.get(photo.dayId) ?? [];
+    const dayRiderFirstNames = new Set(tracks.map((tr) => extractFirstName(tr.riderId)).filter(Boolean));
+    const effectiveOwner = resolveEffectivePhotoOwner(photo, dayRiderFirstNames);
     let minRouteDistM = Number.POSITIVE_INFINITY;
     let ownerRouteDistM = Number.POSITIVE_INFINITY;
     let matchedOwnerTrack = false;
     for (const tr of tracks) {
       const trFirst = extractFirstName(tr.riderId);
-      const isOwnerTrack = trFirst && photo.owner === trFirst;
+      const isOwnerTrack = trFirst && effectiveOwner === trFirst;
       if (isOwnerTrack) matchedOwnerTrack = true;
       for (let i = 0; i < tr.count; i += 1) {
         const d = distanceMeters(photo.lat, photo.lon, tr.lats[i], tr.lons[i]);
@@ -310,7 +313,7 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     if (matchedOwnerTrack) {
       assert.ok(
         ownerRouteDistM <= PHOTO_TRIGGER_RADIUS_METERS,
-        `Underway photo ${photo.file} (owner=${photo.ownerName}) is ${Math.round(ownerRouteDistM)} m off ${photo.ownerName}'s Day ${photo.dayNumber} GPX track (would fail ${PHOTO_TRIGGER_RADIUS_METERS}m owner trigger!)`,
+        `Underway photo ${photo.file} (owner=${photo.ownerName}, trigger=${effectiveOwner}) is ${Math.round(ownerRouteDistM)} m off ${effectiveOwner}'s Day ${photo.dayNumber} GPX track (would fail ${PHOTO_TRIGGER_RADIUS_METERS}m owner trigger!)`,
       );
     }
   }
@@ -527,7 +530,7 @@ test("first-name photo owner matching restricts triggers to the photographer's r
       { id: "s1", file: "s1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 1500, triggerEpoch: 1500, phase: "water", lat: 47.10, lon: -122.90, owner: "Stewart" },
       { id: "t1", file: "t1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2500, triggerEpoch: 2500, phase: "water", lat: 47.20, lon: -122.90, owner: "Thomas" },
       { id: "s2", file: "s2.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2520, triggerEpoch: 2520, phase: "water", lat: 47.2005, lon: -122.90, owner: "Stewart" },
-      { id: "u1", file: "u1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 3500, triggerEpoch: 3500, phase: "water", lat: 47.30, lon: -122.90, owner: "Alex" },
+      { id: "tr1", file: "tr1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 3500, triggerEpoch: 3500, phase: "water", lat: 47.30, lon: -122.90, owner: "Troy" },
     ],
   };
   const timeline = buildPhotoTimeline(raw, SAMPLE_DAYS);
@@ -627,9 +630,28 @@ test("first-name photo owner matching restricts triggers to the photographer's r
   });
   assert.equal(pickS2?.photo.id, "s2");
 
-  // 4. Photo owned by a 3rd sailor ("Alex") whose GPX isn't uploaded yet falls back so it isn't lost
-  assert.equal(isPhotoEligibleForRider({ owner: "alex" }, "thomas", new Set(["thomas", "stewart"])), true);
-  const mExternal = findTriggeredPhotoMatch(buckets, {
+  // 4. Until Troy's GPX is uploaded, Thomas (and NOT Stewart) triggers Troy's photos;
+  //    once Troy is added to knownRiderNames, Troy takes over triggering his own photos!
+  const twoRiders = new Set(["thomas", "stewart"]);
+  assert.equal(resolveEffectivePhotoOwner({ owner: "Troy" }, twoRiders), "thomas");
+  assert.equal(isPhotoEligibleForRider({ owner: "Troy" }, "stewart", twoRiders), false);
+  assert.equal(isPhotoEligibleForRider({ owner: "Troy" }, "thomas", twoRiders), true);
+
+  // Stewart sailing past Troy's photo before Troy is uploaded must NOT trigger it
+  assert.equal(
+    findTriggeredPhotoMatch(buckets, {
+      activeRiders: [{ riderId: "Stewart_M", name: "Stewart M", lat: 47.30, lon: -122.90 }],
+      knownRiderNames,
+      prevEpoch: 3490,
+      nextEpoch: 3510,
+      shownBucketIds: shownBuckets,
+      shownPhotoIds: shownPhotos,
+      triggeredRiderBuckets: witnessed,
+    }),
+    null,
+  );
+  // Thomas sailing past Troy's photo triggers it until Troy is added
+  const mTroyByThomas = findTriggeredPhotoMatch(buckets, {
     activeRiders: [{ riderId: "Thomas_M", name: "Thomas M", lat: 47.30, lon: -122.90 }],
     knownRiderNames,
     prevEpoch: 3490,
@@ -638,7 +660,34 @@ test("first-name photo owner matching restricts triggers to the photographer's r
     shownPhotoIds: shownPhotos,
     triggeredRiderBuckets: witnessed,
   });
-  assert.equal(mExternal?.bucket.id, buckets[2].id);
+  assert.equal(mTroyByThomas?.bucket.id, buckets[2].id);
+  assert.equal(mTroyByThomas?.riderFirstName, "thomas");
+
+  // Once Troy's track is added, Thomas stops triggering Troy's photo and Troy triggers it directly
+  const threeRiderNames = ["Thomas M", "Stewart M", "Troy V"];
+  assert.equal(
+    findTriggeredPhotoMatch(buckets, {
+      activeRiders: [{ riderId: "Thomas_M", name: "Thomas M", lat: 47.30, lon: -122.90 }],
+      knownRiderNames: threeRiderNames,
+      prevEpoch: 3490,
+      nextEpoch: 3510,
+      shownBucketIds: shownBuckets,
+      shownPhotoIds: shownPhotos,
+      triggeredRiderBuckets: witnessed,
+    }),
+    null,
+  );
+  const mTroyByTroy = findTriggeredPhotoMatch(buckets, {
+    activeRiders: [{ riderId: "Troy_V", name: "Troy V", lat: 47.30, lon: -122.90 }],
+    knownRiderNames: threeRiderNames,
+    prevEpoch: 3490,
+    nextEpoch: 3510,
+    shownBucketIds: shownBuckets,
+    shownPhotoIds: shownPhotos,
+    triggeredRiderBuckets: witnessed,
+  });
+  assert.equal(mTroyByTroy?.bucket.id, buckets[2].id);
+  assert.equal(mTroyByTroy?.riderFirstName, "troy");
 
   // 5. Two different photographers >900m apart within 15 min do NOT time-merge onto a wrong centroid
   const sepRaw = {

@@ -16,6 +16,7 @@ export const PHOTO_BUCKET_MERGE_METERS = 900; // Also merge same-day underway ph
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
 export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as a sailor comes within 450 m of marker
 export const CAMP_PHOTO_CATEGORIES = Object.freeze(["participants", "gear", "camp", "other"]);
+export const UNLOADED_OWNER_FALLBACK_RIDER = "thomas"; // Until Troy's (or another unloaded sailor's) GPX is added, Thomas triggers their photos
 
 /**
  * Extract a normalized lowercase first name from a rider or Google Photos contributor name
@@ -30,20 +31,42 @@ export function extractFirstName(name) {
 }
 
 /**
- * Determine whether `photo` is eligible to be triggered by a sailor with `riderFirstName`.
- * - Unattributed photos (`!photo.owner`) are eligible for any sailor.
- * - Photos attributed to an owner who matches one of the loaded riders on this day
- *   (`knownRiderFirstNames`) are ONLY eligible when that exact rider sails past.
- * - Photos attributed to someone who has no track in this day (e.g. a rider whose GPX has
- *   not been uploaded yet) fall back to eligible for any sailor so they are not hidden forever.
+ * Resolve which sailor first name is responsible for triggering `photo`:
+ * - Unattributed photos (`!photo.owner`) -> `null` (any sailor).
+ * - If `photo.owner` matches a loaded rider on this day (`knownRiderFirstNames`), return `owner`.
+ * - If `photo.owner` is NOT yet among the loaded riders (e.g. Troy before his GPX is uploaded),
+ *   delegate to `fallbackRiderFirstName` ("thomas") when that fallback rider is loaded.
  */
-export function isPhotoEligibleForRider(photo, riderFirstName, knownRiderFirstNames = null) {
+export function resolveEffectivePhotoOwner(
+  photo,
+  knownRiderFirstNames = null,
+  fallbackRiderFirstName = UNLOADED_OWNER_FALLBACK_RIDER,
+) {
   const owner = extractFirstName(photo?.owner);
-  if (!owner) return true;
-  if (knownRiderFirstNames && knownRiderFirstNames.size > 0 && !knownRiderFirstNames.has(owner)) {
-    return true;
-  }
-  return Boolean(riderFirstName && owner === riderFirstName);
+  if (!owner) return null;
+  if (!knownRiderFirstNames || knownRiderFirstNames.size === 0) return owner;
+  if (knownRiderFirstNames.has(owner)) return owner;
+  const fallback = extractFirstName(fallbackRiderFirstName);
+  if (fallback && knownRiderFirstNames.has(fallback)) return fallback;
+  return null;
+}
+
+/**
+ * Determine whether `photo` is eligible to be triggered by a sailor with `riderFirstName`.
+ */
+export function isPhotoEligibleForRider(
+  photo,
+  riderFirstName,
+  knownRiderFirstNames = null,
+  fallbackRiderFirstName = UNLOADED_OWNER_FALLBACK_RIDER,
+) {
+  const effectiveOwner = resolveEffectivePhotoOwner(
+    photo,
+    knownRiderFirstNames,
+    fallbackRiderFirstName,
+  );
+  if (!effectiveOwner) return true;
+  return Boolean(riderFirstName && effectiveOwner === riderFirstName);
 }
 
 /**
@@ -370,7 +393,9 @@ export function pickRandomPhotoFromBucket(
     available = unshown.filter((p) => isPhotoEligibleForRider(p, normRider, knownRiderFirstNames));
     if (available.length === 0) return null;
     if (normRider) {
-      const ownedByRider = available.filter((p) => extractFirstName(p.owner) === normRider);
+      const ownedByRider = available.filter(
+        (p) => resolveEffectivePhotoOwner(p, knownRiderFirstNames) === normRider,
+      );
       if (ownedByRider.length > 0) available = ownedByRider;
     }
   }
@@ -398,7 +423,7 @@ export function markBucketWitnessedByNearbyRiders(
   activeRiders = [],
   triggeredRiderBuckets = null,
   triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
-  { matchedRiderFirstName = null, shownPhotoIds = null } = {},
+  { matchedRiderFirstName = null, shownPhotoIds = null, knownRiderFirstNames = null } = {},
 ) {
   if (!bucket || !triggeredRiderBuckets || !Array.isArray(activeRiders)) return;
   const normMatched = extractFirstName(matchedRiderFirstName);
@@ -411,10 +436,12 @@ export function markBucketWitnessedByNearbyRiders(
       riderFirst &&
       riderFirst !== normMatched &&
       bucket.photos?.some(
-        (p) => extractFirstName(p.owner) === riderFirst && (!shownPhotoIds || !shownPhotoIds.has(p.id)),
+        (p) =>
+          resolveEffectivePhotoOwner(p, knownRiderFirstNames) === riderFirst &&
+          (!shownPhotoIds || !shownPhotoIds.has(p.id)),
       )
     ) {
-      // Do not swallow another nearby sailor's own attributed photos when a teammate triggers theirs
+      // Do not swallow another nearby sailor's own (or delegated) photos when a teammate triggers theirs
       continue;
     }
     triggeredRiderBuckets.add(`${bucket.id}:${r.riderId}`);
@@ -550,12 +577,11 @@ export function findTriggeredPhotoMatch(
   if (!crossed) return null;
   const unshownCrossed = crossed.photos.filter((p) => !shownPhotoIds || !shownPhotoIds.has(p.id));
   if (unshownCrossed.length === 0) return null;
-  // Never bypass owner proximity when all unshown photos in the bucket belong to known riders
-  const hasUnownedOrExternal = unshownCrossed.some((p) => {
-    const owner = extractFirstName(p.owner);
-    return !owner || (knownRiderFirstNames.size > 0 && !knownRiderFirstNames.has(owner));
-  });
-  if (!hasUnownedOrExternal) return null;
+  // Never bypass owner proximity when all unshown photos in the bucket map to a loaded rider (or Thomas fallback)
+  const hasUnowned = unshownCrossed.some(
+    (p) => !resolveEffectivePhotoOwner(p, knownRiderFirstNames),
+  );
+  if (!hasUnowned) return null;
   return { bucket: crossed, rider: null, riderFirstName: null, knownRiderFirstNames };
 }
 

@@ -874,6 +874,7 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
     {
       matchedRiderFirstName: match.riderFirstName,
       shownPhotoIds: state.shownPhotoIds,
+      knownRiderFirstNames: match.knownRiderFirstNames,
     },
   );
   showUnderwayPhotoToast(triggered, pick);

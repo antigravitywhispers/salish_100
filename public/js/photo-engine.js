@@ -18,6 +18,35 @@ export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soo
 export const CAMP_PHOTO_CATEGORIES = Object.freeze(["participants", "gear", "camp", "other"]);
 
 /**
+ * Extract a normalized lowercase first name from a rider or Google Photos contributor name
+ * (e.g., "Thomas M", "Thomas_M", "Thomas Manning" -> "thomas").
+ */
+export function extractFirstName(name) {
+  if (typeof name !== "string") return null;
+  const cleaned = name.trim();
+  if (!cleaned) return null;
+  const token = cleaned.split(/[\s_-]+/)[0];
+  return token ? token.toLowerCase() : null;
+}
+
+/**
+ * Determine whether `photo` is eligible to be triggered by a sailor with `riderFirstName`.
+ * - Unattributed photos (`!photo.owner`) are eligible for any sailor.
+ * - Photos attributed to an owner who matches one of the loaded riders on this day
+ *   (`knownRiderFirstNames`) are ONLY eligible when that exact rider sails past.
+ * - Photos attributed to someone who has no track in this day (e.g. a rider whose GPX has
+ *   not been uploaded yet) fall back to eligible for any sailor so they are not hidden forever.
+ */
+export function isPhotoEligibleForRider(photo, riderFirstName, knownRiderFirstNames = null) {
+  const owner = extractFirstName(photo?.owner);
+  if (!owner) return true;
+  if (knownRiderFirstNames && knownRiderFirstNames.size > 0 && !knownRiderFirstNames.has(owner)) {
+    return true;
+  }
+  return Boolean(riderFirstName && owner === riderFirstName);
+}
+
+/**
  * Resolve a photo's public relative image URL from its compiled filename.
  */
 export function resolvePhotoUrl(file, basePath = "./photos/") {
@@ -75,6 +104,8 @@ export function buildPhotoTimeline(
         triggerEpoch,
         phase: effectivePhase,
         cat: CAMP_PHOTO_CATEGORIES.includes(p.cat) ? p.cat : null,
+        owner: extractFirstName(p.owner),
+        ownerName: typeof p.owner === "string" && p.owner.trim() ? p.owner.trim() : null,
         lat: Number(p.lat),
         lon: Number(p.lon),
         width: Number(p.width) || 1080,
@@ -292,19 +323,50 @@ export function selectBalancedCampPhotos(campPhotos, maxCount = 8, rng = Math.ra
 }
 
 /**
+ * Partition selected camp/launch photos chronologically into two ordered groups:
+ * `earlier` (left panel on desktop / top row on mobile) and `later` (right panel on desktop /
+ * bottom row on mobile), so timestamps always progress from early (left) to late (right).
+ */
+export function partitionCampPhotos(photos) {
+  if (!Array.isArray(photos) || photos.length === 0) {
+    return { earlier: [], later: [] };
+  }
+  const sorted = [...photos].sort(
+    (a, b) => a.epoch - b.epoch || String(a.id).localeCompare(String(b.id)),
+  );
+  const splitIndex = Math.ceil(sorted.length / 2);
+  return {
+    earlier: sorted.slice(0, splitIndex),
+    later: sorted.slice(splitIndex),
+  };
+}
+
+/**
  * Randomly pick a single representative photo from an underway cluster, optionally excluding
- * photo IDs that have already been displayed during this playback session.
+ * photo IDs that have already been displayed and filtering to photos owned by `riderFirstName`.
  */
 export function pickRandomPhotoFromBucket(
   bucket,
   rng = Math.random,
-  { excludePhotoIds = null } = {},
+  { excludePhotoIds = null, riderFirstName = null, knownRiderFirstNames = null } = {},
 ) {
   if (!bucket || !Array.isArray(bucket.photos) || bucket.photos.length === 0) return null;
-  const available = excludePhotoIds
+  const unshown = excludePhotoIds
     ? bucket.photos.filter((p) => !excludePhotoIds.has(p.id))
     : bucket.photos;
-  if (available.length === 0) return null;
+  if (unshown.length === 0) return null;
+
+  const normRider = extractFirstName(riderFirstName);
+  let available = unshown;
+  if (normRider || (knownRiderFirstNames && knownRiderFirstNames.size > 0)) {
+    available = unshown.filter((p) => isPhotoEligibleForRider(p, normRider, knownRiderFirstNames));
+    if (available.length === 0) return null;
+    if (normRider) {
+      const ownedByRider = available.filter((p) => extractFirstName(p.owner) === normRider);
+      if (ownedByRider.length > 0) available = ownedByRider;
+    }
+  }
+
   const pickIdx = Math.min(
     available.length - 1,
     Math.max(0, Math.floor((typeof rng === "function" ? rng() : Math.random()) * available.length)),
@@ -314,27 +376,40 @@ export function pickRandomPhotoFromBucket(
     photo,
     bucketIndex: bucket.photos.indexOf(photo),
     bucketSize: bucket.photos.length,
-    remainingUnshown: available.length - 1,
+    remainingUnshown: unshown.length - 1,
   };
 }
 
 /**
- * Mark every active sailor currently within `triggerRadiusMeters` of `bucket` as having
- * witnessed this cluster trigger so side-by-side sailors do not double-fire it, while a
- * further-behind sailor arriving later can still trigger another unshown photo from the cluster.
+ * Mark active sailors currently within `triggerRadiusMeters` of `bucket` as having witnessed
+ * this cluster trigger so side-by-side sailors do not double-fire unattributed photos, while
+ * preserving unshown photos owned by a different sailor who has not yet triggered their own shots.
  */
 export function markBucketWitnessedByNearbyRiders(
   bucket,
   activeRiders = [],
   triggeredRiderBuckets = null,
   triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
+  { matchedRiderFirstName = null, shownPhotoIds = null } = {},
 ) {
   if (!bucket || !triggeredRiderBuckets || !Array.isArray(activeRiders)) return;
+  const normMatched = extractFirstName(matchedRiderFirstName);
   for (const r of activeRiders) {
     if (!r || !r.riderId || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) continue;
-    if (distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon) <= triggerRadiusMeters) {
-      triggeredRiderBuckets.add(`${bucket.id}:${r.riderId}`);
+    if (distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon) > triggerRadiusMeters) continue;
+    const riderFirst = extractFirstName(r.name || r.riderId);
+    if (
+      normMatched &&
+      riderFirst &&
+      riderFirst !== normMatched &&
+      bucket.photos?.some(
+        (p) => extractFirstName(p.owner) === riderFirst && (!shownPhotoIds || !shownPhotoIds.has(p.id)),
+      )
+    ) {
+      // Do not swallow another nearby sailor's own attributed photos when a teammate triggers theirs
+      continue;
     }
+    triggeredRiderBuckets.add(`${bucket.id}:${r.riderId}`);
   }
 }
 
@@ -356,18 +431,21 @@ export function findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucke
 }
 
 /**
- * Trigger an underway photo cluster when:
- * 1. Any active sailor comes within `triggerRadiusMeters` of an untouched cluster;
- * 2. When NO photo is currently active (`!toastActive`), a further-behind sailor who has not yet
- *    witnessed an already-visited cluster passes within `triggerRadiusMeters` AND that cluster
- *    still contains at least one photo that has never been shown before; or
- * 3. Forward timestamp crossing reaches an untouched cluster (fallback for wide tacks > 450 m).
+ * Find the triggered underway photo bucket AND the matched sailor (if matched by proximity):
+ * 1. An active sailor comes within `triggerRadiusMeters` of an untouched cluster containing
+ *    at least one unshown photo eligible for that sailor (first-name owner match when present);
+ * 2. When NO photo is currently active (`!toastActive`), a sailor who has not yet witnessed
+ *    an already-visited cluster passes within `triggerRadiusMeters` AND that cluster still
+ *    contains an unshown photo eligible for that sailor; or
+ * 3. Forward timestamp crossing reaches an untouched cluster (only for unattributed photos,
+ *    or when the owning sailor is actively on the water).
  */
-export function findTriggeredPhotoBucket(
+export function findTriggeredPhotoMatch(
   buckets,
   {
     activeRiders = null,
     activePositions = [],
+    knownRiderNames = null,
     prevEpoch = null,
     nextEpoch = null,
     shownBucketIds = null,
@@ -380,48 +458,66 @@ export function findTriggeredPhotoBucket(
   if (!Array.isArray(buckets) || buckets.length === 0) return null;
 
   const riders = Array.isArray(activeRiders) && activeRiders.length > 0
-    ? activeRiders.filter((r) => r && Number.isFinite(r.lat) && Number.isFinite(r.lon))
+    ? activeRiders
+        .filter((r) => r && Number.isFinite(r.lat) && Number.isFinite(r.lon))
+        .map((r) => ({ ...r, firstName: extractFirstName(r.name || r.riderId) }))
     : (activePositions || [])
         .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
-        .map((p, idx) => ({ riderId: `pos-${idx}`, lat: p[0], lon: p[1] }));
+        .map((p, idx) => ({ riderId: `pos-${idx}`, lat: p[0], lon: p[1], firstName: null }));
 
-  const hasUnshown = (bucket) => {
+  const knownRiderFirstNames = new Set();
+  if (Array.isArray(knownRiderNames)) {
+    for (const nm of knownRiderNames) {
+      const f = extractFirstName(nm);
+      if (f) knownRiderFirstNames.add(f);
+    }
+  }
+  for (const r of riders) {
+    if (r.firstName) knownRiderFirstNames.add(r.firstName);
+  }
+
+  const hasEligibleUnshown = (bucket, riderFirstName) => {
     if (!Array.isArray(bucket.photos) || bucket.photos.length === 0) return false;
-    if (!shownPhotoIds) return !shownBucketIds?.has(bucket.id);
-    return bucket.photos.some((p) => !shownPhotoIds.has(p.id));
+    return bucket.photos.some(
+      (p) =>
+        (!shownPhotoIds || !shownPhotoIds.has(p.id)) &&
+        isPhotoEligibleForRider(p, riderFirstName, knownRiderFirstNames),
+    );
   };
 
   if (riders.length > 0 && triggerRadiusMeters > 0) {
-    // Pass 1: Untouched cluster reached by the first sailor
+    // Pass 1: Untouched cluster reached by an eligible sailor
     let bestFresh = null;
     let bestFreshDist = Number.POSITIVE_INFINITY;
     for (const bucket of buckets) {
-      if (shownBucketIds?.has(bucket.id) || !hasUnshown(bucket)) continue;
+      if (shownBucketIds?.has(bucket.id)) continue;
       if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
       for (const r of riders) {
+        if (!hasEligibleUnshown(bucket, r.firstName)) continue;
         const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
         if (d <= triggerRadiusMeters && d < bestFreshDist) {
           bestFreshDist = d;
-          bestFresh = bucket;
+          bestFresh = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
         }
       }
     }
     if (bestFresh) return bestFresh;
 
-    // Pass 2: Further-behind sailor passes a previously visited cluster while no photo is active
-    // and the cluster still has at least one photo that has not been shown before
+    // Pass 2: Further-behind (or second owning) sailor passes a previously visited cluster
+    // while no photo is active and the cluster still has an unshown photo eligible for them
     if (!toastActive && shownPhotoIds) {
       let bestTrailing = null;
       let bestTrailingDist = Number.POSITIVE_INFINITY;
       for (const bucket of buckets) {
-        if (!shownBucketIds?.has(bucket.id) || !hasUnshown(bucket)) continue;
+        if (!shownBucketIds?.has(bucket.id)) continue;
         if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
         for (const r of riders) {
           if (triggeredRiderBuckets?.has(`${bucket.id}:${r.riderId}`)) continue;
+          if (!hasEligibleUnshown(bucket, r.firstName)) continue;
           const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
           if (d <= triggerRadiusMeters && d < bestTrailingDist) {
             bestTrailingDist = d;
-            bestTrailing = bucket;
+            bestTrailing = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
           }
         }
       }
@@ -429,9 +525,25 @@ export function findTriggeredPhotoBucket(
     }
   }
 
-  // Pass 3: Timestamp fallback for untouched clusters
+  // Pass 3: Timestamp fallback for untouched clusters without a strict un-arrived owner constraint
   const crossed = findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucketIds);
-  return crossed && hasUnshown(crossed) ? crossed : null;
+  if (!crossed) return null;
+  const unshownCrossed = crossed.photos.filter((p) => !shownPhotoIds || !shownPhotoIds.has(p.id));
+  if (unshownCrossed.length === 0) return null;
+  // Never bypass owner proximity when all unshown photos in the bucket belong to known riders
+  const hasUnownedOrExternal = unshownCrossed.some((p) => {
+    const owner = extractFirstName(p.owner);
+    return !owner || (knownRiderFirstNames.size > 0 && !knownRiderFirstNames.has(owner));
+  });
+  if (!hasUnownedOrExternal) return null;
+  return { bucket: crossed, rider: null, riderFirstName: null, knownRiderFirstNames };
+}
+
+/**
+ * Convenience wrapper returning just the triggered photo bucket (or null).
+ */
+export function findTriggeredPhotoBucket(buckets, options = {}) {
+  return findTriggeredPhotoMatch(buckets, options)?.bucket ?? null;
 }
 
 /**

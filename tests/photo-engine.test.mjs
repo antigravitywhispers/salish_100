@@ -13,10 +13,14 @@ import {
   buildPhotoTimeline,
   computeCampPolaroidCapacity,
   computePhotoToastLayout,
+  extractFirstName,
   findCrossedPhotoBucket,
   findTriggeredPhotoBucket,
+  findTriggeredPhotoMatch,
   findUpcomingPhotoBuckets,
+  isPhotoEligibleForRider,
   markBucketWitnessedByNearbyRiders,
+  partitionCampPhotos,
   pickRandomPhotoFromBucket,
   resolvePhotoUrl,
   selectBalancedCampPhotos,
@@ -470,4 +474,149 @@ test("selectBalancedCampPhotos yields an even mix of all 4 categories in chronol
   for (let i = 1; i < burstPick.length; i += 1) {
     assert.ok(burstPick[i].epoch - burstPick[i - 1].epoch >= 20, `burst sibling slipped into card: ${JSON.stringify(burstPick)}`);
   }
+
+  // Chronological left/right partitioning: all earlier timestamps go to left/top, all later to right/bottom
+  const shuffledInput = [
+    { id: "t7", epoch: 700 },
+    { id: "t1", epoch: 100 },
+    { id: "t5", epoch: 500 },
+    { id: "t3", epoch: 300 },
+    { id: "t8", epoch: 800 },
+    { id: "t2", epoch: 200 },
+    { id: "t6", epoch: 600 },
+    { id: "t4", epoch: 400 },
+  ];
+  const { earlier, later } = partitionCampPhotos(shuffledInput);
+  assert.deepEqual(earlier.map((p) => p.epoch), [100, 200, 300, 400]);
+  assert.deepEqual(later.map((p) => p.epoch), [500, 600, 700, 800]);
+  const oddSplit = partitionCampPhotos(shuffledInput.slice(0, 5));
+  assert.equal(oddSplit.earlier.length, 3);
+  assert.equal(oddSplit.later.length, 2);
+  assert.ok(oddSplit.earlier[oddSplit.earlier.length - 1].epoch <= oddSplit.later[0].epoch);
+});
+
+// Intent: verify first-name rider photo attribution triggers photos only when the matching photographer sails past.
+test("first-name photo owner matching restricts triggers to the photographer's rider track", () => {
+  assert.equal(extractFirstName("Thomas M"), "thomas");
+  assert.equal(extractFirstName("Stewart_M"), "stewart");
+  assert.equal(extractFirstName("Thomas Manning"), "thomas");
+  assert.equal(extractFirstName(""), null);
+
+  const raw = {
+    photos: [
+      { id: "s1", file: "s1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 1500, triggerEpoch: 1500, phase: "water", lat: 47.10, lon: -122.90, owner: "Stewart" },
+      { id: "t1", file: "t1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2500, triggerEpoch: 2500, phase: "water", lat: 47.20, lon: -122.90, owner: "Thomas" },
+      { id: "s2", file: "s2.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 2520, triggerEpoch: 2520, phase: "water", lat: 47.2005, lon: -122.90, owner: "Stewart" },
+      { id: "u1", file: "u1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 3500, triggerEpoch: 3500, phase: "water", lat: 47.30, lon: -122.90, owner: "Alex" },
+    ],
+  };
+  const timeline = buildPhotoTimeline(raw, SAMPLE_DAYS);
+  const buckets = timeline.underwayBucketsByDay.get("2026-07-17");
+  assert.equal(buckets.length, 3); // [s1], [t1, s2], [u1]
+  const knownRiderNames = ["Thomas M", "Stewart M"];
+  const shownBuckets = new Set();
+  const shownPhotos = new Set();
+  const witnessed = new Set();
+
+  // 1. Thomas sails right past Stewart's bucket (s1): MUST NOT trigger (not even via timestamp crossing)
+  assert.equal(
+    findTriggeredPhotoMatch(buckets, {
+      activeRiders: [{ riderId: "Thomas_M", name: "Thomas M", lat: 47.10, lon: -122.90 }],
+      knownRiderNames,
+      prevEpoch: 1490,
+      nextEpoch: 1510,
+      shownBucketIds: shownBuckets,
+      shownPhotoIds: shownPhotos,
+      triggeredRiderBuckets: witnessed,
+    }),
+    null,
+  );
+
+  // 2. Stewart sails within 450 m of s1: triggers immediately and picks s1
+  const mStewart = findTriggeredPhotoMatch(buckets, {
+    activeRiders: [
+      { riderId: "Thomas_M", name: "Thomas M", lat: 47.15, lon: -122.90 },
+      { riderId: "Stewart_M", name: "Stewart M", lat: 47.1005, lon: -122.90 },
+    ],
+    knownRiderNames,
+    prevEpoch: 1600,
+    nextEpoch: 1620,
+    shownBucketIds: shownBuckets,
+    shownPhotoIds: shownPhotos,
+    triggeredRiderBuckets: witnessed,
+  });
+  assert.equal(mStewart?.bucket.id, buckets[0].id);
+  assert.equal(mStewart?.riderFirstName, "stewart");
+  const pickS1 = pickRandomPhotoFromBucket(mStewart.bucket, () => 0, {
+    excludePhotoIds: shownPhotos,
+    riderFirstName: mStewart.riderFirstName,
+    knownRiderFirstNames: mStewart.knownRiderFirstNames,
+  });
+  assert.equal(pickS1?.photo.id, "s1");
+  shownBuckets.add(mStewart.bucket.id);
+  shownPhotos.add(pickS1.photo.id);
+
+  // 3. Mixed bucket [t1, s2]: Thomas & Stewart arrive side-by-side; Thomas triggers t1,
+  //    Stewart is NOT wrongly marked witnessed for his own unshown photo s2, and once toast
+  //    closes Stewart triggers s2!
+  const sideBySide = [
+    { riderId: "Thomas_M", name: "Thomas M", lat: 47.2001, lon: -122.90 },
+    { riderId: "Stewart_M", name: "Stewart M", lat: 47.2008, lon: -122.90 },
+  ];
+  const mMixed1 = findTriggeredPhotoMatch(buckets, {
+    activeRiders: sideBySide,
+    knownRiderNames,
+    prevEpoch: 2490,
+    nextEpoch: 2510,
+    shownBucketIds: shownBuckets,
+    shownPhotoIds: shownPhotos,
+    triggeredRiderBuckets: witnessed,
+  });
+  assert.equal(mMixed1?.bucket.id, buckets[1].id);
+  assert.equal(mMixed1?.riderFirstName, "thomas");
+  const pickT1 = pickRandomPhotoFromBucket(mMixed1.bucket, () => 0.99, {
+    excludePhotoIds: shownPhotos,
+    riderFirstName: mMixed1.riderFirstName,
+    knownRiderFirstNames: mMixed1.knownRiderFirstNames,
+  });
+  assert.equal(pickT1?.photo.id, "t1");
+  shownBuckets.add(mMixed1.bucket.id);
+  shownPhotos.add(pickT1.photo.id);
+  markBucketWitnessedByNearbyRiders(mMixed1.bucket, sideBySide, witnessed, undefined, {
+    matchedRiderFirstName: mMixed1.riderFirstName,
+    shownPhotoIds: shownPhotos,
+  });
+
+  // Once Thomas's toast finishes, Stewart still triggers his own photo s2 in the same bucket
+  const mMixed2 = findTriggeredPhotoMatch(buckets, {
+    activeRiders: sideBySide,
+    knownRiderNames,
+    prevEpoch: 2520,
+    nextEpoch: 2540,
+    shownBucketIds: shownBuckets,
+    shownPhotoIds: shownPhotos,
+    triggeredRiderBuckets: witnessed,
+    toastActive: false,
+  });
+  assert.equal(mMixed2?.bucket.id, buckets[1].id);
+  assert.equal(mMixed2?.riderFirstName, "stewart");
+  const pickS2 = pickRandomPhotoFromBucket(mMixed2.bucket, () => 0, {
+    excludePhotoIds: shownPhotos,
+    riderFirstName: mMixed2.riderFirstName,
+    knownRiderFirstNames: mMixed2.knownRiderFirstNames,
+  });
+  assert.equal(pickS2?.photo.id, "s2");
+
+  // 4. Photo owned by a 3rd sailor ("Alex") whose GPX isn't uploaded yet falls back so it isn't lost
+  assert.equal(isPhotoEligibleForRider({ owner: "alex" }, "thomas", new Set(["thomas", "stewart"])), true);
+  const mExternal = findTriggeredPhotoMatch(buckets, {
+    activeRiders: [{ riderId: "Thomas_M", name: "Thomas M", lat: 47.30, lon: -122.90 }],
+    knownRiderNames,
+    prevEpoch: 3490,
+    nextEpoch: 3510,
+    shownBucketIds: shownBuckets,
+    shownPhotoIds: shownPhotos,
+    triggeredRiderBuckets: witnessed,
+  });
+  assert.equal(mExternal?.bucket.id, buckets[2].id);
 });

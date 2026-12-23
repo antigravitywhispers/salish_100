@@ -28,6 +28,7 @@ ALBUM_URLS = [
 ]
 OUT_META_PATH = ROOT / "data" / "photos.json"
 CATEGORIES_PATH = ROOT / "data" / "photo_categories.json"
+AUTHORS_PATH = ROOT / "data" / "photo_authors.json"
 OUT_PHOTOS_DIR = ROOT / "public" / "photos"
 CATALOG_PATH = ROOT / "public" / "data" / "catalog.json"
 
@@ -76,6 +77,16 @@ def phash_distance(h1, h2):
     return (h1[0] ^ h2[0]).bit_count() + (h1[1] ^ h2[1]).bit_count()
 
 
+def extract_first_name(raw_name):
+    if not raw_name or not isinstance(raw_name, str):
+        return None
+    cleaned = raw_name.strip()
+    if not cleaned:
+        return None
+    token = re.split(r"[\s_-]+", cleaned)[0]
+    return token if token else None
+
+
 def apply_saved_categories(photos_out):
     if not CATEGORIES_PATH.is_file():
         return
@@ -86,6 +97,27 @@ def apply_saved_categories(photos_out):
             p["cat"] = cat
         elif "cat" in p and p["id"] not in cats:
             del p["cat"]
+
+
+def apply_saved_authors(photos_out):
+    """Apply optional photo/camera -> rider first-name mappings from data/photo_authors.json."""
+    if not AUTHORS_PATH.is_file():
+        return
+    cfg = json.loads(AUTHORS_PATH.read_text(encoding="utf-8"))
+    by_id = cfg.get("byPhotoId") or {}
+    by_camera = {k.strip().lower(): v for k, v in (cfg.get("byCamera") or {}).items()}
+    for p in photos_out:
+        explicit = by_id.get(p["id"])
+        if explicit:
+            first = extract_first_name(explicit)
+            if first:
+                p["owner"] = first
+                continue
+        cam = (p.get("camera") or "").strip().lower()
+        if cam and cam in by_camera:
+            first = extract_first_name(by_camera[cam])
+            if first:
+                p["owner"] = first
 
 
 def load_decoded_day_tracks():
@@ -138,7 +170,15 @@ def interpolate_track_pos(pts, target_epoch):
     return (lat0 + (lat1 - lat0) * frac, lon0 + (lon1 - lon0) * frac, 0)
 
 
-def resolve_fleet_track_pos(day_info, epoch_sec):
+def resolve_fleet_track_pos(day_info, epoch_sec, owner_first_name=None):
+    owner_key = owner_first_name.lower() if isinstance(owner_first_name, str) and owner_first_name else None
+    if owner_key:
+        for tr in day_info["tracks"]:
+            r_first = extract_first_name(tr["riderId"])
+            if r_first and r_first.lower() == owner_key:
+                res = interpolate_track_pos(tr["pts"], epoch_sec)
+                if res:
+                    return (round(res[0], 5), round(res[1], 5))
     coords = []
     for tr in day_info["tracks"]:
         res = interpolate_track_pos(tr["pts"], epoch_sec)
@@ -270,6 +310,38 @@ def sanitize_underway_exif_outliers(photos_out, days_by_id):
     return repaired
 
 
+def parse_google_contributors(album_meta):
+    """Extract contributor_id -> firstName mapping from Google Photos AF_initDataCallback data[3]."""
+    contributors = {}
+
+    def walk(node):
+        if not isinstance(node, list):
+            return
+        # Shape observed in Google Photos shared album JSON:
+        # ["AF1Qip...", "<gaiaId>", ..., ["Full Name", 1, null, "FirstName"], ...]
+        if (
+            len(node) >= 12
+            and isinstance(node[0], str)
+            and node[0].startswith("AF1Qip")
+            and isinstance(node[11], list)
+            and node[11]
+            and isinstance(node[11][0], str)
+        ):
+            first = (
+                node[11][3]
+                if len(node[11]) > 3 and isinstance(node[11][3], str) and node[11][3].strip()
+                else extract_first_name(node[11][0])
+            )
+            if first:
+                contributors[node[0]] = first.strip()
+        for child in node:
+            if isinstance(child, list):
+                walk(child)
+
+    walk(album_meta)
+    return contributors
+
+
 def fetch_album_items(album_url):
     req = urllib.request.Request(album_url, headers={"User-Agent": USER_AGENT})
     html = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", errors="replace")
@@ -282,11 +354,59 @@ def fetch_album_items(album_url):
         if "lh3.googleusercontent.com/pw/" in body:
             data = json.loads(body)
             if len(data) > 1 and isinstance(data[1], list):
-                return data[1]
+                contributors = parse_google_contributors(data[3]) if len(data) > 3 else {}
+                items = []
+                for raw_item in data[1]:
+                    uploader_first = None
+                    if len(raw_item) > 6 and isinstance(raw_item[6], list):
+                        for cid in raw_item[6]:
+                            if isinstance(cid, str) and cid in contributors:
+                                uploader_first = contributors[cid]
+                                break
+                    items.append({
+                        "raw": raw_item,
+                        "googleContributor": uploader_first,
+                        "albumContributorCount": len(contributors),
+                    })
+                return items
     raise RuntimeError(f"Could not locate photo list in shared Google Photos album HTML: {album_url}")
 
 
-def process_one(idx, item):
+def extract_exif_xmp_author(raw_bytes, exif):
+    """Extract photographer first name from EXIF Artist/CameraOwnerName/XPAuthor or XMP creator."""
+    if exif:
+        for tid in (315, 40093):  # Artist, XPAuthor
+            val = exif.get(tid)
+            if isinstance(val, bytes):
+                val = val.decode("utf-16le", errors="ignore").rstrip("\x00")
+            first = extract_first_name(str(val or ""))
+            if first:
+                return first
+        try:
+            sub = exif.get_ifd(34665)
+            owner = extract_first_name(str(sub.get(42032) or ""))  # CameraOwnerName
+            if owner:
+                return owner
+        except Exception:
+            pass
+    xs = raw_bytes.find(b"<x:xmpmeta")
+    if xs != -1:
+        xe = raw_bytes.find(b"</x:xmpmeta>", xs)
+        if xe != -1:
+            xmp = raw_bytes[xs : xe + 12].decode("utf-8", errors="replace")
+            for pat in (r"<dc:creator[^>]*>.*?<rdf:li[^>]*>([^<]+)</rdf:li>", r"Iptc4xmpCore:Creator[^>]*>([^<]+)<"):
+                m = re.search(pat, xmp, re.S)
+                if m:
+                    first = extract_first_name(m.group(1))
+                    if first:
+                        return first
+    return None
+
+
+def process_one(idx, entry):
+    item = entry["raw"] if isinstance(entry, dict) and "raw" in entry else entry
+    google_contributor = entry.get("googleContributor") if isinstance(entry, dict) else None
+    album_contrib_count = entry.get("albumContributorCount", 0) if isinstance(entry, dict) else 0
     photo_key = item[0]
     base_url = item[1][0]
     album_ts = int(round(item[2] / 1000.0))
@@ -307,8 +427,11 @@ def process_one(idx, item):
     gps_lat = None
     gps_lon = None
     camera = None
+    exif_author = extract_exif_xmp_author(raw, exif)
     if exif:
-        camera = str(exif.get(272) or "").strip() or None
+        make = str(exif.get(271) or "").strip()
+        model = str(exif.get(272) or "").strip()
+        camera = f"{make} {model}".strip() or None
         try:
             gps = exif.get_ifd(34853)
             if gps and 2 in gps and 1 in gps and 4 in gps and 3 in gps:
@@ -352,6 +475,9 @@ def process_one(idx, item):
         "exifLat": gps_lat,
         "exifLon": gps_lon,
         "camera": camera,
+        "exifAuthor": exif_author,
+        "googleContributor": google_contributor,
+        "albumContributorCount": album_contrib_count,
     }
 
 
@@ -375,7 +501,8 @@ def build_photo_record(r, days_by_id):
         trigger_epoch = epoch
         fallback_stop = None
 
-    track_pos = resolve_fleet_track_pos(day_info, trigger_epoch)
+    owner = r.get("owner")
+    track_pos = resolve_fleet_track_pos(day_info, trigger_epoch, owner_first_name=owner)
     if r["exifLat"] is not None and r["exifLon"] is not None:
         lat, lon = r["exifLat"], r["exifLon"]
         loc_source = "exif"
@@ -391,7 +518,7 @@ def build_photo_record(r, days_by_id):
     else:
         return None
 
-    return {
+    rec = {
         "id": r["id"],
         "file": r["file"],
         "dayId": r["dayId"],
@@ -406,6 +533,11 @@ def build_photo_record(r, days_by_id):
         "height": r["height"],
         "bytes": r["bytes"],
     }
+    if r.get("camera"):
+        rec["camera"] = r["camera"]
+    if owner:
+        rec["owner"] = owner
+    return rec
 
 
 def main():
@@ -427,6 +559,15 @@ def main():
     if args.recompute:
         payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
         photos_out = payload.get("photos", [])
+        apply_saved_authors(photos_out)
+        # Re-interpolate non-EXIF underway photos onto the matched owner's track when owner is known
+        for p in photos_out:
+            if p.get("phase") == "water" and p.get("locSource") == "track" and p.get("owner"):
+                day_info = days_by_id.get(p["dayId"])
+                if day_info:
+                    pos = resolve_fleet_track_pos(day_info, p["triggerEpoch"], owner_first_name=p["owner"])
+                    if pos:
+                        p["lat"], p["lon"] = pos
         repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
         apply_saved_categories(photos_out)
         photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
@@ -478,6 +619,15 @@ def main():
             results.append(res)
 
     results.sort(key=lambda r: (r["epoch"], r["id"]))
+    distinct_cameras = {r["camera"] for r in results if r.get("camera")}
+    for r in results:
+        # Prefer explicit EXIF/XMP author; only trust Google Photos uploader name when the shared
+        # album genuinely has multiple contributors OR all photos came from a single camera device
+        # (prevents a single-uploader re-shared album from stamping one person onto everyone's phones).
+        if r.get("exifAuthor"):
+            r["owner"] = r["exifAuthor"]
+        elif r.get("googleContributor") and (r.get("albumContributorCount", 0) >= 2 or len(distinct_cameras) <= 1):
+            r["owner"] = r["googleContributor"]
     print(f"Decoded {len(results)} still photos (skipped {skipped_videos} video/unreadable items).")
 
     dup_count = 0
@@ -530,6 +680,7 @@ def main():
         added_count += 1
 
     photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
+    apply_saved_authors(photos_out)
     repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
     apply_saved_categories(photos_out)
 

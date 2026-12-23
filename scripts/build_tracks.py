@@ -442,6 +442,8 @@ def encode_photos_payload(source_path):
         }
         if p.get("cat"):
             entry["cat"] = p["cat"]
+        if p.get("owner"):
+            entry["owner"] = p["owner"]
         photos_encoded.append(entry)
     photos_payload = {
         "schemaVersion": 1,

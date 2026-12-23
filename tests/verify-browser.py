@@ -905,10 +905,14 @@ def run_suite(base_url, shot_dir):
                             clippedOutside += 1;
                         }
                     }
+                    const leftEpochs = [...document.querySelectorAll('#title-card-photos-a .camp-polaroid')].map(p => Number(p.dataset.epoch));
+                    const rightEpochs = [...document.querySelectorAll('#title-card-photos-b .camp-polaroid')].map(p => Number(p.dataset.epoch));
                     done({
                         shown,
                         totalPolaroids: polaroids.length,
                         categories: [...new Set(polaroids.map(p => p.dataset.category))],
+                        leftEpochs,
+                        rightEpochs,
                         minPolaroidWidth: Math.round(Math.min(...polaroids.map(p => p.getBoundingClientRect().width))),
                         poppedCount: document.querySelectorAll('.camp-polaroid.is-popped').length,
                         brokenImgs,
@@ -918,6 +922,7 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert camp_card["shown"] and camp_card["totalPolaroids"] == 8 and camp_card["poppedCount"] == camp_card["totalPolaroids"], f"Blake Island camp Polaroids did not finish popping: {camp_card}"
+            assert camp_card["leftEpochs"] == sorted(camp_card["leftEpochs"]) and camp_card["rightEpochs"] == sorted(camp_card["rightEpochs"]) and max(camp_card["leftEpochs"]) <= min(camp_card["rightEpochs"]), f"Desktop camp Polaroids not chronologically left->right: {camp_card}"
             assert set(camp_card["categories"]) == {"participants", "gear", "camp", "other"}, f"Blake Island Polaroids should balance all 4 categories: {camp_card['categories']}"
             assert camp_card["brokenImgs"] == 0 and camp_card["overlapsCenter"] == 0 and camp_card["clippedOutside"] == 0 and camp_card["minPolaroidWidth"] >= 150, f"Blake Island camp Polaroid layout/size failed: {camp_card}"
             client.screenshot(shot_dir / "desktop-day5-camp-card.png")
@@ -1294,9 +1299,13 @@ def run_suite(base_url, shot_dir):
                                     overlapsCenter += 1;
                                 }
                             }
+                            const topEpochs = [...d.querySelectorAll('#title-card-photos-a .camp-polaroid')].map(p => Number(p.dataset.epoch));
+                            const botEpochs = [...d.querySelectorAll('#title-card-photos-b .camp-polaroid')].map(p => Number(p.dataset.epoch));
                             done({
                                 totalPolaroids: polaroids.length,
                                 poppedCount: d.querySelectorAll('.camp-polaroid.is-popped').length,
+                                topEpochs,
+                                botEpochs,
                                 brokenImgs,
                                 overlapsCenter,
                                 overflowX: d.documentElement.scrollWidth > w.innerWidth,
@@ -1304,6 +1313,7 @@ def run_suite(base_url, shot_dir):
                         })();
                     """)
                     assert mob_camp["totalPolaroids"] >= 7 and mob_camp["poppedCount"] == mob_camp["totalPolaroids"] and mob_camp["brokenImgs"] == 0 and mob_camp["overlapsCenter"] == 0 and not mob_camp["overflowX"], f"Mobile Day 5 camp card failed: {mob_camp}"
+                    assert mob_camp["topEpochs"] == sorted(mob_camp["topEpochs"]) and mob_camp["botEpochs"] == sorted(mob_camp["botEpochs"]) and max(mob_camp["topEpochs"]) <= min(mob_camp["botEpochs"]), f"Mobile camp Polaroids not chronologically sorted: {mob_camp}"
                     client.screenshot(shot_dir / f"{label}-day5-camp-card.png", elem_id=elem_id)
                     print(f"[PASS] {label} Trip Photos: underway toast (0 overlaps) + Day 5 camp collage ({mob_camp['totalPolaroids']} Polaroids, 0 center overlaps) verified")
 

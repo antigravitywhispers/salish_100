@@ -8,9 +8,10 @@ import { createMapRenderer } from "./map-renderer.js";
 import {
   computeCampPolaroidCapacity,
   computePhotoToastLayout,
-  findTriggeredPhotoBucket,
+  findTriggeredPhotoMatch,
   findUpcomingPhotoBuckets,
   markBucketWitnessedByNearbyRiders,
+  partitionCampPhotos,
   pickRandomPhotoFromBucket,
   selectBalancedCampPhotos,
 } from "./photo-engine.js";
@@ -837,8 +838,10 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
   if (prevDayId !== dayId || !Number.isFinite(prevEpoch) || epochSeconds < prevEpoch) return;
 
   const toastActive = Boolean(dom.photoToast && !dom.photoToast.hidden);
-  const triggered = findTriggeredPhotoBucket(buckets, {
+  const knownRiderNames = (state.catalog?.riders || []).map((r) => r.name);
+  const match = findTriggeredPhotoMatch(buckets, {
     activeRiders,
+    knownRiderNames,
     prevEpoch,
     nextEpoch: epochSeconds,
     shownBucketIds: state.shownPhotoBuckets,
@@ -846,7 +849,8 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
     triggeredRiderBuckets: state.triggeredRiderBuckets,
     toastActive,
   });
-  if (!triggered) return;
+  if (!match) return;
+  const triggered = match.bucket;
 
   const now = performance.now();
   // Avoid rapid photo strobing during extreme 2000x-5000x playback (without permanently swallowing the cluster)
@@ -855,12 +859,23 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
   }
   const pick = pickRandomPhotoFromBucket(triggered, Math.random, {
     excludePhotoIds: state.shownPhotoIds,
+    riderFirstName: match.riderFirstName,
+    knownRiderFirstNames: match.knownRiderFirstNames,
   });
   if (!pick) return;
 
   state.shownPhotoBuckets.add(triggered.id);
   state.shownPhotoIds.add(pick.photo.id);
-  markBucketWitnessedByNearbyRiders(triggered, activeRiders, state.triggeredRiderBuckets);
+  markBucketWitnessedByNearbyRiders(
+    triggered,
+    activeRiders,
+    state.triggeredRiderBuckets,
+    undefined,
+    {
+      matchedRiderFirstName: match.riderFirstName,
+      shownPhotoIds: state.shownPhotoIds,
+    },
+  );
   showUnderwayPhotoToast(triggered, pick);
 }
 
@@ -1043,7 +1058,12 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
     dom.dayTitleCard.classList.add("has-camp-photos");
     dom.dayTitleCard.dataset.campDensity = displayCampPhotos.length <= 4 ? "sparse" : "rich";
     const tilts = [-4.5, 3.8, -2.6, 4.2, -3.5, 2.8, -4.0, 3.4, -2.2];
-    displayCampPhotos.forEach((photo, idx) => {
+    const { earlier, later } = partitionCampPhotos(displayCampPhotos);
+    const orderedPlacements = [
+      ...earlier.map((photo) => ({ photo, host: dom.titleCardPhotosA })),
+      ...later.map((photo) => ({ photo, host: dom.titleCardPhotosB })),
+    ];
+    orderedPlacements.forEach(({ photo, host }, idx) => {
       preloadPhotoUrl(photo.url);
       const fig = document.createElement("button");
       fig.type = "button";
@@ -1051,6 +1071,7 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
       fig.style.setProperty("--tilt", `${tilts[idx % tilts.length]}deg`);
       fig.dataset.photoId = photo.id;
       fig.dataset.category = photo.cat || "other";
+      fig.dataset.epoch = String(photo.epoch);
       const shortTime = formatPacificClock(photo.epoch, true).replace(/\s+[A-Z]{2,4}$/, "");
       const capText = `${photo.phase === "launch" ? "Morning" : "Camp"} · ${shortTime}`;
       fig.setAttribute("aria-label", `View ${capText} photo`);
@@ -1063,7 +1084,6 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
         const fullIdx = Math.max(0, campPhotos.indexOf(photo));
         openPhotoLightbox(campPhotos, fullIdx);
       });
-      const host = idx % 2 === 0 ? dom.titleCardPhotosA : dom.titleCardPhotosB;
       host.append(fig);
       const tid = setTimeout(() => {
         fig.classList.add("is-popped");
@@ -1294,7 +1314,12 @@ function renderFrame(
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
             activePositions.push([trackState.lat, trackState.lon]);
-            activeRiders.push({ riderId: rider.id, lat: trackState.lat, lon: trackState.lon });
+            activeRiders.push({
+              riderId: rider.id,
+              name: rider.name,
+              lat: trackState.lat,
+              lon: trackState.lon,
+            });
             if (lookaheadSec > 0) {
               const future = findTrackState(decoded, epochSeconds + lookaheadSec);
               if (future) leadPositions.push([future.lat, future.lon]);
@@ -1377,7 +1402,12 @@ function renderFrame(
           fallbackPositions.push([trackState.lat, trackState.lon]);
           if (trackState.active) {
             activePositions.push([trackState.lat, trackState.lon]);
-            activeRiders.push({ riderId: rider.id, lat: trackState.lat, lon: trackState.lon });
+            activeRiders.push({
+              riderId: rider.id,
+              name: rider.name,
+              lat: trackState.lat,
+              lon: trackState.lon,
+            });
             if (lookaheadSec > 0) {
               const future = findTrackState(decoded, targetEpoch + lookaheadSec);
               if (future) leadPositions.push([future.lat, future.lon]);

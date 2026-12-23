@@ -139,12 +139,20 @@ export function buildPhotoTimeline(
         }
       }
       // 2. Otherwise merge into the previous cluster if close in time AND not kilometers away
+      //    (never time-merge two different known photographers > bucketMergeMeters apart)
       if (!target) {
         const prev = buckets[buckets.length - 1];
         if (prev && photo.triggerEpoch - prev.endEpoch <= bucketGapSeconds) {
-          const dPrev = distanceMeters(prev.lat, prev.lon, photo.lat, photo.lon);
-          if (dPrev <= Math.max(2500, bucketMergeMeters)) {
-            target = prev;
+          const prevOwners = new Set(prev.photos.map((x) => x.owner).filter(Boolean));
+          const sameOwnerOrUnowned =
+            !photo.owner ||
+            prevOwners.size === 0 ||
+            (prevOwners.size === 1 && prevOwners.has(photo.owner));
+          if (sameOwnerOrUnowned) {
+            const dPrev = distanceMeters(prev.lat, prev.lon, photo.lat, photo.lon);
+            if (dPrev <= Math.max(2500, bucketMergeMeters)) {
+              target = prev;
+            }
           }
         }
       }
@@ -485,6 +493,18 @@ export function findTriggeredPhotoMatch(
     );
   };
 
+  const distanceToEligiblePhotos = (bucket, r) => {
+    let best = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+    for (const p of bucket.photos) {
+      if (shownPhotoIds && shownPhotoIds.has(p.id)) continue;
+      if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames)) continue;
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+      const d = distanceMeters(r.lat, r.lon, p.lat, p.lon);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+
   if (riders.length > 0 && triggerRadiusMeters > 0) {
     // Pass 1: Untouched cluster reached by an eligible sailor
     let bestFresh = null;
@@ -494,7 +514,7 @@ export function findTriggeredPhotoMatch(
       if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
       for (const r of riders) {
         if (!hasEligibleUnshown(bucket, r.firstName)) continue;
-        const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+        const d = distanceToEligiblePhotos(bucket, r);
         if (d <= triggerRadiusMeters && d < bestFreshDist) {
           bestFreshDist = d;
           bestFresh = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
@@ -514,7 +534,7 @@ export function findTriggeredPhotoMatch(
         for (const r of riders) {
           if (triggeredRiderBuckets?.has(`${bucket.id}:${r.riderId}`)) continue;
           if (!hasEligibleUnshown(bucket, r.firstName)) continue;
-          const d = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+          const d = distanceToEligiblePhotos(bucket, r);
           if (d <= triggerRadiusMeters && d < bestTrailingDist) {
             bestTrailingDist = d;
             bestTrailing = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };

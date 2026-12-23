@@ -264,11 +264,18 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     }
   }
 
-  // Verify Day 3 underway clusters are cleanly consolidated (<= 7 well-spaced clusters instead of 10+)
+  // Verify Day 3 underway clusters are cleanly consolidated (<= 8 well-spaced clusters, all > 900 m apart)
   const day3Buckets = timeline.underwayBucketsByDay.get("2026-07-19") ?? [];
-  assert.ok(day3Buckets.length <= 7, `Expected Day 3 underway clusters <=7, got ${day3Buckets.length}`);
+  assert.ok(day3Buckets.length <= 8, `Expected Day 3 underway clusters <=8, got ${day3Buckets.length}`);
+  for (let i = 0; i < day3Buckets.length; i += 1) {
+    for (let j = i + 1; j < day3Buckets.length; j += 1) {
+      const sep = distanceMeters(day3Buckets[i].lat, day3Buckets[i].lon, day3Buckets[j].lat, day3Buckets[j].lon);
+      assert.ok(sep > PHOTO_BUCKET_MERGE_METERS, `Day 3 clusters ${day3Buckets[i].id} & ${day3Buckets[j].id} too close: ${Math.round(sep)}m`);
+    }
+  }
 
-  // Regression guard: every compiled underway photo must lie within 2.0 km of at least one sailor's GPX route for that day
+  // Regression guard: every compiled photo carries an owner AND every underway photo lies within
+  // 2.0 km of the fleet AND within 450 m of its owning sailor's GPX route when that sailor's track is loaded
   const decodedByDay = new Map();
   for (const day of catalog.days) {
     const rawDay = JSON.parse(
@@ -280,19 +287,32 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     );
   }
   for (const photo of timeline.allPhotos) {
+    assert.ok(photo.owner && photo.ownerName, `Photo ${photo.file} missing contributor owner metadata`);
     if (photo.phase !== "water") continue;
     const tracks = decodedByDay.get(photo.dayId) ?? [];
     let minRouteDistM = Number.POSITIVE_INFINITY;
+    let ownerRouteDistM = Number.POSITIVE_INFINITY;
+    let matchedOwnerTrack = false;
     for (const tr of tracks) {
+      const trFirst = extractFirstName(tr.riderId);
+      const isOwnerTrack = trFirst && photo.owner === trFirst;
+      if (isOwnerTrack) matchedOwnerTrack = true;
       for (let i = 0; i < tr.count; i += 1) {
         const d = distanceMeters(photo.lat, photo.lon, tr.lats[i], tr.lons[i]);
         if (d < minRouteDistM) minRouteDistM = d;
+        if (isOwnerTrack && d < ownerRouteDistM) ownerRouteDistM = d;
       }
     }
     assert.ok(
       minRouteDistM <= 2000,
       `Underway photo ${photo.file} (${photo.lat}, ${photo.lon}) is ${Math.round(minRouteDistM)} m off all Day ${photo.dayNumber} GPX routes (stale EXIF GPS?)`,
     );
+    if (matchedOwnerTrack) {
+      assert.ok(
+        ownerRouteDistM <= PHOTO_TRIGGER_RADIUS_METERS,
+        `Underway photo ${photo.file} (owner=${photo.ownerName}) is ${Math.round(ownerRouteDistM)} m off ${photo.ownerName}'s Day ${photo.dayNumber} GPX track (would fail ${PHOTO_TRIGGER_RADIUS_METERS}m owner trigger!)`,
+      );
+    }
   }
 
   // Verify Day 5 Blake Island camp title card has the rich multi-photo collage
@@ -619,4 +639,14 @@ test("first-name photo owner matching restricts triggers to the photographer's r
     triggeredRiderBuckets: witnessed,
   });
   assert.equal(mExternal?.bucket.id, buckets[2].id);
+
+  // 5. Two different photographers >900m apart within 15 min do NOT time-merge onto a wrong centroid
+  const sepRaw = {
+    photos: [
+      { id: "a1", file: "a1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 1500, triggerEpoch: 1500, phase: "water", lat: 47.10, lon: -122.90, owner: "Thomas" },
+      { id: "b1", file: "b1.webp", dayId: "2026-07-17", dayNumber: 1, epoch: 1620, triggerEpoch: 1620, phase: "water", lat: 47.113, lon: -122.90, owner: "Stewart" },
+    ],
+  };
+  const sepBuckets = buildPhotoTimeline(sepRaw, SAMPLE_DAYS).underwayBucketsByDay.get("2026-07-17");
+  assert.equal(sepBuckets.length, 2, "different owners >900m apart must stay in distinct buckets");
 });

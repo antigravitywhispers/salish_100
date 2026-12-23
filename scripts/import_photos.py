@@ -9,6 +9,7 @@ content-hashed public/data/photos.<hash>.json manifest for zero-rot Cloudflare P
 """
 
 import argparse
+import collections
 import concurrent.futures
 import hashlib
 import io
@@ -16,6 +17,7 @@ import json
 import math
 import re
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -196,7 +198,41 @@ def resolve_fleet_track_pos(day_info, epoch_sec, owner_first_name=None):
 
 MAX_EXIF_TRACK_DIST_M = 1800.0
 MAX_EXIF_ROUTE_DIST_M = 1200.0
+MAX_OWNER_EXIF_TRACK_DIST_M = 400.0
+OWNER_TRACK_ACTIVE_GAP_S = 180
 EXIF_NEIGHBOR_WINDOW_S = 300
+
+
+def find_owner_track(day_info, owner_first_name):
+    if not owner_first_name or not day_info:
+        return None
+    owner_key = extract_first_name(owner_first_name)
+    if not owner_key:
+        return None
+    owner_key = owner_key.lower()
+    for tr in day_info["tracks"]:
+        r_first = extract_first_name(tr["riderId"])
+        if r_first and r_first.lower() == owner_key:
+            return tr
+    return None
+
+
+def track_gap_at_epoch(pts, target_epoch):
+    """Return (dt_before, dt_after) surrounding target_epoch in a rider's GPX track."""
+    if not pts:
+        return (float("inf"), float("inf"))
+    if target_epoch <= pts[0][0]:
+        return (float("inf"), pts[0][0] - target_epoch)
+    if target_epoch >= pts[-1][0]:
+        return (target_epoch - pts[-1][0], float("inf"))
+    lo, hi = 0, len(pts) - 1
+    while lo + 1 < hi:
+        mid = (lo + hi) >> 1
+        if pts[mid][0] <= target_epoch:
+            lo = mid
+        else:
+            hi = mid
+    return (target_epoch - pts[lo][0], pts[hi][0] - target_epoch)
 
 
 def min_rider_dist_at_epoch(day_info, lat, lon, epoch_sec):
@@ -225,11 +261,13 @@ def min_route_dist(day_info, lat, lon):
 
 def sanitize_underway_exif_outliers(photos_out, days_by_id):
     """
-    Reject coarse cell-tower / cold-start phone EXIF GPS fixes that sit > 1.8 km from all
-    riders at capture time AND > 1.2 km from the entire day's route. Replace with the exact
-    rider track position anchored by a locked EXIF neighbor within ±5 min (if present), or
-    otherwise the fleet track interpolation at the capture timestamp.
+    Reject coarse cell-tower / cold-start phone EXIF GPS fixes:
+    - When a photo has a known `owner` whose GPX track is actively recording at capture time,
+      snap any EXIF fix > 400 m off that owner's GPX position directly onto the owner's track.
+    - Otherwise reject fixes > 1.8 km from all riders at capture time AND > 1.2 km from the
+      entire day's route, replacing with a locked EXIF neighbor or fleet track interpolation.
     """
+    repaired = 0
     trusted_exif = []
     outliers = []
     for p in photos_out:
@@ -238,6 +276,30 @@ def sanitize_underway_exif_outliers(photos_out, days_by_id):
         day_info = days_by_id.get(p["dayId"])
         if not day_info:
             continue
+
+        # 1. Exact owner-track verification when photographer matches a loaded GPX rider
+        owner_tr = find_owner_track(day_info, p.get("owner"))
+        if owner_tr is not None:
+            dt_before, dt_after = track_gap_at_epoch(owner_tr["pts"], p["triggerEpoch"])
+            if dt_before <= OWNER_TRACK_ACTIVE_GAP_S and dt_after <= OWNER_TRACK_ACTIVE_GAP_S:
+                res = interpolate_track_pos(owner_tr["pts"], p["triggerEpoch"])
+                if res:
+                    d_owner = haversine_m(p["lat"], p["lon"], res[0], res[1])
+                    if d_owner > MAX_OWNER_EXIF_TRACK_DIST_M:
+                        old_lat, old_lon = p["lat"], p["lon"]
+                        p["lat"], p["lon"] = round(res[0], 5), round(res[1], 5)
+                        p["locSource"] = "track-exif-repaired"
+                        repaired += 1
+                        print(
+                            f"  [Owner EXIF outlier repaired] {p['file']} ({p['owner']}): "
+                            f"({old_lat:.5f}, {old_lon:.5f}) was {d_owner:.0f}m off {owner_tr['riderId']} "
+                            f"-> snapped to ({p['lat']:.5f}, {p['lon']:.5f})"
+                        )
+                        continue
+                    trusted_exif.append(p)
+                    continue
+
+        # 2. Fleet-level verification for photos without a matched rider track
         d_time, _ = min_rider_dist_at_epoch(day_info, p["lat"], p["lon"], p["triggerEpoch"])
         d_route = min_route_dist(day_info, p["lat"], p["lon"])
         if d_time <= MAX_EXIF_TRACK_DIST_M or d_route <= MAX_EXIF_ROUTE_DIST_M:
@@ -245,7 +307,6 @@ def sanitize_underway_exif_outliers(photos_out, days_by_id):
         else:
             outliers.append((p, d_time, d_route))
 
-    repaired = 0
     for p, d_time, d_route in outliers:
         day_info = days_by_id[p["dayId"]]
         old_lat, old_lon = p["lat"], p["lon"]
@@ -344,7 +405,9 @@ def parse_google_contributors(album_meta):
 
 def fetch_album_items(album_url):
     req = urllib.request.Request(album_url, headers={"User-Agent": USER_AGENT})
-    html = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", errors="replace")
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        final_url = resp.geturl()
+        html = resp.read().decode("utf-8", errors="replace")
     blocks = re.findall(
         r"AF_initDataCallback\(\{key:\s*'([^']+)',\s*hash:\s*'[^']+',\s*data:(\[.*?\])\s*,\s*sideChannel:",
         html,
@@ -353,10 +416,45 @@ def fetch_album_items(album_url):
     for _, body in blocks:
         if "lh3.googleusercontent.com/pw/" in body:
             data = json.loads(body)
-            if len(data) > 1 and isinstance(data[1], list):
-                contributors = parse_google_contributors(data[3]) if len(data) > 3 else {}
+            if len(data) > 1 and isinstance(data[1], list) and len(data[1]) > 0:
+                raw_items = list(data[1])
+                next_token = data[2] if len(data) > 2 and isinstance(data[2], str) and data[2] else None
+                meta = data[3] if len(data) > 3 else []
+                contributors = parse_google_contributors(meta)
+                album_id = meta[0] if isinstance(meta, list) and meta and isinstance(meta[0], str) else None
+                key_match = re.search(r"key=([^&]+)", final_url)
+                auth_key = key_match.group(1) if key_match else ""
+
+                # Paginate through remaining pages (>300 items) via Google Photos batchexecute snAcKc
+                while next_token and album_id:
+                    rpc_args = [album_id, next_token, None, auth_key]
+                    req_payload = [[["snAcKc", json.dumps(rpc_args, separators=(",", ":")), None, "generic"]]]
+                    post_data = urllib.parse.urlencode(
+                        {"f.req": json.dumps(req_payload, separators=(",", ":"))}
+                    ).encode("utf-8")
+                    rpc_req = urllib.request.Request(
+                        "https://photos.google.com/_/PhotosUi/data/batchexecute?rpcids=snAcKc",
+                        data=post_data,
+                        headers={
+                            "User-Agent": USER_AGENT,
+                            "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+                        },
+                    )
+                    raw_rpc = urllib.request.urlopen(rpc_req, timeout=25).read().decode("utf-8", errors="replace")
+                    found_next = None
+                    for line in raw_rpc.splitlines():
+                        if line.startswith("[["):
+                            for chunk in json.loads(line):
+                                if isinstance(chunk, list) and len(chunk) >= 3 and chunk[0] == "wrb.fr" and chunk[2]:
+                                    inner = json.loads(chunk[2])
+                                    if isinstance(inner, list) and len(inner) > 1 and isinstance(inner[1], list):
+                                        raw_items.extend(inner[1])
+                                        if len(inner) > 2 and isinstance(inner[2], str) and inner[2]:
+                                            found_next = inner[2]
+                    next_token = found_next
+
                 items = []
-                for raw_item in data[1]:
+                for raw_item in raw_items:
                     uploader_first = None
                     if len(raw_item) > 6 and isinstance(raw_item[6], list):
                         for cid in raw_item[6]:
@@ -540,12 +638,111 @@ def build_photo_record(r, days_by_id):
     return rec
 
 
+def sync_owners_from_album(album_url, photos_out):
+    """Match contributor first names from a multi-contributor shared album onto existing photos."""
+    items = fetch_album_items(album_url)
+    by_epoch = collections.defaultdict(list)
+    for entry in items:
+        raw_item = entry["raw"]
+        owner = entry.get("googleContributor")
+        if not owner:
+            continue
+        ep = int(round(raw_item[2] / 1000.0))
+        by_epoch[ep].append((owner, raw_item[1][0]))
+
+    existing_cfg = (
+        json.loads(AUTHORS_PATH.read_text(encoding="utf-8"))
+        if AUTHORS_PATH.is_file()
+        else {}
+    )
+    by_photo_id = dict(existing_cfg.get("byPhotoId") or {})
+    matched_count = 0
+    disambiguated = 0
+    unmatched = []
+
+    for p in photos_out:
+        cands = []
+        for dt in (0, -1, 1, -2, 2):
+            cands.extend(by_epoch.get(p["epoch"] + dt, []))
+        uniq = {c[0] for c in cands if c[0]}
+        chosen = None
+        if len(uniq) == 1:
+            chosen = next(iter(uniq))
+        elif len(uniq) > 1:
+            img_path = OUT_PHOTOS_DIR / p["file"]
+            if img_path.is_file():
+                with Image.open(img_path) as im:
+                    eh = compute_perceptual_hash(im)
+                best = None
+                for ow, base_url in cands:
+                    raw_thumb = urllib.request.urlopen(
+                        urllib.request.Request(base_url + "=w320", headers={"User-Agent": USER_AGENT}),
+                        timeout=15,
+                    ).read()
+                    im2 = Image.open(io.BytesIO(raw_thumb)).convert("RGB")
+                    d = phash_distance(eh, compute_perceptual_hash(im2))
+                    if best is None or d < best[0]:
+                        best = (d, ow)
+                if best and best[0] <= 20:
+                    chosen = best[1]
+                    disambiguated += 1
+        if chosen:
+            by_photo_id[p["id"]] = chosen
+            matched_count += 1
+        else:
+            unmatched.append(p["file"])
+
+    out_cfg = {
+        "sourceAlbum": album_url,
+        "byCamera": existing_cfg.get("byCamera") or {},
+        "byPhotoId": dict(sorted(by_photo_id.items())),
+    }
+    AUTHORS_PATH.write_text(json.dumps(out_cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(
+        f"Synced {matched_count}/{len(photos_out)} photo owners from {album_url} "
+        f"({len(items)} album items, {disambiguated} phash-disambiguated, {len(unmatched)} unmatched) "
+        f"-> {AUTHORS_PATH.relative_to(ROOT)}."
+    )
+    return matched_count
+
+
+def recompute_existing_photos(days_by_id):
+    payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
+    photos_out = payload.get("photos", [])
+    apply_saved_authors(photos_out)
+    # Re-interpolate track-placed underway photos onto the matched owner's exact track when owner is known
+    shifted = 0
+    for p in photos_out:
+        if p.get("phase") == "water" and p.get("locSource") in ("track", "track-exif-repaired") and p.get("owner"):
+            day_info = days_by_id.get(p["dayId"])
+            if day_info:
+                pos = resolve_fleet_track_pos(day_info, p["triggerEpoch"], owner_first_name=p["owner"])
+                if pos:
+                    if haversine_m(p["lat"], p["lon"], pos[0], pos[1]) > 5.0:
+                        shifted += 1
+                    p["lat"], p["lon"] = pos
+    repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
+    apply_saved_categories(photos_out)
+    photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
+    OUT_META_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    owner_counts = collections.Counter(p.get("owner") or "(unattributed)" for p in photos_out)
+    print(
+        f"Recomputed {len(photos_out)} photos in {OUT_META_PATH.relative_to(ROOT)} "
+        f"({shifted} track-snapped to owner, {repaired} EXIF outliers repaired). Owners: {dict(owner_counts)}"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--recompute",
         action="store_true",
-        help="Re-run EXIF-vs-GPX outlier sanitization and category sync on existing data/photos.json.",
+        help="Re-run owner sync, EXIF-vs-GPX outlier sanitization, and category sync on existing data/photos.json.",
+    )
+    parser.add_argument(
+        "--sync-owners",
+        default=None,
+        help="Match contributor first names from an original multi-contributor Google Photos album URL onto existing data/photos.json without importing extra photos.",
     )
     parser.add_argument(
         "--merge-album",
@@ -556,23 +753,14 @@ def main():
 
     catalog, days_by_id = load_decoded_day_tracks()
 
-    if args.recompute:
+    if args.sync_owners:
         payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
-        photos_out = payload.get("photos", [])
-        apply_saved_authors(photos_out)
-        # Re-interpolate non-EXIF underway photos onto the matched owner's track when owner is known
-        for p in photos_out:
-            if p.get("phase") == "water" and p.get("locSource") == "track" and p.get("owner"):
-                day_info = days_by_id.get(p["dayId"])
-                if day_info:
-                    pos = resolve_fleet_track_pos(day_info, p["triggerEpoch"], owner_first_name=p["owner"])
-                    if pos:
-                        p["lat"], p["lon"] = pos
-        repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
-        apply_saved_categories(photos_out)
-        photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
-        OUT_META_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"Recomputed {len(photos_out)} photos in {OUT_META_PATH.relative_to(ROOT)} ({repaired} EXIF outliers repaired).")
+        sync_owners_from_album(args.sync_owners, payload.get("photos", []))
+        recompute_existing_photos(days_by_id)
+        return 0
+
+    if args.recompute:
+        recompute_existing_photos(days_by_id)
         return 0
 
     OUT_PHOTOS_DIR.mkdir(parents=True, exist_ok=True)

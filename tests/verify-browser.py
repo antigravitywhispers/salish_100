@@ -841,7 +841,7 @@ def run_suite(base_url, shot_dir):
             assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] >= 190, f"Photo stats invalid: {underway_photo['stats']}"
             assert underway_photo["visible"] and underway_photo["naturalWidth"] > 0 and underway_photo["toastWidth"] >= 320, f"Underway photo toast failed to render at enlarged size: {underway_photo}"
             assert underway_photo["sample"]["count"] >= 2 and "1 of " in underway_photo["badge"], f"Expected multi-photo bucket badge: {underway_photo}"
-            assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 7, f"Day 3 consolidated camera pins check failed: {underway_photo}"
+            assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 8, f"Day 3 consolidated camera pins check failed: {underway_photo}"
             assert underway_photo["toastOverlaps"] == [], f"Underway photo toast overlaps desktop overlays: {underway_photo['toastOverlaps']}"
             client.screenshot(shot_dir / "desktop-underway-photo.png")
 
@@ -867,7 +867,7 @@ def run_suite(base_url, shot_dir):
                 })();
             """)
             assert not lightbox_res["hidden"] and lightbox_res["naturalWidth"] > 0, f"Lightbox did not load image: {lightbox_res}"
-            assert "Photo 1 of" in lightbox_res["subBefore"] and "Photo 2 of" in lightbox_res["subAfter"], f"Lightbox next button failed: {lightbox_res}"
+            assert "Photo 1 of" in lightbox_res["subBefore"] and "Photo by " in lightbox_res["subBefore"] and "Photo 2 of" in lightbox_res["subAfter"], f"Lightbox next button/owner attribution failed: {lightbox_res}"
             client.screenshot(shot_dir / "desktop-photo-lightbox.png")
             client.eval("document.querySelector('#lightbox-close').click();")
             assert client.eval("return document.querySelector('#photo-lightbox').hidden;") is True, "Lightbox failed to close"

@@ -902,10 +902,12 @@ function renderLightboxCurrent() {
     dom.lightboxTitle.textContent = `Day ${photo.dayNumber} · ${phaseTag} · ${timeText}`;
   }
   if (dom.lightboxSub) {
-    dom.lightboxSub.textContent =
+    const countText =
       state.lightboxList.length > 1
         ? `Photo ${state.lightboxIndex + 1} of ${state.lightboxList.length}`
         : "";
+    const ownerText = photo.ownerName ? `Photo by ${photo.ownerName}` : "";
+    dom.lightboxSub.textContent = [countText, ownerText].filter(Boolean).join(" · ");
   }
   const hasMultiple = state.lightboxList.length > 1;
   if (dom.lightboxPrev) dom.lightboxPrev.hidden = !hasMultiple;

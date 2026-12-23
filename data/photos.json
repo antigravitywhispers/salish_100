@@ -19,7 +19,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 81798,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-c3a159a5",
@@ -35,7 +36,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 175486,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-fae160c1",
@@ -51,7 +53,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 156402,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-6e986047",
@@ -67,7 +70,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 61640,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-545b8c29",
@@ -83,7 +87,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 74448,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-9e1ec422",
@@ -99,7 +104,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 99836,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-0180502c",
@@ -115,7 +121,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 117458,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Thomas"
     },
     {
       "id": "p-b20d1020",
@@ -131,7 +138,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 135926,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-ec5b42d7",
@@ -147,7 +155,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 232542,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-cc6d71e8",
@@ -163,7 +172,8 @@
       "width": 1080,
       "height": 909,
       "bytes": 177762,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-66637726",
@@ -179,7 +189,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 86188,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-c055c71f",
@@ -195,7 +206,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 143048,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-04632585",
@@ -210,7 +222,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 64570
+      "bytes": 64570,
+      "owner": "Stewart"
     },
     {
       "id": "p-5db12a52",
@@ -220,12 +233,13 @@
       "epoch": 1784315934,
       "triggerEpoch": 1784315934,
       "phase": "water",
-      "lat": 47.11174,
-      "lon": -122.91162,
+      "lat": 47.10523,
+      "lon": -122.91218,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 62194
+      "bytes": 62194,
+      "owner": "Thomas"
     },
     {
       "id": "p-af2e7a86",
@@ -235,12 +249,13 @@
       "epoch": 1784315989,
       "triggerEpoch": 1784315989,
       "phase": "water",
-      "lat": 47.11224,
-      "lon": -122.91167,
+      "lat": 47.10577,
+      "lon": -122.91209,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 52654
+      "bytes": 52654,
+      "owner": "Thomas"
     },
     {
       "id": "p-ab5e2581",
@@ -250,12 +265,13 @@
       "epoch": 1784316075,
       "triggerEpoch": 1784316075,
       "phase": "water",
-      "lat": 47.11257,
-      "lon": -122.91173,
+      "lat": 47.10639,
+      "lon": -122.91215,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 53722
+      "bytes": 53722,
+      "owner": "Thomas"
     },
     {
       "id": "p-20285609",
@@ -265,12 +281,13 @@
       "epoch": 1784317038,
       "triggerEpoch": 1784317038,
       "phase": "water",
-      "lat": 47.12105,
-      "lon": -122.9134,
+      "lat": 47.12529,
+      "lon": -122.91433,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 75840
+      "bytes": 75840,
+      "owner": "Stewart"
     },
     {
       "id": "p-51d28481",
@@ -280,12 +297,13 @@
       "epoch": 1784317049,
       "triggerEpoch": 1784317049,
       "phase": "water",
-      "lat": 47.12111,
-      "lon": -122.91342,
+      "lat": 47.12538,
+      "lon": -122.91434,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 50662
+      "bytes": 50662,
+      "owner": "Stewart"
     },
     {
       "id": "p-78a1d737",
@@ -295,12 +313,13 @@
       "epoch": 1784321837,
       "triggerEpoch": 1784321837,
       "phase": "water",
-      "lat": 47.16106,
-      "lon": -122.86382,
+      "lat": 47.16645,
+      "lon": -122.84925,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 82610
+      "bytes": 82610,
+      "owner": "Stewart"
     },
     {
       "id": "p-672805fa",
@@ -310,12 +329,13 @@
       "epoch": 1784322930,
       "triggerEpoch": 1784322930,
       "phase": "water",
-      "lat": 47.16305,
-      "lon": -122.84728,
-      "locSource": "exif",
+      "lat": 47.16621,
+      "lon": -122.85213,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 41250
+      "bytes": 41250,
+      "owner": "Thomas"
     },
     {
       "id": "p-4797f430",
@@ -325,12 +345,13 @@
       "epoch": 1784324248,
       "triggerEpoch": 1784324248,
       "phase": "water",
-      "lat": 47.1625,
-      "lon": -122.83438,
+      "lat": 47.16243,
+      "lon": -122.83429,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 41278
+      "bytes": 41278,
+      "owner": "Stewart"
     },
     {
       "id": "p-a304bf2a",
@@ -345,7 +366,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 77642
+      "bytes": 77642,
+      "owner": "Thomas"
     },
     {
       "id": "p-6b45e11e",
@@ -355,12 +377,13 @@
       "epoch": 1784324489,
       "triggerEpoch": 1784324489,
       "phase": "water",
-      "lat": 47.16028,
-      "lon": -122.83389,
+      "lat": 47.1603,
+      "lon": -122.83384,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 132088
+      "bytes": 132088,
+      "owner": "Stewart"
     },
     {
       "id": "p-36e3ae23",
@@ -370,12 +393,13 @@
       "epoch": 1784324503,
       "triggerEpoch": 1784324503,
       "phase": "water",
-      "lat": 47.16197,
-      "lon": -122.84471,
-      "locSource": "exif",
+      "lat": 47.16013,
+      "lon": -122.83391,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 90944
+      "bytes": 90944,
+      "owner": "Thomas"
     },
     {
       "id": "p-34c2a602",
@@ -385,12 +409,13 @@
       "epoch": 1784324653,
       "triggerEpoch": 1784324653,
       "phase": "water",
-      "lat": 47.15618,
-      "lon": -122.84139,
-      "locSource": "exif",
+      "lat": 47.15947,
+      "lon": -122.83329,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 62254
+      "bytes": 62254,
+      "owner": "Thomas"
     },
     {
       "id": "p-0d47ee68",
@@ -405,7 +430,8 @@
       "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 68500
+      "bytes": 68500,
+      "owner": "Thomas"
     },
     {
       "id": "p-9fc9be2f",
@@ -420,7 +446,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 39212
+      "bytes": 39212,
+      "owner": "Thomas"
     },
     {
       "id": "p-44af91ba",
@@ -435,7 +462,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 46760
+      "bytes": 46760,
+      "owner": "Thomas"
     },
     {
       "id": "p-b9f35d03",
@@ -450,7 +478,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 51090
+      "bytes": 51090,
+      "owner": "Thomas"
     },
     {
       "id": "p-e60a47ee",
@@ -460,12 +489,13 @@
       "epoch": 1784328518,
       "triggerEpoch": 1784328518,
       "phase": "water",
-      "lat": 47.14272,
-      "lon": -122.82939,
+      "lat": 47.14245,
+      "lon": -122.82841,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 88816
+      "bytes": 88816,
+      "owner": "Stewart"
     },
     {
       "id": "p-ca8c9f46",
@@ -475,12 +505,13 @@
       "epoch": 1784328548,
       "triggerEpoch": 1784328548,
       "phase": "water",
-      "lat": 47.14257,
-      "lon": -122.82917,
+      "lat": 47.14245,
+      "lon": -122.82841,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 84710
+      "bytes": 84710,
+      "owner": "Stewart"
     },
     {
       "id": "p-7875cdf5",
@@ -495,7 +526,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 165616
+      "bytes": 165616,
+      "owner": "Troy"
     },
     {
       "id": "p-49514f29",
@@ -511,7 +543,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 190274,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-acf56c68",
@@ -527,7 +560,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 114408,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-f606f19d",
@@ -543,7 +577,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 86998,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-e663f91e",
@@ -559,7 +594,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 98144,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Thomas"
     },
     {
       "id": "p-37e8c7c0",
@@ -575,7 +611,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 276154,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-487eae21",
@@ -591,7 +628,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 215824,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-3f797854",
@@ -607,7 +645,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 358860,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-e1e37ca9",
@@ -623,7 +662,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 196546,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-94d276b1",
@@ -639,7 +679,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 143652,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-d8aefffb",
@@ -655,7 +696,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 190350,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-28563ac2",
@@ -671,7 +713,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 220476,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-0a4f94ef",
@@ -687,7 +730,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 98922,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-fb0427c5",
@@ -703,7 +747,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 166260,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-d7f320ba",
@@ -719,7 +764,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 65194,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-838a0943",
@@ -735,7 +781,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 31630,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-b4ac3d15",
@@ -751,7 +798,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 24416,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-998923d1",
@@ -767,7 +815,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 108258,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-ffd2dc9a",
@@ -783,7 +832,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 164948,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-d7c61860",
@@ -799,7 +849,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 98218,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-ddaffdd3",
@@ -815,7 +866,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 113056,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-8858125e",
@@ -830,7 +882,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 87980
+      "bytes": 87980,
+      "owner": "Thomas"
     },
     {
       "id": "p-35a5754e",
@@ -840,12 +893,13 @@
       "epoch": 1784397033,
       "triggerEpoch": 1784397033,
       "phase": "water",
-      "lat": 47.15091,
-      "lon": -122.83204,
+      "lat": 47.15158,
+      "lon": -122.83209,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 20748
+      "bytes": 20748,
+      "owner": "Stewart"
     },
     {
       "id": "p-6cd26998",
@@ -855,12 +909,13 @@
       "epoch": 1784399256,
       "triggerEpoch": 1784399256,
       "phase": "water",
-      "lat": 47.16528,
-      "lon": -122.82842,
+      "lat": 47.16597,
+      "lon": -122.82843,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 89900
+      "bytes": 89900,
+      "owner": "Stewart"
     },
     {
       "id": "p-b81250ed",
@@ -875,7 +930,8 @@
       "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 86224
+      "bytes": 86224,
+      "owner": "Thomas"
     },
     {
       "id": "p-e0ac28ca",
@@ -890,7 +946,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 104644
+      "bytes": 104644,
+      "owner": "Thomas"
     },
     {
       "id": "p-97a81544",
@@ -900,12 +957,13 @@
       "epoch": 1784412150,
       "triggerEpoch": 1784412150,
       "phase": "water",
-      "lat": 47.2096,
-      "lon": -122.75415,
+      "lat": 47.20957,
+      "lon": -122.75433,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 102906
+      "bytes": 102906,
+      "owner": "Stewart"
     },
     {
       "id": "p-6f38b8f7",
@@ -921,7 +979,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 92830,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-d2f0e6e7",
@@ -937,7 +996,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 36636,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-eb700288",
@@ -953,7 +1013,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 147532,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-214486ef",
@@ -969,7 +1030,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 117474,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-30d29b69",
@@ -985,7 +1047,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 48490,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-e9e813f0",
@@ -1001,7 +1064,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 100592,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-a42cbc83",
@@ -1017,7 +1081,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 94246,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-ea96f15b",
@@ -1033,7 +1098,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 40492,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-c869d9af",
@@ -1049,7 +1115,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 64462,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-cde8cbdd",
@@ -1065,7 +1132,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 59300,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-5d5da445",
@@ -1081,7 +1149,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 58494,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-8c6eb356",
@@ -1097,7 +1166,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 41286,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-dcbc1f1c",
@@ -1113,7 +1183,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 127860,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-aca8686e",
@@ -1129,7 +1200,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 121008,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-f108bd7b",
@@ -1145,7 +1217,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 41978,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-379254c2",
@@ -1161,7 +1234,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 151258,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-39adf1fa",
@@ -1177,7 +1251,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 101952,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-0c01ddf6",
@@ -1192,7 +1267,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 110944
+      "bytes": 110944,
+      "owner": "Troy"
     },
     {
       "id": "p-dce8afc1",
@@ -1207,7 +1283,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 112988
+      "bytes": 112988,
+      "owner": "Troy"
     },
     {
       "id": "p-6e5b5512",
@@ -1222,7 +1299,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 94744
+      "bytes": 94744,
+      "owner": "Troy"
     },
     {
       "id": "p-86c83bf0",
@@ -1237,7 +1315,8 @@
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 45004
+      "bytes": 45004,
+      "owner": "Stewart"
     },
     {
       "id": "p-0fd9b54e",
@@ -1252,7 +1331,8 @@
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 65356
+      "bytes": 65356,
+      "owner": "Stewart"
     },
     {
       "id": "p-8ffc62e6",
@@ -1262,12 +1342,13 @@
       "epoch": 1784478743,
       "triggerEpoch": 1784478743,
       "phase": "water",
-      "lat": 47.20207,
-      "lon": -122.72713,
+      "lat": 47.19505,
+      "lon": -122.70411,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 41290
+      "bytes": 41290,
+      "owner": "Stewart"
     },
     {
       "id": "p-7592fdfd",
@@ -1282,7 +1363,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 44356
+      "bytes": 44356,
+      "owner": "Thomas"
     },
     {
       "id": "p-58f4a745",
@@ -1297,7 +1379,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 38932
+      "bytes": 38932,
+      "owner": "Thomas"
     },
     {
       "id": "p-3184bbcf",
@@ -1307,12 +1390,13 @@
       "epoch": 1784485910,
       "triggerEpoch": 1784485910,
       "phase": "water",
-      "lat": 47.20308,
-      "lon": -122.63495,
+      "lat": 47.21886,
+      "lon": -122.60203,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 172526
+      "bytes": 172526,
+      "owner": "Stewart"
     },
     {
       "id": "p-b2d3d6d3",
@@ -1327,7 +1411,8 @@
       "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 62904
+      "bytes": 62904,
+      "owner": "Thomas"
     },
     {
       "id": "p-dfb0d238",
@@ -1342,7 +1427,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 62914
+      "bytes": 62914,
+      "owner": "Thomas"
     },
     {
       "id": "p-91a227d1",
@@ -1352,12 +1438,13 @@
       "epoch": 1784490526,
       "triggerEpoch": 1784490526,
       "phase": "water",
-      "lat": 47.22939,
-      "lon": -122.57825,
+      "lat": 47.24795,
+      "lon": -122.55267,
       "locSource": "track",
       "width": 813,
       "height": 1080,
-      "bytes": 97020
+      "bytes": 97020,
+      "owner": "Stewart"
     },
     {
       "id": "p-3b8f48a0",
@@ -1367,12 +1454,13 @@
       "epoch": 1784490828,
       "triggerEpoch": 1784490828,
       "phase": "water",
-      "lat": 47.22935,
-      "lon": -122.57274,
+      "lat": 47.24795,
+      "lon": -122.55265,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 57580
+      "bytes": 57580,
+      "owner": "Stewart"
     },
     {
       "id": "p-5d7e99b8",
@@ -1382,12 +1470,13 @@
       "epoch": 1784491015,
       "triggerEpoch": 1784491015,
       "phase": "water",
-      "lat": 47.22984,
-      "lon": -122.56953,
+      "lat": 47.24796,
+      "lon": -122.55276,
       "locSource": "track",
       "width": 813,
       "height": 1080,
-      "bytes": 200328
+      "bytes": 200328,
+      "owner": "Stewart"
     },
     {
       "id": "p-cd4e8870",
@@ -1397,12 +1486,13 @@
       "epoch": 1784491052,
       "triggerEpoch": 1784491052,
       "phase": "water",
-      "lat": 47.22999,
-      "lon": -122.56907,
+      "lat": 47.24795,
+      "lon": -122.55314,
       "locSource": "track",
       "width": 813,
       "height": 1080,
-      "bytes": 102246
+      "bytes": 102246,
+      "owner": "Stewart"
     },
     {
       "id": "p-13f2ddbb",
@@ -1412,12 +1502,13 @@
       "epoch": 1784491220,
       "triggerEpoch": 1784491220,
       "phase": "water",
-      "lat": 47.23159,
-      "lon": -122.56936,
+      "lat": 47.24781,
+      "lon": -122.55482,
       "locSource": "track",
       "width": 813,
       "height": 1080,
-      "bytes": 96474
+      "bytes": 96474,
+      "owner": "Stewart"
     },
     {
       "id": "p-d0256200",
@@ -1427,12 +1518,13 @@
       "epoch": 1784491449,
       "triggerEpoch": 1784491449,
       "phase": "water",
-      "lat": 47.23337,
-      "lon": -122.5671,
+      "lat": 47.24867,
+      "lon": -122.55601,
       "locSource": "track",
       "width": 813,
       "height": 1080,
-      "bytes": 96052
+      "bytes": 96052,
+      "owner": "Stewart"
     },
     {
       "id": "p-02e37d00",
@@ -1442,12 +1534,13 @@
       "epoch": 1784492077,
       "triggerEpoch": 1784492077,
       "phase": "water",
-      "lat": 47.24843,
-      "lon": -122.56567,
+      "lat": 47.2662,
+      "lon": -122.55491,
       "locSource": "track",
       "width": 1080,
       "height": 1080,
-      "bytes": 146276
+      "bytes": 146276,
+      "owner": "Stewart"
     },
     {
       "id": "p-3708259d",
@@ -1462,7 +1555,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 105500
+      "bytes": 105500,
+      "owner": "Thomas"
     },
     {
       "id": "p-50c6a92c",
@@ -1477,7 +1571,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 111668
+      "bytes": 111668,
+      "owner": "Thomas"
     },
     {
       "id": "p-3f8f0945",
@@ -1487,12 +1582,13 @@
       "epoch": 1784499737,
       "triggerEpoch": 1784499737,
       "phase": "water",
-      "lat": 47.33494,
-      "lon": -122.58775,
+      "lat": 47.33429,
+      "lon": -122.58863,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 149498
+      "bytes": 149498,
+      "owner": "Stewart"
     },
     {
       "id": "p-dd2fcccf",
@@ -1502,12 +1598,13 @@
       "epoch": 1784499795,
       "triggerEpoch": 1784499795,
       "phase": "water",
-      "lat": 47.33449,
-      "lon": -122.5881,
+      "lat": 47.33429,
+      "lon": -122.58863,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 184386
+      "bytes": 184386,
+      "owner": "Stewart"
     },
     {
       "id": "p-fccf172e",
@@ -1523,7 +1620,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 139136,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Troy"
     },
     {
       "id": "p-711432df",
@@ -1539,7 +1637,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 142848,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Troy"
     },
     {
       "id": "p-d544da98",
@@ -1555,7 +1654,8 @@
       "width": 492,
       "height": 1080,
       "bytes": 70028,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-5760f402",
@@ -1571,7 +1671,8 @@
       "width": 492,
       "height": 1080,
       "bytes": 62108,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-54401477",
@@ -1587,7 +1688,8 @@
       "width": 492,
       "height": 1080,
       "bytes": 59430,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-4344a23c",
@@ -1603,7 +1705,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 133024,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-941f6374",
@@ -1619,7 +1722,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 123344,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-fbaa2b66",
@@ -1635,7 +1739,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 178376,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-32254b0c",
@@ -1651,7 +1756,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 124676,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-f2bef18c",
@@ -1667,7 +1773,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 157128,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-cf84ff94",
@@ -1683,7 +1790,8 @@
       "width": 1080,
       "height": 499,
       "bytes": 169630,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-30bed2b1",
@@ -1699,7 +1807,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 105710,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-73627ffe",
@@ -1715,7 +1824,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 160078,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-84a47892",
@@ -1725,12 +1835,13 @@
       "epoch": 1784565566,
       "triggerEpoch": 1784565566,
       "phase": "water",
-      "lat": 47.33424,
-      "lon": -122.58839,
+      "lat": 47.33421,
+      "lon": -122.58847,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 75754
+      "bytes": 75754,
+      "owner": "Stewart"
     },
     {
       "id": "p-630fdc7d",
@@ -1740,12 +1851,13 @@
       "epoch": 1784566507,
       "triggerEpoch": 1784566507,
       "phase": "water",
-      "lat": 47.33373,
-      "lon": -122.58183,
+      "lat": 47.3341,
+      "lon": -122.58245,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 45688
+      "bytes": 45688,
+      "owner": "Stewart"
     },
     {
       "id": "p-55e03e47",
@@ -1755,12 +1867,13 @@
       "epoch": 1784572662,
       "triggerEpoch": 1784572662,
       "phase": "water",
-      "lat": 47.37974,
-      "lon": -122.54576,
-      "locSource": "exif",
+      "lat": 47.39029,
+      "lon": -122.52736,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 122544
+      "bytes": 122544,
+      "owner": "Thomas"
     },
     {
       "id": "p-30ca38d2",
@@ -1775,7 +1888,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 94548
+      "bytes": 94548,
+      "owner": "Troy"
     },
     {
       "id": "p-c48dbc3c",
@@ -1790,7 +1904,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 25540
+      "bytes": 25540,
+      "owner": "Troy"
     },
     {
       "id": "p-b1e97401",
@@ -1805,7 +1920,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 93638
+      "bytes": 93638,
+      "owner": "Troy"
     },
     {
       "id": "p-1d6cc3ee",
@@ -1820,7 +1936,8 @@
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 38224
+      "bytes": 38224,
+      "owner": "Troy"
     },
     {
       "id": "p-bded8d80",
@@ -1836,7 +1953,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 196358,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-05888dbd",
@@ -1852,7 +1970,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 100964,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Thomas"
     },
     {
       "id": "p-53a8f8f9",
@@ -1868,7 +1987,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 133900,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-a11a550a",
@@ -1884,7 +2004,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 35318,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-63c9913c",
@@ -1900,7 +2021,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 84250,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-15b90171",
@@ -1916,7 +2038,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 58340,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-30e3505f",
@@ -1932,7 +2055,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 154932,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-8568f5b7",
@@ -1948,7 +2072,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 210896,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-69ac79c3",
@@ -1964,7 +2089,8 @@
       "width": 810,
       "height": 1080,
       "bytes": 195606,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-d125e761",
@@ -1980,7 +2106,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 57646,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-26f76857",
@@ -1996,7 +2123,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 78198,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-5ca38a8b",
@@ -2012,7 +2140,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 55516,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-8b061d1b",
@@ -2028,7 +2157,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 86662,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-38084a88",
@@ -2044,7 +2174,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 100394,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-4abe2c69",
@@ -2060,7 +2191,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 53792,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Stewart"
     },
     {
       "id": "p-a73f3f2d",
@@ -2076,7 +2208,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 22446,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-5d53a41c",
@@ -2092,7 +2225,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 14514,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-2fee9a32",
@@ -2108,7 +2242,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 15730,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-e9b3dd49",
@@ -2124,7 +2259,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 162638,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-a16396bc",
@@ -2140,7 +2276,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 169258,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-29e7111d",
@@ -2156,7 +2293,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 194748,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-04ae0139",
@@ -2166,12 +2304,13 @@
       "epoch": 1784660223,
       "triggerEpoch": 1784660223,
       "phase": "water",
-      "lat": 47.58327,
-      "lon": -122.48482,
-      "locSource": "exif",
+      "lat": 47.57795,
+      "lon": -122.47942,
+      "locSource": "track-exif-repaired",
       "width": 1080,
       "height": 813,
-      "bytes": 61148
+      "bytes": 61148,
+      "owner": "Thomas"
     },
     {
       "id": "p-834dbf99",
@@ -2181,12 +2320,13 @@
       "epoch": 1784661677,
       "triggerEpoch": 1784661677,
       "phase": "water",
-      "lat": 47.57794,
-      "lon": -122.47936,
-      "locSource": "exif",
+      "lat": 47.58752,
+      "lon": -122.46667,
+      "locSource": "track-exif-repaired",
       "width": 1080,
       "height": 810,
-      "bytes": 29484
+      "bytes": 29484,
+      "owner": "Stewart"
     },
     {
       "id": "p-d83cbf80",
@@ -2196,12 +2336,13 @@
       "epoch": 1784661693,
       "triggerEpoch": 1784661693,
       "phase": "water",
-      "lat": 47.58763,
-      "lon": -122.46622,
+      "lat": 47.58751,
+      "lon": -122.46662,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 88472
+      "bytes": 88472,
+      "owner": "Stewart"
     },
     {
       "id": "p-7fc80cad",
@@ -2216,7 +2357,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 16826
+      "bytes": 16826,
+      "owner": "Thomas"
     },
     {
       "id": "p-60de096d",
@@ -2231,7 +2373,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 41322
+      "bytes": 41322,
+      "owner": "Thomas"
     },
     {
       "id": "p-e349e0fd",
@@ -2246,7 +2389,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 32386
+      "bytes": 32386,
+      "owner": "Thomas"
     },
     {
       "id": "p-190e7642",
@@ -2261,7 +2405,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 60940
+      "bytes": 60940,
+      "owner": "Thomas"
     },
     {
       "id": "p-2dce4e05",
@@ -2276,7 +2421,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 99210
+      "bytes": 99210,
+      "owner": "Thomas"
     },
     {
       "id": "p-e838e051",
@@ -2291,7 +2437,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 69942
+      "bytes": 69942,
+      "owner": "Thomas"
     },
     {
       "id": "p-59be644f",
@@ -2306,7 +2453,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 66516
+      "bytes": 66516,
+      "owner": "Thomas"
     },
     {
       "id": "p-2de42711",
@@ -2322,7 +2470,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 65962,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-0de56e19",
@@ -2338,7 +2487,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 297526,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-ef6244d2",
@@ -2354,7 +2504,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 138906,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-7e4ccd70",
@@ -2370,7 +2521,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 174152,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Stewart"
     },
     {
       "id": "p-d37ea754",
@@ -2386,7 +2538,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 96672,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-7415d857",
@@ -2402,7 +2555,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 127778,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-34d57a1e",
@@ -2417,7 +2571,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 99898
+      "bytes": 99898,
+      "owner": "Thomas"
     },
     {
       "id": "p-762fd447",
@@ -2432,7 +2587,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 104614
+      "bytes": 104614,
+      "owner": "Thomas"
     },
     {
       "id": "p-9a210fdd",
@@ -2447,7 +2603,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 91064
+      "bytes": 91064,
+      "owner": "Thomas"
     },
     {
       "id": "p-002cc646",
@@ -2462,7 +2619,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 76174
+      "bytes": 76174,
+      "owner": "Thomas"
     },
     {
       "id": "p-2871bb5a",
@@ -2472,12 +2630,13 @@
       "epoch": 1784752248,
       "triggerEpoch": 1784752248,
       "phase": "water",
-      "lat": 47.91426,
-      "lon": -122.55152,
-      "locSource": "exif",
+      "lat": 47.92184,
+      "lon": -122.53766,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 75300
+      "bytes": 75300,
+      "owner": "Thomas"
     },
     {
       "id": "p-b3a9ab4b",
@@ -2492,7 +2651,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 65998
+      "bytes": 65998,
+      "owner": "Thomas"
     },
     {
       "id": "p-50044658",
@@ -2502,12 +2662,13 @@
       "epoch": 1784757447,
       "triggerEpoch": 1784757447,
       "phase": "water",
-      "lat": 47.94366,
-      "lon": -122.61826,
+      "lat": 47.94403,
+      "lon": -122.62048,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 56018
+      "bytes": 56018,
+      "owner": "Stewart"
     },
     {
       "id": "p-f4518174",
@@ -2517,12 +2678,13 @@
       "epoch": 1784760704,
       "triggerEpoch": 1784760704,
       "phase": "water",
-      "lat": 47.9358,
-      "lon": -122.68411,
-      "locSource": "exif",
+      "lat": 47.93773,
+      "lon": -122.66513,
+      "locSource": "track-exif-repaired",
       "width": 813,
       "height": 1080,
-      "bytes": 45194
+      "bytes": 45194,
+      "owner": "Thomas"
     },
     {
       "id": "p-28784686",
@@ -2537,7 +2699,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 33854
+      "bytes": 33854,
+      "owner": "Thomas"
     },
     {
       "id": "p-6a98f5b4",
@@ -2552,7 +2715,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 38132
+      "bytes": 38132,
+      "owner": "Thomas"
     },
     {
       "id": "p-5b6c5cb3",
@@ -2562,12 +2726,13 @@
       "epoch": 1784762054,
       "triggerEpoch": 1784762054,
       "phase": "water",
-      "lat": 47.9292,
-      "lon": -122.6775,
+      "lat": 47.92495,
+      "lon": -122.68109,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 142178
+      "bytes": 142178,
+      "owner": "Stewart"
     },
     {
       "id": "p-1421161e",
@@ -2577,12 +2742,13 @@
       "epoch": 1784763358,
       "triggerEpoch": 1784763358,
       "phase": "water",
-      "lat": 47.92494,
-      "lon": -122.68106,
+      "lat": 47.92486,
+      "lon": -122.68143,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 139856
+      "bytes": 139856,
+      "owner": "Stewart"
     },
     {
       "id": "p-9bb24315",
@@ -2598,7 +2764,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 217942,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-2002989f",
@@ -2614,7 +2781,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 190672,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Thomas"
     },
     {
       "id": "p-40b60a51",
@@ -2630,7 +2798,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 84022,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-3090fad4",
@@ -2646,7 +2815,8 @@
       "width": 813,
       "height": 1080,
       "bytes": 52182,
-      "cat": "other"
+      "cat": "other",
+      "owner": "Thomas"
     },
     {
       "id": "p-032ac8cb",
@@ -2662,7 +2832,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 158092,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-7fe891ad",
@@ -2678,7 +2849,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 219666,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-421d604d",
@@ -2694,7 +2866,8 @@
       "width": 1080,
       "height": 813,
       "bytes": 213118,
-      "cat": "camp"
+      "cat": "camp",
+      "owner": "Thomas"
     },
     {
       "id": "p-c5f37205",
@@ -2704,12 +2877,13 @@
       "epoch": 1784817592,
       "triggerEpoch": 1784817592,
       "phase": "water",
-      "lat": 47.92483,
-      "lon": -122.68087,
+      "lat": 47.92479,
+      "lon": -122.68083,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 92186
+      "bytes": 92186,
+      "owner": "Stewart"
     },
     {
       "id": "p-3f231881",
@@ -2719,12 +2893,13 @@
       "epoch": 1784817600,
       "triggerEpoch": 1784817600,
       "phase": "water",
-      "lat": 47.92483,
-      "lon": -122.68087,
+      "lat": 47.9248,
+      "lon": -122.68083,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 65410
+      "bytes": 65410,
+      "owner": "Stewart"
     },
     {
       "id": "p-bd709a77",
@@ -2734,12 +2909,13 @@
       "epoch": 1784822535,
       "triggerEpoch": 1784822535,
       "phase": "water",
-      "lat": 47.98548,
-      "lon": -122.68432,
+      "lat": 47.98527,
+      "lon": -122.68642,
       "locSource": "track",
       "width": 1080,
       "height": 810,
-      "bytes": 59904
+      "bytes": 59904,
+      "owner": "Stewart"
     },
     {
       "id": "p-20d068f8",
@@ -2749,12 +2925,13 @@
       "epoch": 1784828074,
       "triggerEpoch": 1784828074,
       "phase": "water",
-      "lat": 48.07581,
-      "lon": -122.75787,
+      "lat": 48.07764,
+      "lon": -122.75748,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 77092
+      "bytes": 77092,
+      "owner": "Thomas"
     },
     {
       "id": "p-d6e673af",
@@ -2764,12 +2941,13 @@
       "epoch": 1784828087,
       "triggerEpoch": 1784828087,
       "phase": "water",
-      "lat": 48.07607,
-      "lon": -122.758,
+      "lat": 48.07792,
+      "lon": -122.75752,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 88900
+      "bytes": 88900,
+      "owner": "Thomas"
     },
     {
       "id": "p-73542f33",
@@ -2779,12 +2957,13 @@
       "epoch": 1784828218,
       "triggerEpoch": 1784828218,
       "phase": "water",
-      "lat": 48.07851,
-      "lon": -122.75923,
+      "lat": 48.0805,
+      "lon": -122.75839,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 91894
+      "bytes": 91894,
+      "owner": "Thomas"
     },
     {
       "id": "p-86a36abf",
@@ -2794,12 +2973,13 @@
       "epoch": 1784828242,
       "triggerEpoch": 1784828242,
       "phase": "water",
-      "lat": 48.07893,
-      "lon": -122.7595,
+      "lat": 48.08096,
+      "lon": -122.75862,
       "locSource": "track",
       "width": 1080,
       "height": 608,
-      "bytes": 69164
+      "bytes": 69164,
+      "owner": "Thomas"
     },
     {
       "id": "p-f7813503",
@@ -2814,7 +2994,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 31910
+      "bytes": 31910,
+      "owner": "Thomas"
     },
     {
       "id": "p-3e759c74",
@@ -2829,7 +3010,8 @@
       "locSource": "exif",
       "width": 813,
       "height": 1080,
-      "bytes": 52594
+      "bytes": 52594,
+      "owner": "Thomas"
     },
     {
       "id": "p-a5ddc636",
@@ -2844,7 +3026,8 @@
       "locSource": "exif",
       "width": 1080,
       "height": 813,
-      "bytes": 49024
+      "bytes": 49024,
+      "owner": "Thomas"
     },
     {
       "id": "p-6ea3f166",
@@ -2854,12 +3037,13 @@
       "epoch": 1784830202,
       "triggerEpoch": 1784830202,
       "phase": "water",
-      "lat": 48.104,
-      "lon": -122.7788,
+      "lat": 48.10396,
+      "lon": -122.77868,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 72420
+      "bytes": 72420,
+      "owner": "Stewart"
     },
     {
       "id": "p-b76e8dd6",
@@ -2869,12 +3053,13 @@
       "epoch": 1784830251,
       "triggerEpoch": 1784830251,
       "phase": "water",
-      "lat": 48.10444,
-      "lon": -122.77918,
+      "lat": 48.10433,
+      "lon": -122.7791,
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 129732
+      "bytes": 129732,
+      "owner": "Stewart"
     },
     {
       "id": "p-b3a3c3d2",
@@ -2889,7 +3074,8 @@
       "locSource": "exif",
       "width": 810,
       "height": 1080,
-      "bytes": 77808
+      "bytes": 77808,
+      "owner": "Stewart"
     },
     {
       "id": "p-6e8e19d8",
@@ -2904,7 +3090,8 @@
       "locSource": "exif",
       "width": 810,
       "height": 1080,
-      "bytes": 86580
+      "bytes": 86580,
+      "owner": "Stewart"
     },
     {
       "id": "p-0697d816",
@@ -2919,7 +3106,8 @@
       "locSource": "exif",
       "width": 810,
       "height": 1080,
-      "bytes": 91540
+      "bytes": 91540,
+      "owner": "Stewart"
     },
     {
       "id": "p-7a819fa5",
@@ -2934,7 +3122,8 @@
       "locSource": "exif",
       "width": 810,
       "height": 1080,
-      "bytes": 87654
+      "bytes": 87654,
+      "owner": "Stewart"
     },
     {
       "id": "p-b402ceb2",
@@ -2949,7 +3138,8 @@
       "locSource": "track",
       "width": 810,
       "height": 1080,
-      "bytes": 200324
+      "bytes": 200324,
+      "owner": "Stewart"
     },
     {
       "id": "p-71535dfe",
@@ -2965,7 +3155,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 43200,
-      "cat": "gear"
+      "cat": "gear",
+      "owner": "Stewart"
     },
     {
       "id": "p-a35a3a7c",
@@ -2981,7 +3172,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 44806,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-b7335cac",
@@ -2997,7 +3189,8 @@
       "width": 976,
       "height": 1080,
       "bytes": 141122,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-59961fb7",
@@ -3013,7 +3206,8 @@
       "width": 994,
       "height": 1080,
       "bytes": 57366,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Stewart"
     },
     {
       "id": "p-1082b745",
@@ -3029,7 +3223,8 @@
       "width": 1080,
       "height": 810,
       "bytes": 69312,
-      "cat": "participants"
+      "cat": "participants",
+      "owner": "Thomas"
     }
   ]
 }

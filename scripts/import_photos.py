@@ -22,8 +22,12 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-ALBUM_URL = "https://photos.app.goo.gl/b2343fnF8nRCtzWV6"
+ALBUM_URLS = [
+    "https://photos.app.goo.gl/b2343fnF8nRCtzWV6",
+    "https://photos.app.goo.gl/SqfbQgb8KcraLHsu5",
+]
 OUT_META_PATH = ROOT / "data" / "photos.json"
+CATEGORIES_PATH = ROOT / "data" / "photo_categories.json"
 OUT_PHOTOS_DIR = ROOT / "public" / "photos"
 CATALOG_PATH = ROOT / "public" / "data" / "catalog.json"
 
@@ -47,6 +51,41 @@ def gps_dms_to_deg(vals, ref):
     if ref in ("S", "W"):
         d = -d
     return d
+
+
+def compute_perceptual_hash(im):
+    """Return a 128-bit (horizontal dHash, vertical dHash) tuple for robust duplicate detection."""
+    gray_h = im.convert("L").resize((9, 8), Image.Resampling.BILINEAR)
+    px_h = list(gray_h.getdata())
+    h_bits = 0
+    for y in range(8):
+        row = y * 9
+        for x in range(8):
+            h_bits = (h_bits << 1) | (1 if px_h[row + x] > px_h[row + x + 1] else 0)
+
+    gray_v = im.convert("L").resize((8, 9), Image.Resampling.BILINEAR)
+    px_v = list(gray_v.getdata())
+    v_bits = 0
+    for y in range(8):
+        for x in range(8):
+            v_bits = (v_bits << 1) | (1 if px_v[y * 8 + x] > px_v[(y + 1) * 8 + x] else 0)
+    return (h_bits, v_bits)
+
+
+def phash_distance(h1, h2):
+    return (h1[0] ^ h2[0]).bit_count() + (h1[1] ^ h2[1]).bit_count()
+
+
+def apply_saved_categories(photos_out):
+    if not CATEGORIES_PATH.is_file():
+        return
+    cats = json.loads(CATEGORIES_PATH.read_text(encoding="utf-8"))
+    for p in photos_out:
+        cat = cats.get(p["id"])
+        if cat in ("participants", "gear", "camp", "other"):
+            p["cat"] = cat
+        elif "cat" in p and p["id"] not in cats:
+            del p["cat"]
 
 
 def load_decoded_day_tracks():
@@ -206,11 +245,33 @@ def sanitize_underway_exif_outliers(photos_out, days_by_id):
                 f"({old_lat:.5f}, {old_lon:.5f}) was {d_time:.0f}m from tracks / {d_route:.0f}m from route "
                 f"-> snapped to ({p['lat']:.5f}, {p['lon']:.5f})"
             )
+
+    # Also check camp/launch photos with wildly off-stop EXIF GPS (> 4.5 km from camp/launch harbor)
+    for p in photos_out:
+        if p.get("phase") not in ("camp", "launch") or p.get("locSource") != "exif":
+            continue
+        day_info = days_by_id.get(p["dayId"])
+        if not day_info:
+            continue
+        stop = day_info["fromStop"] if p["phase"] == "launch" else day_info["toStop"]
+        if not stop:
+            continue
+        d_stop = haversine_m(p["lat"], p["lon"], stop["lat"], stop["lon"])
+        if d_stop > 4500.0:
+            old_lat, old_lon = p["lat"], p["lon"]
+            p["lat"], p["lon"] = round(stop["lat"], 5), round(stop["lon"], 5)
+            p["locSource"] = "stop-exif-repaired"
+            repaired += 1
+            print(
+                f"  [Camp EXIF outlier repaired] {p['file']}: "
+                f"({old_lat:.5f}, {old_lon:.5f}) was {d_stop:.0f}m from {stop['shortName']} "
+                f"-> snapped to ({p['lat']:.5f}, {p['lon']:.5f})"
+            )
     return repaired
 
 
-def fetch_album_items():
-    req = urllib.request.Request(ALBUM_URL, headers={"User-Agent": USER_AGENT})
+def fetch_album_items(album_url):
+    req = urllib.request.Request(album_url, headers={"User-Agent": USER_AGENT})
     html = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", errors="replace")
     blocks = re.findall(
         r"AF_initDataCallback\(\{key:\s*'([^']+)',\s*hash:\s*'[^']+',\s*data:(\[.*?\])\s*,\s*sideChannel:",
@@ -222,7 +283,7 @@ def fetch_album_items():
             data = json.loads(body)
             if len(data) > 1 and isinstance(data[1], list):
                 return data[1]
-    raise RuntimeError("Could not locate photo list in shared Google Photos album HTML.")
+    raise RuntimeError(f"Could not locate photo list in shared Google Photos album HTML: {album_url}")
 
 
 def process_one(idx, item):
@@ -231,8 +292,16 @@ def process_one(idx, item):
     album_ts = int(round(item[2] / 1000.0))
     # Download original (=d) so we can read true EXIF GPS & orientation cleanly
     req = urllib.request.Request(base_url + "=d", headers={"User-Agent": USER_AGENT})
-    raw = urllib.request.urlopen(req, timeout=30).read()
-    im = Image.open(io.BytesIO(raw))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            if ctype.startswith("video/"):
+                return {"skipped": "video", "epoch": album_ts, "albumKey": photo_key}
+            raw = resp.read()
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+    except Exception as exc:
+        return {"skipped": f"unreadable ({type(exc).__name__})", "epoch": album_ts, "albumKey": photo_key}
 
     exif = im.getexif()
     gps_lat = None
@@ -256,6 +325,7 @@ def process_one(idx, item):
     im = ImageOps.exif_transpose(im).convert("RGB")
     im.thumbnail((MAX_EDGE_PX, MAX_EDGE_PX), Image.Resampling.LANCZOS)
     w, h = im.size
+    phash = compute_perceptual_hash(im)
 
     buf = io.BytesIO()
     im.save(buf, format="WEBP", quality=WEBP_QUALITY, method=5)
@@ -266,13 +336,14 @@ def process_one(idx, item):
     day_id = dt_pdt.strftime("%Y-%m-%d")
     time_slug = dt_pdt.strftime("%H%M%S")
     filename = f"{day_id}_{time_slug}_{digest}.webp"
-    (OUT_PHOTOS_DIR / filename).write_bytes(webp_bytes)
 
     return {
         "idx": idx,
         "id": f"p-{digest}",
         "albumKey": photo_key,
         "file": filename,
+        "webpBytes": webp_bytes,
+        "phash": phash,
         "bytes": len(webp_bytes),
         "width": w,
         "height": h,
@@ -284,12 +355,70 @@ def process_one(idx, item):
     }
 
 
+def build_photo_record(r, days_by_id):
+    day_info = days_by_id.get(r["dayId"])
+    if not day_info:
+        return None
+    day_meta = day_info["meta"]
+    epoch = r["epoch"]
+
+    if epoch < day_meta["startEpoch"]:
+        phase = "launch"
+        trigger_epoch = day_meta["startEpoch"]
+        fallback_stop = day_info["fromStop"]
+    elif epoch > day_meta["endEpoch"]:
+        phase = "camp"
+        trigger_epoch = day_meta["endEpoch"]
+        fallback_stop = day_info["toStop"]
+    else:
+        phase = "water"
+        trigger_epoch = epoch
+        fallback_stop = None
+
+    track_pos = resolve_fleet_track_pos(day_info, trigger_epoch)
+    if r["exifLat"] is not None and r["exifLon"] is not None:
+        lat, lon = r["exifLat"], r["exifLon"]
+        loc_source = "exif"
+    elif phase == "water" and track_pos:
+        lat, lon = track_pos
+        loc_source = "track"
+    elif fallback_stop:
+        lat, lon = round(fallback_stop["lat"], 5), round(fallback_stop["lon"], 5)
+        loc_source = "stop"
+    elif track_pos:
+        lat, lon = track_pos
+        loc_source = "track"
+    else:
+        return None
+
+    return {
+        "id": r["id"],
+        "file": r["file"],
+        "dayId": r["dayId"],
+        "dayNumber": day_meta["dayNumber"],
+        "epoch": epoch,
+        "triggerEpoch": trigger_epoch,
+        "phase": phase,
+        "lat": lat,
+        "lon": lon,
+        "locSource": loc_source,
+        "width": r["width"],
+        "height": r["height"],
+        "bytes": r["bytes"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--recompute",
         action="store_true",
-        help="Re-run EXIF-vs-GPX outlier sanitization against existing data/photos.json without re-downloading images.",
+        help="Re-run EXIF-vs-GPX outlier sanitization and category sync on existing data/photos.json.",
+    )
+    parser.add_argument(
+        "--merge-album",
+        default=None,
+        help="Incrementally download, deduplicate, and merge a new shared Google Photos album URL into existing data/photos.json.",
     )
     args = parser.parse_args()
 
@@ -299,103 +428,123 @@ def main():
         payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
         photos_out = payload.get("photos", [])
         repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
+        apply_saved_categories(photos_out)
+        photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
         OUT_META_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Recomputed {len(photos_out)} photos in {OUT_META_PATH.relative_to(ROOT)} ({repaired} EXIF outliers repaired).")
         return 0
 
-    items = fetch_album_items()
-    print(f"Found {len(items)} photos in shared album. Downloading & converting to {MAX_EDGE_PX}px WebP...")
-
     OUT_PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
-    for old in OUT_PHOTOS_DIR.glob("*.webp"):
-        old.unlink()
+    photos_out = []
+    existing_hashes = []  # list of (photo_dict, phash)
+    source_albums = list(ALBUM_URLS)
 
+    if args.merge_album:
+        if OUT_META_PATH.is_file():
+            old_payload = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
+            photos_out = list(old_payload.get("photos", []))
+            old_albums = old_payload.get("sourceAlbums") or ([old_payload["sourceAlbum"]] if old_payload.get("sourceAlbum") else [])
+            source_albums = list(old_albums)
+            if args.merge_album not in source_albums:
+                source_albums.append(args.merge_album)
+            for p in photos_out:
+                img_path = OUT_PHOTOS_DIR / p["file"]
+                if img_path.is_file():
+                    with Image.open(img_path) as im:
+                        existing_hashes.append((p, compute_perceptual_hash(im)))
+        target_albums = [args.merge_album]
+        print(f"Loaded {len(photos_out)} existing photos for perceptual deduplication.")
+    else:
+        for old in OUT_PHOTOS_DIR.glob("*.webp"):
+            old.unlink()
+        target_albums = list(ALBUM_URLS)
+
+    all_items = []
+    for url in target_albums:
+        items = fetch_album_items(url)
+        print(f"Fetched {len(items)} items from {url}")
+        all_items.extend(items)
+
+    print(f"Downloading & processing {len(all_items)} items into {MAX_EDGE_PX}px WebP...")
     results = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futs = [pool.submit(process_one, idx, it) for idx, it in enumerate(items)]
+    skipped_videos = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+        futs = [pool.submit(process_one, idx, it) for idx, it in enumerate(all_items)]
         for fut in concurrent.futures.as_completed(futs):
-            results.append(fut.result())
+            res = fut.result()
+            if res.get("skipped"):
+                skipped_videos += 1
+                continue
+            results.append(res)
 
     results.sort(key=lambda r: (r["epoch"], r["id"]))
+    print(f"Decoded {len(results)} still photos (skipped {skipped_videos} video/unreadable items).")
 
-    exif_gps_count = 0
-    track_interp_count = 0
-    cross_val_diffs_m = []
-    photos_out = []
+    dup_count = 0
+    exif_upgraded = 0
+    out_of_dates = []
+    near_misses = []
+    added_count = 0
 
     for r in results:
-        day_info = days_by_id.get(r["dayId"])
-        if not day_info:
-            continue
-        day_meta = day_info["meta"]
-        epoch = r["epoch"]
-
-        # Classify moment timing relative to active day track span
-        if epoch < day_meta["startEpoch"]:
-            phase = "launch"
-            trigger_epoch = day_meta["startEpoch"]
-            fallback_stop = day_info["fromStop"]
-        elif epoch > day_meta["endEpoch"]:
-            phase = "camp"
-            trigger_epoch = day_meta["endEpoch"]
-            fallback_stop = day_info["toStop"]
-        else:
-            phase = "water"
-            trigger_epoch = epoch
-            fallback_stop = None
-
-        track_pos = resolve_fleet_track_pos(day_info, trigger_epoch)
-        if r["exifLat"] is not None and r["exifLon"] is not None:
-            lat, lon = r["exifLat"], r["exifLon"]
-            loc_source = "exif"
-            exif_gps_count += 1
-            if phase == "water" and track_pos:
-                cross_val_diffs_m.append(haversine_m(lat, lon, track_pos[0], track_pos[1]))
-        elif phase == "water" and track_pos:
-            lat, lon = track_pos
-            loc_source = "track"
-            track_interp_count += 1
-        elif fallback_stop:
-            lat, lon = round(fallback_stop["lat"], 5), round(fallback_stop["lon"], 5)
-            loc_source = "stop"
-            track_interp_count += 1
-        elif track_pos:
-            lat, lon = track_pos
-            loc_source = "track"
-            track_interp_count += 1
-        else:
+        if r["dayId"] not in days_by_id:
+            dt_str = datetime.fromtimestamp(r["epoch"], tz=PDT).strftime("%Y-%m-%d %H:%M:%S PDT")
+            out_of_dates.append((r["file"], dt_str, r["exifLat"], r["exifLon"]))
             continue
 
-        photos_out.append({
-            "id": r["id"],
-            "file": r["file"],
-            "dayId": r["dayId"],
-            "dayNumber": day_meta["dayNumber"],
-            "epoch": epoch,
-            "triggerEpoch": trigger_epoch,
-            "phase": phase,
-            "lat": lat,
-            "lon": lon,
-            "locSource": loc_source,
-            "width": r["width"],
-            "height": r["height"],
-            "bytes": r["bytes"],
-        })
+        # Check exact hash or perceptual similarity against existing + already-accepted photos
+        matched = None
+        best_dist = 999
+        for ep, eh in existing_hashes:
+            if ep["id"] == r["id"]:
+                matched = (ep, 0)
+                best_dist = 0
+                break
+            d = phash_distance(eh, r["phash"])
+            dt = abs(ep["epoch"] - r["epoch"])
+            if d < best_dist:
+                best_dist = d
+            if d <= 10 or (d <= 18 and dt <= 5):
+                matched = (ep, d)
+                break
+            if d <= 22 and dt <= 120:
+                near_misses.append((r["file"], ep["file"], d, dt))
 
+        if matched is not None:
+            ep, d = matched
+            dup_count += 1
+            # Upgrade existing track-interpolated photo if the duplicate carries valid EXIF GPS!
+            if ep.get("locSource") != "exif" and r["exifLat"] is not None and r["exifLon"] is not None:
+                ep["lat"] = r["exifLat"]
+                ep["lon"] = r["exifLon"]
+                ep["locSource"] = "exif"
+                exif_upgraded += 1
+            continue
+
+        rec = build_photo_record(r, days_by_id)
+        if not rec:
+            continue
+        (OUT_PHOTOS_DIR / r["file"]).write_bytes(r["webpBytes"])
+        photos_out.append(rec)
+        existing_hashes.append((rec, r["phash"]))
+        added_count += 1
+
+    photos_out.sort(key=lambda p: (p["epoch"], p["id"]))
     repaired = sanitize_underway_exif_outliers(photos_out, days_by_id)
-    if repaired:
-        print(f"Repaired {repaired} coarse/stale cell-tower EXIF GPS outliers using GPX tracks.")
+    apply_saved_categories(photos_out)
+
+    print(f"\nMerge summary: +{added_count} new unique photos | {dup_count} duplicates skipped ({exif_upgraded} upgraded with EXIF GPS) | {repaired} GPS outliers repaired")
+    if out_of_dates:
+        print(f"Skipped {len(out_of_dates)} outside-voyage-dates photos:")
+        for fn, ts, la, lo in out_of_dates:
+            print(f"  {fn} ({ts}) exif=({la}, {lo})")
+    if near_misses:
+        print(f"Near-miss pairs kept as distinct ({len(near_misses)}):")
+        for f1, f2, d, dt in near_misses[:20]:
+            print(f"  {f1} vs {f2}: phash_dist={d}/128, dt={dt}s")
 
     total_kb = sum(p["bytes"] for p in photos_out) / 1024.0
-    print(f"\nImported {len(photos_out)} WebP photos ({total_kb/1024:.2f} MB total, avg {total_kb/max(1,len(photos_out)):.1f} KB/photo)")
-    print(f"Geotagging: {exif_gps_count} from EXIF GPS, {track_interp_count} interpolated from GPX/stops")
-    if cross_val_diffs_m:
-        cross_val_diffs_m.sort()
-        med = cross_val_diffs_m[len(cross_val_diffs_m) // 2]
-        p90 = cross_val_diffs_m[int(len(cross_val_diffs_m) * 0.9)]
-        print(f"On-water EXIF GPS vs. GPX track cross-validation ({len(cross_val_diffs_m)} photos): median={med:.0f}m, p90={p90:.0f}m, max={max(cross_val_diffs_m):.0f}m")
-
-    # Report per-day breakdown
+    print(f"\nTotal library: {len(photos_out)} WebP photos ({total_kb/1024:.2f} MB total, avg {total_kb/max(1,len(photos_out)):.1f} KB/photo)")
     for day in catalog["days"]:
         d_photos = [p for p in photos_out if p["dayId"] == day["id"]]
         water = sum(1 for p in d_photos if p["phase"] == "water")
@@ -406,7 +555,7 @@ def main():
     OUT_META_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schemaVersion": 1,
-        "sourceAlbum": ALBUM_URL,
+        "sourceAlbums": source_albums,
         "photos": photos_out,
     }
     OUT_META_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

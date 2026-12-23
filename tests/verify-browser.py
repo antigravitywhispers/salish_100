@@ -838,7 +838,7 @@ def run_suite(base_url, shot_dir):
                     });
                 })();
             """)
-            assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] == 84, f"Photo stats invalid: {underway_photo['stats']}"
+            assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] >= 190, f"Photo stats invalid: {underway_photo['stats']}"
             assert underway_photo["visible"] and underway_photo["naturalWidth"] > 0 and underway_photo["toastWidth"] >= 320, f"Underway photo toast failed to render at enlarged size: {underway_photo}"
             assert underway_photo["sample"]["count"] >= 2 and "1 of " in underway_photo["badge"], f"Expected multi-photo bucket badge: {underway_photo}"
             assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 7, f"Day 3 consolidated camera pins check failed: {underway_photo}"
@@ -908,6 +908,7 @@ def run_suite(base_url, shot_dir):
                     done({
                         shown,
                         totalPolaroids: polaroids.length,
+                        categories: [...new Set(polaroids.map(p => p.dataset.category))],
                         minPolaroidWidth: Math.round(Math.min(...polaroids.map(p => p.getBoundingClientRect().width))),
                         poppedCount: document.querySelectorAll('.camp-polaroid.is-popped').length,
                         brokenImgs,
@@ -916,7 +917,8 @@ def run_suite(base_url, shot_dir):
                     });
                 })();
             """)
-            assert camp_card["shown"] and camp_card["totalPolaroids"] >= 7 and camp_card["poppedCount"] == camp_card["totalPolaroids"], f"Blake Island camp Polaroids did not finish popping: {camp_card}"
+            assert camp_card["shown"] and camp_card["totalPolaroids"] == 8 and camp_card["poppedCount"] == camp_card["totalPolaroids"], f"Blake Island camp Polaroids did not finish popping: {camp_card}"
+            assert set(camp_card["categories"]) == {"participants", "gear", "camp", "other"}, f"Blake Island Polaroids should balance all 4 categories: {camp_card['categories']}"
             assert camp_card["brokenImgs"] == 0 and camp_card["overlapsCenter"] == 0 and camp_card["clippedOutside"] == 0 and camp_card["minPolaroidWidth"] >= 150, f"Blake Island camp Polaroid layout/size failed: {camp_card}"
             client.screenshot(shot_dir / "desktop-day5-camp-card.png")
             client.eval("document.querySelector('#day-title-card').click();")

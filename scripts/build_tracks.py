@@ -427,7 +427,7 @@ def encode_photos_payload(source_path):
     raw = json.loads(source_path.read_text(encoding="utf-8"))
     photos_encoded = []
     for p in raw.get("photos", []):
-        photos_encoded.append({
+        entry = {
             "id": p["id"],
             "file": p["file"],
             "dayId": p["dayId"],
@@ -439,7 +439,10 @@ def encode_photos_payload(source_path):
             "lon": round(float(p["lon"]), 5),
             "width": int(p["width"]),
             "height": int(p["height"]),
-        })
+        }
+        if p.get("cat"):
+            entry["cat"] = p["cat"]
+        photos_encoded.append(entry)
     photos_payload = {
         "schemaVersion": 1,
         "photos": photos_encoded,

@@ -5,11 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeDeltaTrack, distanceMeters } from "../public/js/track-codec.js";
 import {
+  CAMP_PHOTO_CATEGORIES,
   FINISH_GRACE_SECONDS,
   PHOTO_BUCKET_GAP_SECONDS,
   PHOTO_BUCKET_MERGE_METERS,
   PHOTO_TRIGGER_RADIUS_METERS,
   buildPhotoTimeline,
+  computeCampPolaroidCapacity,
   computePhotoToastLayout,
   findCrossedPhotoBucket,
   findTriggeredPhotoBucket,
@@ -17,6 +19,7 @@ import {
   markBucketWitnessedByNearbyRiders,
   pickRandomPhotoFromBucket,
   resolvePhotoUrl,
+  selectBalancedCampPhotos,
 } from "../public/js/photo-engine.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -222,7 +225,7 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
   );
 });
 
-// Intent: verify the real compiled Salish 100 photos manifest and all 84 WebP assets on disk cover all 7 voyage days.
+// Intent: verify the real compiled Salish 100 photos manifest and all WebP assets on disk cover all 7 voyage days cleanly.
 test("compiled public/data/photos bundle and public/photos WebP assets are complete and valid", () => {
   const catalog = JSON.parse(
     fs.readFileSync(path.join(ROOT, "public", "data", "catalog.json"), "utf8"),
@@ -232,7 +235,8 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     fs.readFileSync(path.join(ROOT, "public", "data", catalog.photosFile), "utf8"),
   );
   const timeline = buildPhotoTimeline(rawPhotos, catalog.days);
-  assert.equal(timeline.allPhotos.length, 84, `expected 84 trip photos, got ${timeline.allPhotos.length}`);
+  assert.ok(timeline.allPhotos.length >= 190, `expected >=190 trip photos, got ${timeline.allPhotos.length}`);
+  assert.equal(new Set(timeline.allPhotos.map((p) => p.id)).size, timeline.allPhotos.length, "Duplicate photo IDs found");
 
   for (const photo of timeline.allPhotos) {
     const absPath = path.join(ROOT, "public", "photos", photo.file);
@@ -242,15 +246,21 @@ test("compiled public/data/photos bundle and public/photos WebP assets are compl
     assert.ok(photo.lon >= -123.0 && photo.lon <= -122.3, `Photo ${photo.id} lon out of Puget Sound: ${photo.lon}`);
   }
 
-  // Every voyage day must have at least one underway bucket AND at least one camp/launch card photo
+  // Every voyage day must have at least one underway bucket AND classified camp/launch card photos
   for (const day of catalog.days) {
     const underway = timeline.underwayBucketsByDay.get(day.id) ?? [];
     const camp = timeline.campPhotosByDay.get(day.id) ?? [];
     assert.ok(underway.length >= 1, `Day ${day.dayNumber} missing underway photo buckets`);
     assert.ok(camp.length >= 1, `Day ${day.dayNumber} missing camp/launch title card photos`);
+    for (const cp of camp) {
+      assert.ok(
+        CAMP_PHOTO_CATEGORIES.includes(cp.cat),
+        `Camp photo ${cp.id} (${cp.file}) missing valid category: ${cp.cat}`,
+      );
+    }
   }
 
-  // Verify Day 3 underway clusters are cleanly consolidated (<= 7 well-spaced clusters instead of 10)
+  // Verify Day 3 underway clusters are cleanly consolidated (<= 7 well-spaced clusters instead of 10+)
   const day3Buckets = timeline.underwayBucketsByDay.get("2026-07-19") ?? [];
   assert.ok(day3Buckets.length <= 7, `Expected Day 3 underway clusters <=7, got ${day3Buckets.length}`);
 
@@ -384,5 +394,80 @@ test("computePhotoToastLayout dynamically repositions and sizes underway photo t
   assert.notEqual(deskDodged.slot, "top-center");
   for (const ob of desktopObstacles) {
     assert.equal(overlapsRect(deskDodged, ob), false, `desktop dodged toast overlapped ${ob.sel}`);
+  }
+});
+
+// Intent: verify balanced random camp Polaroid sampling draws an even mix across participants, gear, camp, and other.
+test("selectBalancedCampPhotos yields an even mix of all 4 categories in chronological order", () => {
+  assert.equal(computeCampPolaroidCapacity({ mapWidth: 1000, mapHeight: 640, isMobile: false }), 8);
+  assert.equal(computeCampPolaroidCapacity({ mapWidth: 1300, mapHeight: 355, isMobile: false }), 6);
+  assert.equal(computeCampPolaroidCapacity({ mapWidth: 390, mapHeight: 660, isMobile: true }), 8);
+
+  // Skewed Blake Island-style pool: 2 participants, 3 gear, 7 camp, 10 other (22 total) -> pick 8
+  const pool = [];
+  let ep = 1000;
+  const pushMany = (cat, count) => {
+    for (let i = 0; i < count; i += 1) {
+      pool.push({ id: `${cat}-${i}`, cat, epoch: ep });
+      ep += 60;
+    }
+  };
+  pushMany("participants", 2);
+  pushMany("gear", 3);
+  pushMany("camp", 7);
+  pushMany("other", 10);
+
+  let seed = 42;
+  const seededRng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const picked = selectBalancedCampPhotos(pool, 8, seededRng);
+  assert.equal(picked.length, 8);
+  const counts = {};
+  for (const p of picked) counts[p.cat] = (counts[p.cat] || 0) + 1;
+  assert.deepEqual(counts, { participants: 2, gear: 2, camp: 2, other: 2 });
+
+  // Chronological ordering preserved
+  for (let i = 1; i < picked.length; i += 1) {
+    assert.ok(picked[i].epoch >= picked[i - 1].epoch);
+  }
+
+  // When a category runs dry (only 1 gear), remaining slots split evenly among the rest
+  const scarcePool = [
+    { id: "g0", cat: "gear", epoch: 100 },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, cat: "participants", epoch: 200 + i * 60 })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, cat: "camp", epoch: 600 + i * 60 })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `o${i}`, cat: "other", epoch: 1000 + i * 60 })),
+  ];
+  const pickedScarce = selectBalancedCampPhotos(scarcePool, 8, seededRng);
+  assert.equal(pickedScarce.length, 8);
+  const sCounts = {};
+  for (const p of pickedScarce) sCounts[p.cat] = (sCounts[p.cat] || 0) + 1;
+  assert.equal(sCounts.gear, 1);
+  assert.ok(sCounts.participants >= 2 && sCounts.camp >= 2 && sCounts.other >= 2);
+
+  // When total photos <= maxCount, all photos are returned untouched
+  const small = pool.slice(0, 5);
+  assert.equal(selectBalancedCampPhotos(small, 8).length, 5);
+
+  // Burst diversity: avoids picking two shots taken 6 seconds apart even when they are the only photos in a category
+  const crossCatBurstPool = [
+    { id: "g1", cat: "gear", epoch: 5000 },
+    { id: "g2", cat: "gear", epoch: 5006 },
+    { id: "p1", cat: "participants", epoch: 1000 },
+    { id: "p2", cat: "participants", epoch: 1500 },
+    { id: "c1", cat: "camp", epoch: 2000 },
+    { id: "c2", cat: "camp", epoch: 2500 },
+    { id: "c3", cat: "camp", epoch: 3000 },
+    { id: "o1", cat: "other", epoch: 4000 },
+    { id: "o2", cat: "other", epoch: 4500 },
+    { id: "o3", cat: "other", epoch: 6000 },
+  ];
+  const burstPick = selectBalancedCampPhotos(crossCatBurstPool, 8, seededRng);
+  assert.equal(burstPick.length, 8);
+  assert.equal(burstPick.filter((p) => p.cat === "gear").length, 1, "should defer 6s burst sibling when distinct photos exist");
+  for (let i = 1; i < burstPick.length; i += 1) {
+    assert.ok(burstPick[i].epoch - burstPick[i - 1].epoch >= 20, `burst sibling slipped into card: ${JSON.stringify(burstPick)}`);
   }
 });

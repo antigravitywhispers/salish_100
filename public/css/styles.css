@@ -2066,6 +2066,14 @@ button:disabled {
   padding: 0 5px;
   font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1.25;
+}
+
+.photo-toast-caption > span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .photo-toast-badge {
@@ -3588,7 +3596,9 @@ button:disabled {
   }
 
   .photo-toast-caption {
+    gap: 4px;
     margin-top: 5px;
+    padding: 0 3px;
     font-size: 0.68rem;
   }
 

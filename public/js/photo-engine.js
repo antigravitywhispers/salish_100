@@ -15,6 +15,7 @@ export const PHOTO_BUCKET_GAP_SECONDS = 900; // 15-minute underway clustering wi
 export const PHOTO_BUCKET_MERGE_METERS = 900; // Also merge same-day underway photos within 900 m (~0.5 nm)
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
 export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as a sailor comes within 450 m of marker
+export const CAMP_PHOTO_CATEGORIES = Object.freeze(["participants", "gear", "camp", "other"]);
 
 /**
  * Resolve a photo's public relative image URL from its compiled filename.
@@ -73,6 +74,7 @@ export function buildPhotoTimeline(
         epoch: Number(p.epoch),
         triggerEpoch,
         phase: effectivePhase,
+        cat: CAMP_PHOTO_CATEGORIES.includes(p.cat) ? p.cat : null,
         lat: Number(p.lat),
         lon: Number(p.lon),
         width: Number(p.width) || 1080,
@@ -171,6 +173,122 @@ export function buildPhotoTimeline(
     campPhotosByDay,
     dayPhotosById,
   };
+}
+
+function shuffleInPlace(arr, rng = Math.random) {
+  const rand = typeof rng === "function" ? rng : Math.random;
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.min(i, Math.max(0, Math.floor(rand() * (i + 1))));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/**
+ * Determine how many camp Polaroids comfortably fit around the Day Title Card for the
+ * current map viewport without crowding or clipping. Uses 8 on standard desktop (4 left 2x2 +
+ * 4 right 2x2) and tall mobile (4 top + 4 bottom) so all 4 camp categories split evenly (2 each).
+ */
+export function computeCampPolaroidCapacity({
+  mapWidth = 980,
+  mapHeight = 620,
+  isMobile = mapWidth <= 760,
+} = {}) {
+  const H = Number(mapHeight) || 620;
+  if (isMobile) {
+    return H >= 520 ? 8 : 6;
+  }
+  if (H <= 460) {
+    return 6;
+  }
+  return 8;
+}
+
+/**
+ * Select up to `maxCount` camp/launch photos for the Day Title Card Polaroid view,
+ * randomly drawing an even mix across `participants`, `gear`, `camp`, and `other` via
+ * shuffled round-robin dealing whenever there are more photos than space allows.
+ * The returned subset is sorted chronologically so Polaroids pop up in natural time order.
+ */
+export function selectBalancedCampPhotos(campPhotos, maxCount = 8, rng = Math.random) {
+  if (!Array.isArray(campPhotos) || campPhotos.length === 0) return [];
+  const cap = Math.max(1, Math.floor(Number(maxCount) || 8));
+  if (campPhotos.length <= cap) {
+    return [...campPhotos].sort((a, b) => a.epoch - b.epoch || String(a.id).localeCompare(String(b.id)));
+  }
+
+  const byCat = new Map();
+  for (const cat of CAMP_PHOTO_CATEGORIES) byCat.set(cat, []);
+  for (const photo of campPhotos) {
+    const key = CAMP_PHOTO_CATEGORIES.includes(photo?.cat) ? photo.cat : "other";
+    byCat.get(key).push(photo);
+  }
+
+  const activeCats = [];
+  for (const [cat, list] of byCat.entries()) {
+    if (list.length > 0) {
+      shuffleInPlace(list, rng);
+      activeCats.push(cat);
+    }
+  }
+  shuffleInPlace(activeCats, rng);
+
+  const selected = [];
+  const deferredBursts = [];
+  const MIN_BURST_SEP_S = 20;
+
+  // Pass 1: Burst-free balanced round-robin across categories so 2–10s burst siblings
+  // never repeat side-by-side on the Day Title Card when distinct moments exist elsewhere.
+  while (selected.length < cap && activeCats.length > 0) {
+    for (let i = activeCats.length - 1; i >= 0 && selected.length < cap; i -= 1) {
+      const cat = activeCats[i];
+      const bucket = byCat.get(cat);
+      if (bucket.length === 0) {
+        activeCats.splice(i, 1);
+        continue;
+      }
+      let pickIdx = -1;
+      for (let j = bucket.length - 1; j >= 0; j -= 1) {
+        const cand = bucket[j];
+        const tooClose = selected.some((s) => Math.abs(s.epoch - cand.epoch) < MIN_BURST_SEP_S);
+        if (!tooClose) {
+          pickIdx = j;
+          break;
+        }
+      }
+      if (pickIdx >= 0) {
+        selected.push(bucket.splice(pickIdx, 1)[0]);
+        if (bucket.length === 0) activeCats.splice(i, 1);
+      } else {
+        // Only burst siblings remain in this category; defer them unless needed to fill cap
+        deferredBursts.push(...bucket.splice(0, bucket.length));
+        activeCats.splice(i, 1);
+      }
+    }
+  }
+
+  // Pass 2: If fewer than `cap` distinct moments existed overall, top up with farthest-separated bursts
+  while (selected.length < cap && deferredBursts.length > 0) {
+    let bestIdx = 0;
+    let bestSep = -1;
+    for (let j = 0; j < deferredBursts.length; j += 1) {
+      const cand = deferredBursts[j];
+      const minSep = selected.reduce(
+        (acc, s) => Math.min(acc, Math.abs(s.epoch - cand.epoch)),
+        Number.POSITIVE_INFINITY,
+      );
+      if (minSep > bestSep) {
+        bestSep = minSep;
+        bestIdx = j;
+      }
+    }
+    selected.push(deferredBursts.splice(bestIdx, 1)[0]);
+  }
+
+  selected.sort((a, b) => a.epoch - b.epoch || String(a.id).localeCompare(String(b.id)));
+  return selected;
 }
 
 /**
@@ -366,7 +484,7 @@ export function computePhotoToastLayout({
   const ratio = Math.max(0.55, Math.min(2.0, Number(aspectRatio) || 4 / 3));
   const edgePad = isMobile ? 8 : 10;
   const bottomMargin = 20;
-  const chromeH = isMobile ? 34 : 38;
+  const chromeH = isMobile ? 38 : 42;
   const hPad = isMobile ? 12 : 14;
 
   const paddedObstacles = [];

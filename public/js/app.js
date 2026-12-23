@@ -6,11 +6,13 @@
 import { createDataLoader } from "./data-loader.js";
 import { createMapRenderer } from "./map-renderer.js";
 import {
+  computeCampPolaroidCapacity,
   computePhotoToastLayout,
   findTriggeredPhotoBucket,
   findUpcomingPhotoBuckets,
   markBucketWitnessedByNearbyRiders,
   pickRandomPhotoFromBucket,
+  selectBalancedCampPhotos,
 } from "./photo-engine.js";
 import { computeSunDialState, formatDayTitleDate } from "./sun-dial.js";
 import { sampleFleetCurrent } from "./tide-engine.js";
@@ -749,12 +751,13 @@ function showUnderwayPhotoToast(bucket, pick) {
   state.lastAutoPhotoAt = performance.now();
 
   const timeText = formatPacificClock(photo.epoch, true);
+  const shortTimeText = timeText.replace(/\s+[A-Z]{2,4}$/, "");
   if (dom.photoToastImg) {
     dom.photoToastImg.src = photo.url;
     dom.photoToastImg.alt = `Day ${photo.dayNumber} photo at ${timeText}`;
   }
   if (dom.photoToastMeta) {
-    dom.photoToastMeta.textContent = `Day ${photo.dayNumber} · ${timeText}`;
+    dom.photoToastMeta.textContent = `Day ${photo.dayNumber} · ${shortTimeText}`;
   }
   if (dom.photoToastBadge) {
     if (bucketSize > 1) {
@@ -1018,24 +1021,36 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
       : "Click to continue";
   }
 
-  // Pop up camp / pre-launch photos one by one around the Day Title Card
+  // Pop up an evenly balanced random mix of camp / pre-launch photos around the Day Title Card
   clearTitleCardPhotos();
   dismissPhotoToast();
   const campPhotos =
     state.photosEnabled && state.photoTimeline
       ? (state.photoTimeline.campPhotosByDay.get(dayMeta.id) ?? [])
       : [];
-  if (campPhotos.length > 0 && dom.titleCardPhotosA && dom.titleCardPhotosB) {
+  const stageRect = dom.dayTitleCard?.parentElement?.getBoundingClientRect();
+  const maxPolaroids = computeCampPolaroidCapacity({
+    mapWidth: stageRect?.width || window.innerWidth,
+    mapHeight: stageRect?.height || window.innerHeight,
+    isMobile: window.innerWidth <= 760,
+  });
+  const displayCampPhotos = selectBalancedCampPhotos(campPhotos, maxPolaroids);
+  if (campPhotos.length > displayCampPhotos.length) {
+    metaParts.push(`${campPhotos.length} camp photos`);
+    dom.titleCardMeta.textContent = metaParts.join(" · ");
+  }
+  if (displayCampPhotos.length > 0 && dom.titleCardPhotosA && dom.titleCardPhotosB) {
     dom.dayTitleCard.classList.add("has-camp-photos");
-    dom.dayTitleCard.dataset.campDensity = campPhotos.length <= 4 ? "sparse" : "rich";
+    dom.dayTitleCard.dataset.campDensity = displayCampPhotos.length <= 4 ? "sparse" : "rich";
     const tilts = [-4.5, 3.8, -2.6, 4.2, -3.5, 2.8, -4.0, 3.4, -2.2];
-    campPhotos.forEach((photo, idx) => {
+    displayCampPhotos.forEach((photo, idx) => {
       preloadPhotoUrl(photo.url);
       const fig = document.createElement("button");
       fig.type = "button";
       fig.className = "camp-polaroid";
       fig.style.setProperty("--tilt", `${tilts[idx % tilts.length]}deg`);
       fig.dataset.photoId = photo.id;
+      fig.dataset.category = photo.cat || "other";
       const shortTime = formatPacificClock(photo.epoch, true).replace(/\s+[A-Z]{2,4}$/, "");
       const capText = `${photo.phase === "launch" ? "Morning" : "Camp"} · ${shortTime}`;
       fig.setAttribute("aria-label", `View ${capText} photo`);
@@ -1045,7 +1060,8 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
       `;
       fig.addEventListener("click", (e) => {
         e.stopPropagation();
-        openPhotoLightbox(campPhotos, idx);
+        const fullIdx = Math.max(0, campPhotos.indexOf(photo));
+        openPhotoLightbox(campPhotos, fullIdx);
       });
       const host = idx % 2 === 0 ? dom.titleCardPhotosA : dom.titleCardPhotosB;
       host.append(fig);
@@ -1067,8 +1083,8 @@ function showDayTitleCard(dayMeta, { durationMs = INTER_DAY_TITLE_CARD_MS } = {}
 
   if (!state.titleCardWaitForClick) {
     const effectiveMs =
-      campPhotos.length > 0
-        ? Math.min(7800, Math.max(durationMs, 240 + campPhotos.length * CAMP_PHOTO_STAGGER_MS + 2200))
+      displayCampPhotos.length > 0
+        ? Math.min(7800, Math.max(durationMs, 240 + displayCampPhotos.length * CAMP_PHOTO_STAGGER_MS + 2200))
         : durationMs;
     state.titleCardTimer = setTimeout(() => {
       state.titleCardTimer = 0;

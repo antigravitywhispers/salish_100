@@ -23,6 +23,12 @@
       "file": "Stewart_M.gpx",
       "gear": "Windsurfer LT and Sailworks Retro 10M sail",
       "color": "#e4572e"
+    },
+    {
+      "name": "Troy V",
+      "discipline": "Windsurf",
+      "file": "Troy_V.gpx",
+      "color": "#ffd166"
     }
   ]
 }

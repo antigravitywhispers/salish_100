@@ -89,6 +89,7 @@ function hashString(str) {
 function getCharacterPreset(riderId, index) {
   if (riderId === "Thomas_M") return CHARACTER_PRESETS[0];
   if (riderId === "Stewart_M") return CHARACTER_PRESETS[1];
+  if (riderId === "Troy_V") return CHARACTER_PRESETS[2];
   const slot = Number.isInteger(index) ? index : hashString(String(riderId || ""));
   return CHARACTER_PRESETS[slot % CHARACTER_PRESETS.length];
 }
@@ -1008,6 +1009,10 @@ export function renderWindsurferCloseups(
     style === "action" || style === "action-real" ? style : "portrait";
   const svgKind = normalizedStyle === "portrait" ? "portrait" : "action";
   containerEl.hidden = false;
+  const countStr = String(entries.length);
+  if (containerEl.dataset.count !== countStr) {
+    containerEl.dataset.count = countStr;
+  }
   if (containerEl.dataset.phase !== skyPhase) {
     containerEl.dataset.phase = skyPhase;
   }

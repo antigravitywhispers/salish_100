@@ -248,8 +248,9 @@ export function renderRiderCards(
     if (daySummary?.approximate) anyApproximate = true;
     const riderHasHr = Boolean(daySummary ? daySummary.hasHr : rider.hasHr);
 
+    const absentOnDay = Boolean(dayMeta && !daySummary);
     const card = document.createElement("article");
-    card.className = "rider-card";
+    card.className = absentOnDay ? "rider-card is-absent-day" : "rider-card";
     card.dataset.riderId = rider.id;
 
     const head = document.createElement("div");
@@ -275,6 +276,8 @@ export function renderRiderCards(
     distEl.className = "rider-distance";
     if (daySummary) {
       distEl.textContent = `${daySummary.distanceNm.toFixed(1)} nm`;
+    } else if (absentOnDay) {
+      distEl.textContent = "—";
     } else {
       distEl.textContent = `${rider.totalDistanceNm.toFixed(1)} nm`;
     }
@@ -290,6 +293,8 @@ export function renderRiderCards(
         <span>Avg ${daySummary.avgSpeedKt.toFixed(1)} kt</span>
         <span>Max ${daySummary.maxSpeedKt.toFixed(1)} kt</span>
       `;
+    } else if (absentOnDay) {
+      stats.innerHTML = `<span>No track recorded on this leg</span>`;
     } else {
       const avgKt =
         rider.totalDurationSeconds > 0

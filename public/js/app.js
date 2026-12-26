@@ -8,6 +8,7 @@ import { createMapRenderer } from "./map-renderer.js";
 import {
   computeCampPolaroidCapacity,
   computePhotoToastLayout,
+  extractFirstName,
   findTriggeredPhotoMatch,
   findUpcomingPhotoBuckets,
   markBucketWitnessedByNearbyRiders,
@@ -838,10 +839,22 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
   if (prevDayId !== dayId || !Number.isFinite(prevEpoch) || epochSeconds < prevEpoch) return;
 
   const toastActive = Boolean(dom.photoToast && !dom.photoToast.hidden);
-  const knownRiderNames = (state.catalog?.riders || []).map((r) => r.name);
+  const dayMeta = state.catalog?.days?.find((d) => d.id === dayId);
+  const dayRiders = dayMeta?.riders || [];
+  const knownRiderNames = dayRiders.length > 0
+    ? dayRiders.map((r) => r.name)
+    : (state.catalog?.riders || []).map((r) => r.name);
+  const riderTrackRanges = new Map();
+  for (const dr of dayRiders) {
+    const first = extractFirstName(dr.name || dr.riderId);
+    if (first && Number.isFinite(dr.startEpoch) && Number.isFinite(dr.endEpoch)) {
+      riderTrackRanges.set(first, { startEpoch: dr.startEpoch, endEpoch: dr.endEpoch });
+    }
+  }
   const match = findTriggeredPhotoMatch(buckets, {
     activeRiders,
     knownRiderNames,
+    riderTrackRanges: riderTrackRanges.size > 0 ? riderTrackRanges : null,
     prevEpoch,
     nextEpoch: epochSeconds,
     shownBucketIds: state.shownPhotoBuckets,
@@ -861,6 +874,7 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
     excludePhotoIds: state.shownPhotoIds,
     riderFirstName: match.riderFirstName,
     knownRiderFirstNames: match.knownRiderFirstNames,
+    riderTrackRanges: match.riderTrackRanges,
   });
   if (!pick) return;
 
@@ -875,6 +889,7 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
       matchedRiderFirstName: match.riderFirstName,
       shownPhotoIds: state.shownPhotoIds,
       knownRiderFirstNames: match.knownRiderFirstNames,
+      riderTrackRanges: match.riderTrackRanges,
     },
   );
   showUnderwayPhotoToast(triggered, pick);

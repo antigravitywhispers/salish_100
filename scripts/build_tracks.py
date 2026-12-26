@@ -263,7 +263,7 @@ def compute_track_stats(points, dest_stop):
         while j < i - 1 and (points[i][2] - points[j + 1][2]) >= SPEED_WINDOW_SECONDS:
             j += 1
         win_dt = points[i][2] - points[j][2]
-        if SPEED_WINDOW_SECONDS * 0.8 <= win_dt <= 60.0:
+        if SPEED_WINDOW_SECONDS * 0.8 <= win_dt <= MOVING_MAX_GAP_SECONDS:
             win_m = distance_meters(points[j][0], points[j][1], points[i][0], points[i][1])
             spd_kt = (win_m / win_dt) * MPS_TO_KNOTS
             if spd_kt <= 45.0 and spd_kt > max_speed_kt:

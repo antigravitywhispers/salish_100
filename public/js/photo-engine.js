@@ -16,7 +16,8 @@ export const PHOTO_BUCKET_MERGE_METERS = 900; // Also merge same-day underway ph
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
 export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as a sailor comes within 450 m of marker
 export const CAMP_PHOTO_CATEGORIES = Object.freeze(["participants", "gear", "camp", "other"]);
-export const UNLOADED_OWNER_FALLBACK_RIDER = "thomas"; // Until Troy's (or another unloaded sailor's) GPX is added, Thomas triggers their photos
+export const UNLOADED_OWNER_FALLBACK_RIDER = "thomas"; // Until an unloaded/unrecorded sailor's GPX covers the photo, Thomas triggers it
+const OWNER_PRE_TRACK_GRACE_SECONDS = 1200; // 20 min before a rider's late-starting track counts as unrecorded -> fallback
 
 /**
  * Extract a normalized lowercase first name from a rider or Google Photos contributor name
@@ -33,19 +34,29 @@ export function extractFirstName(name) {
 /**
  * Resolve which sailor first name is responsible for triggering `photo`:
  * - Unattributed photos (`!photo.owner`) -> `null` (any sailor).
- * - If `photo.owner` matches a loaded rider on this day (`knownRiderFirstNames`), return `owner`.
- * - If `photo.owner` is NOT yet among the loaded riders (e.g. Troy before his GPX is uploaded),
- *   delegate to `fallbackRiderFirstName` ("thomas") when that fallback rider is loaded.
+ * - If `photo.owner` matches a loaded rider on this day (`knownRiderFirstNames`) AND either
+ *   no `riderTrackRanges` coverage map is supplied or that rider's track covers `photo.epoch`
+ *   (started within 20 min of the photo), return `owner`.
+ * - Otherwise (unloaded rider, rider absent on this day, or photo taken > 20 min before a
+ *   late-starting tracker turned on), delegate to `fallbackRiderFirstName` ("thomas") when loaded.
  */
 export function resolveEffectivePhotoOwner(
   photo,
   knownRiderFirstNames = null,
   fallbackRiderFirstName = UNLOADED_OWNER_FALLBACK_RIDER,
+  riderTrackRanges = null,
 ) {
   const owner = extractFirstName(photo?.owner);
   if (!owner) return null;
   if (!knownRiderFirstNames || knownRiderFirstNames.size === 0) return owner;
-  if (knownRiderFirstNames.has(owner)) return owner;
+  const ownerRange = riderTrackRanges instanceof Map ? riderTrackRanges.get(owner) : null;
+  const coveredByOwnerTrack =
+    knownRiderFirstNames.has(owner) &&
+    (!riderTrackRanges ||
+      (ownerRange != null &&
+        (!Number.isFinite(photo?.epoch) ||
+          photo.epoch >= ownerRange.startEpoch - OWNER_PRE_TRACK_GRACE_SECONDS)));
+  if (coveredByOwnerTrack) return owner;
   const fallback = extractFirstName(fallbackRiderFirstName);
   if (fallback && knownRiderFirstNames.has(fallback)) return fallback;
   return null;
@@ -59,11 +70,13 @@ export function isPhotoEligibleForRider(
   riderFirstName,
   knownRiderFirstNames = null,
   fallbackRiderFirstName = UNLOADED_OWNER_FALLBACK_RIDER,
+  riderTrackRanges = null,
 ) {
   const effectiveOwner = resolveEffectivePhotoOwner(
     photo,
     knownRiderFirstNames,
     fallbackRiderFirstName,
+    riderTrackRanges,
   );
   if (!effectiveOwner) return true;
   return Boolean(riderFirstName && effectiveOwner === riderFirstName);
@@ -379,7 +392,7 @@ export function partitionCampPhotos(photos) {
 export function pickRandomPhotoFromBucket(
   bucket,
   rng = Math.random,
-  { excludePhotoIds = null, riderFirstName = null, knownRiderFirstNames = null } = {},
+  { excludePhotoIds = null, riderFirstName = null, knownRiderFirstNames = null, riderTrackRanges = null } = {},
 ) {
   if (!bucket || !Array.isArray(bucket.photos) || bucket.photos.length === 0) return null;
   const unshown = excludePhotoIds
@@ -390,11 +403,13 @@ export function pickRandomPhotoFromBucket(
   const normRider = extractFirstName(riderFirstName);
   let available = unshown;
   if (normRider || (knownRiderFirstNames && knownRiderFirstNames.size > 0)) {
-    available = unshown.filter((p) => isPhotoEligibleForRider(p, normRider, knownRiderFirstNames));
+    available = unshown.filter((p) =>
+      isPhotoEligibleForRider(p, normRider, knownRiderFirstNames, undefined, riderTrackRanges),
+    );
     if (available.length === 0) return null;
     if (normRider) {
       const ownedByRider = available.filter(
-        (p) => resolveEffectivePhotoOwner(p, knownRiderFirstNames) === normRider,
+        (p) => resolveEffectivePhotoOwner(p, knownRiderFirstNames, undefined, riderTrackRanges) === normRider,
       );
       if (ownedByRider.length > 0) available = ownedByRider;
     }
@@ -423,7 +438,7 @@ export function markBucketWitnessedByNearbyRiders(
   activeRiders = [],
   triggeredRiderBuckets = null,
   triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
-  { matchedRiderFirstName = null, shownPhotoIds = null, knownRiderFirstNames = null } = {},
+  { matchedRiderFirstName = null, shownPhotoIds = null, knownRiderFirstNames = null, riderTrackRanges = null } = {},
 ) {
   if (!bucket || !triggeredRiderBuckets || !Array.isArray(activeRiders)) return;
   const normMatched = extractFirstName(matchedRiderFirstName);
@@ -437,7 +452,7 @@ export function markBucketWitnessedByNearbyRiders(
       riderFirst !== normMatched &&
       bucket.photos?.some(
         (p) =>
-          resolveEffectivePhotoOwner(p, knownRiderFirstNames) === riderFirst &&
+          resolveEffectivePhotoOwner(p, knownRiderFirstNames, undefined, riderTrackRanges) === riderFirst &&
           (!shownPhotoIds || !shownPhotoIds.has(p.id)),
       )
     ) {
@@ -481,6 +496,7 @@ export function findTriggeredPhotoMatch(
     activeRiders = null,
     activePositions = [],
     knownRiderNames = null,
+    riderTrackRanges = null,
     prevEpoch = null,
     nextEpoch = null,
     shownBucketIds = null,
@@ -516,7 +532,7 @@ export function findTriggeredPhotoMatch(
     return bucket.photos.some(
       (p) =>
         (!shownPhotoIds || !shownPhotoIds.has(p.id)) &&
-        isPhotoEligibleForRider(p, riderFirstName, knownRiderFirstNames),
+        isPhotoEligibleForRider(p, riderFirstName, knownRiderFirstNames, undefined, riderTrackRanges),
     );
   };
 
@@ -524,7 +540,7 @@ export function findTriggeredPhotoMatch(
     let best = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
     for (const p of bucket.photos) {
       if (shownPhotoIds && shownPhotoIds.has(p.id)) continue;
-      if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames)) continue;
+      if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames, undefined, riderTrackRanges)) continue;
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
       const d = distanceMeters(r.lat, r.lon, p.lat, p.lon);
       if (d < best) best = d;
@@ -544,7 +560,7 @@ export function findTriggeredPhotoMatch(
         const d = distanceToEligiblePhotos(bucket, r);
         if (d <= triggerRadiusMeters && d < bestFreshDist) {
           bestFreshDist = d;
-          bestFresh = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
+          bestFresh = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames, riderTrackRanges };
         }
       }
     }
@@ -564,7 +580,7 @@ export function findTriggeredPhotoMatch(
           const d = distanceToEligiblePhotos(bucket, r);
           if (d <= triggerRadiusMeters && d < bestTrailingDist) {
             bestTrailingDist = d;
-            bestTrailing = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
+            bestTrailing = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames, riderTrackRanges };
           }
         }
       }
@@ -579,10 +595,10 @@ export function findTriggeredPhotoMatch(
   if (unshownCrossed.length === 0) return null;
   // Never bypass owner proximity when all unshown photos in the bucket map to a loaded rider (or Thomas fallback)
   const hasUnowned = unshownCrossed.some(
-    (p) => !resolveEffectivePhotoOwner(p, knownRiderFirstNames),
+    (p) => !resolveEffectivePhotoOwner(p, knownRiderFirstNames, undefined, riderTrackRanges),
   );
   if (!hasUnowned) return null;
-  return { bucket: crossed, rider: null, riderFirstName: null, knownRiderFirstNames };
+  return { bucket: crossed, rider: null, riderFirstName: null, knownRiderFirstNames, riderTrackRanges };
 }
 
 /**

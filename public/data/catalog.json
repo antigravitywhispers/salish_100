@@ -5,10 +5,10 @@
   "timezone": "America/Los_Angeles",
   "defaultView": "all",
   "detailToleranceMeters": 3.0,
-  "overviewFile": "overview.b818c6da.json",
+  "overviewFile": "overview.94ffc696.json",
   "windFile": "wind.d8aafa31.json",
   "tidesFile": "tides.df5917f2.json",
-  "photosFile": "photos.f3dccc6b.json",
+  "photosFile": "photos.03f7ae60.json",
   "totalTimelineSeconds": 163711,
   "bounds": [
     [
@@ -107,6 +107,16 @@
       "totalDistanceNm": 113.05,
       "totalDurationSeconds": 150800,
       "daysCompleted": 7
+    },
+    {
+      "id": "Troy_V",
+      "name": "Troy V",
+      "color": "#ffd166",
+      "gear": null,
+      "hasHr": false,
+      "totalDistanceNm": 47.69,
+      "totalDurationSeconds": 55186,
+      "daysCompleted": 4
     }
   ],
   "days": [
@@ -117,8 +127,8 @@
       "shortLabel": "Day 1 · Olympia → Henderson",
       "fromStop": "olympia",
       "toStop": "henderson",
-      "file": "days/2026-07-17.81bc2357.json",
-      "bytes": 11435,
+      "file": "days/2026-07-17.40dda218.json",
+      "bytes": 13858,
       "startEpoch": 1784311276,
       "endEpoch": 1784332407,
       "timelineStart": 0,
@@ -197,6 +207,37 @@
           ],
           "destDistanceKm": 0.01,
           "incompleteNote": null
+        },
+        {
+          "riderId": "Troy_V",
+          "name": "Troy V",
+          "color": "#ffd166",
+          "gear": null,
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 238,
+          "rawPoints": 262,
+          "startEpoch": 1784311381,
+          "endEpoch": 1784327063,
+          "launchEpoch": 1784311561,
+          "durationSeconds": 15682,
+          "movingSeconds": 14280,
+          "distanceNm": 10.74,
+          "distanceKm": 19.9,
+          "avgSpeedKt": 2.5,
+          "movingAvgSpeedKt": 2.7,
+          "maxSpeedKt": 5.5,
+          "hasHr": false,
+          "startCoord": [
+            47.05903,
+            -122.89709
+          ],
+          "endCoord": [
+            47.1425,
+            -122.82871
+          ],
+          "destDistanceKm": 0.03,
+          "incompleteNote": null
         }
       ]
     },
@@ -207,8 +248,8 @@
       "shortLabel": "Day 2 · Henderson → Longbranch",
       "fromStop": "henderson",
       "toStop": "longbranch",
-      "file": "days/2026-07-18.b4310ef2.json",
-      "bytes": 7635,
+      "file": "days/2026-07-18.a610bbd1.json",
+      "bytes": 9468,
       "startEpoch": 1784395200,
       "endEpoch": 1784412297,
       "timelineStart": 21131,
@@ -220,7 +261,7 @@
         ],
         [
           47.20963,
-          -122.73775
+          -122.73557
         ]
       ],
       "riders": [
@@ -287,6 +328,37 @@
           ],
           "destDistanceKm": 0.0,
           "incompleteNote": null
+        },
+        {
+          "riderId": "Troy_V",
+          "name": "Troy V",
+          "color": "#ffd166",
+          "gear": null,
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 176,
+          "rawPoints": 197,
+          "startEpoch": 1784396383,
+          "endEpoch": 1784408143,
+          "launchEpoch": 1784396563,
+          "durationSeconds": 11760,
+          "movingSeconds": 11520,
+          "distanceNm": 8.65,
+          "distanceKm": 16.01,
+          "avgSpeedKt": 2.6,
+          "movingAvgSpeedKt": 2.7,
+          "maxSpeedKt": 4.2,
+          "hasHr": false,
+          "startCoord": [
+            47.14799,
+            -122.83386
+          ],
+          "endCoord": [
+            47.20956,
+            -122.75428
+          ],
+          "destDistanceKm": 0.0,
+          "incompleteNote": null
         }
       ]
     },
@@ -297,8 +369,8 @@
       "shortLabel": "Day 3 · Longbranch → Gig Harbor",
       "fromStop": "longbranch",
       "toStop": "gig-harbor",
-      "file": "days/2026-07-19.e9b9e50f.json",
-      "bytes": 15680,
+      "file": "days/2026-07-19.b90af8f0.json",
+      "bytes": 17141,
       "startEpoch": 1784475601,
       "endEpoch": 1784501056,
       "timelineStart": 38228,
@@ -377,6 +449,37 @@
           ],
           "destDistanceKm": 0.01,
           "incompleteNote": null
+        },
+        {
+          "riderId": "Troy_V",
+          "name": "Troy V",
+          "color": "#ffd166",
+          "gear": null,
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 136,
+          "rawPoints": 151,
+          "startEpoch": 1784479819,
+          "endEpoch": 1784491594,
+          "launchEpoch": 1784479879,
+          "durationSeconds": 11775,
+          "movingSeconds": 8701,
+          "distanceNm": 10.85,
+          "distanceKm": 20.1,
+          "avgSpeedKt": 3.3,
+          "movingAvgSpeedKt": 4.5,
+          "maxSpeedKt": 7.9,
+          "hasHr": false,
+          "startCoord": [
+            47.20161,
+            -122.73377
+          ],
+          "endCoord": [
+            47.27478,
+            -122.5425
+          ],
+          "destDistanceKm": 7.47,
+          "incompleteNote": "Track ended 7.5 km before Gig Harbor"
         }
       ]
     },
@@ -387,8 +490,8 @@
       "shortLabel": "Day 4 · Gig Harbor → Blake Island",
       "fromStop": "gig-harbor",
       "toStop": "blake-island",
-      "file": "days/2026-07-20.6c7c0518.json",
-      "bytes": 14692,
+      "file": "days/2026-07-20.f4e8c4a8.json",
+      "bytes": 16956,
       "startEpoch": 1784565386,
       "endEpoch": 1784588403,
       "timelineStart": 63683,
@@ -467,6 +570,37 @@
           ],
           "destDistanceKm": 0.01,
           "incompleteNote": null
+        },
+        {
+          "riderId": "Troy_V",
+          "name": "Troy V",
+          "color": "#ffd166",
+          "gear": null,
+          "approximate": false,
+          "gpsHolds": 0,
+          "keptPoints": 207,
+          "rawPoints": 234,
+          "startEpoch": 1784565834,
+          "endEpoch": 1784581803,
+          "launchEpoch": 1784566254,
+          "durationSeconds": 15969,
+          "movingSeconds": 13320,
+          "distanceNm": 17.45,
+          "distanceKm": 32.32,
+          "avgSpeedKt": 3.9,
+          "movingAvgSpeedKt": 4.7,
+          "maxSpeedKt": 8.2,
+          "hasHr": false,
+          "startCoord": [
+            47.3342,
+            -122.58847
+          ],
+          "endCoord": [
+            47.51248,
+            -122.49753
+          ],
+          "destDistanceKm": 3.33,
+          "incompleteNote": "Track ended 3.3 km before Blake Island"
         }
       ]
     },

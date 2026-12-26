@@ -241,7 +241,7 @@ def run_suite(base_url, shot_dir):
             assert desktop["svgCount"] == 1, f"Expected 1 shared SVG overlay, got {desktop['svgCount']}"
             assert desktop["hudHeading"] == "Sailors", f"Expected HUD heading 'Sailors', got {desktop['hudHeading']!r}"
             assert desktop["harborCount"] == 8, f"Expected 8 harbor markers, got {desktop['harborCount']}"
-            assert desktop["riderPinCount"] <= 2, f"Expected <=2 active rider pins, got {desktop['riderPinCount']}"
+            assert desktop["riderPinCount"] <= 3, f"Expected <=3 active rider pins, got {desktop['riderPinCount']}"
             assert not desktop["labelOverlap"], f"Rider labels overlapped: {desktop['labels']}"
             assert desktop["dupData"] == 0, f"Duplicate /data/ fetches: {desktop['dupData']}"
             assert desktop["dayVal"] == "all", f"Expected default All Days, got {desktop['dayVal']}"
@@ -753,7 +753,7 @@ def run_suite(base_url, shot_dir):
             assert day5_check["windBefore"]["visible"] and day5_check["windBefore"]["leftAlignedDesktop"] and day5_check["windBefore"]["clearsZoomCtrl"] and day5_check["windBefore"]["aboveSunDial"] and 150 <= day5_check["windBefore"]["width"] <= 230 and "nm" in day5_check["windBefore"]["dist"] and day5_check["windBefore"]["reliability"] in ("local", "nearby", "distant") and day5_check["windHiddenWhenOff"] and day5_check["dialStaysVisibleWithoutWind"] and day5_check["windRestored"] and day5_check["windStaysVisibleWithoutSun"], f"Bottom-left wind dial & toggle check failed: {day5_check['windBefore']}"
             assert day5_check["tideBefore"]["visible"] and day5_check["tideBefore"]["belowWind"] and day5_check["tideBefore"]["aboveSunDial"] and day5_check["tideBefore"]["phase"] in ("flood", "ebb", "slack") and "nm" in day5_check["tideBefore"]["dist"] and day5_check["tideHiddenWhenOff"] and day5_check["tideRestored"], f"Tide current gauge check failed: {day5_check['tideBefore']}"
             assert day5_check["safeInsetsDesktop"]["left"] >= 120 and day5_check["safeInsetsDesktop"]["right"] >= 200 and day5_check["safeInsetsDesktop"]["safeWidth"] >= 400 and day5_check["safeInsetsDesktop"]["safeHeight"] >= 300, f"Desktop safe-area insets failed: {day5_check['safeInsetsDesktop']}"
-            assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 2 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
+            assert day5_check["closeupBefore"]["visible"] and day5_check["closeupBefore"]["cards"] == 3 and day5_check["closeupBefore"]["bottomRightDesktop"] and day5_check["closeupBefore"]["clearsSunDial"] and day5_check["closeupHiddenWhenOff"] and day5_check["closeupRestored"] and day5_check["closeupActionRendered"], f"Windsurfer closeup check failed: {day5_check['closeupBefore']} action={day5_check['closeupActionRendered']}"
             assert day5_check["closeupStyleOptions"] == [["portrait", "Face cam"], ["action", "Windsurfing"], ["action-real", "Let's Be Real"]], f"Unexpected closeup options: {day5_check['closeupStyleOptions']}"
             cu_by_id = {c["id"]: c for c in day5_check["cuRealCards"]}
             assert cu_by_id == {
@@ -1218,7 +1218,7 @@ def run_suite(base_url, shot_dir):
                 assert scrub["centerAfterScrub"]["lat"] > 47.45, f"{label}: Follow camera did not pan north to Day 5 after scrub! center={scrub['centerAfterScrub']}"
                 assert not scrub["drawerOverflow"], f"{label}: mobile drawer caused horizontal overflow!"
                 assert scrub["drawerRiderCards"] >= 2
-                assert scrub["riderPinCountAfterScrub"] <= 2, f"{label}: tooltip/marker leak after scrubbing!"
+                assert scrub["riderPinCountAfterScrub"] <= 3, f"{label}: tooltip/marker leak after scrubbing!"
 
                 client.screenshot(shot_dir / f"{label}-drawer-open.png", elem_id=elem_id)
 

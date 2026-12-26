@@ -5,11 +5,11 @@
   "timezone": "America/Los_Angeles",
   "defaultView": "all",
   "detailToleranceMeters": 3.0,
-  "overviewFile": "overview.94ffc696.json",
+  "overviewFile": "overview.d08bc1ee.json",
   "windFile": "wind.d8aafa31.json",
   "tidesFile": "tides.df5917f2.json",
-  "photosFile": "photos.e606bd9f.json",
-  "totalTimelineSeconds": 163711,
+  "photosFile": "photos.76a3b84c.json",
+  "totalTimelineSeconds": 159900,
   "bounds": [
     [
       47.05891,
@@ -93,8 +93,8 @@
       "color": "#38d9ff",
       "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
       "hasHr": true,
-      "totalDistanceNm": 118.27,
-      "totalDurationSeconds": 157993,
+      "totalDistanceNm": 117.83,
+      "totalDurationSeconds": 154182,
       "daysCompleted": 7,
       "maxHr": 165
     },
@@ -127,12 +127,12 @@
       "shortLabel": "Day 1 · Olympia → Henderson",
       "fromStop": "olympia",
       "toStop": "henderson",
-      "file": "days/2026-07-17.40dda218.json",
-      "bytes": 13858,
+      "file": "days/2026-07-17.68e01a0f.json",
+      "bytes": 12680,
       "startEpoch": 1784311276,
-      "endEpoch": 1784332407,
+      "endEpoch": 1784328596,
       "timelineStart": 0,
-      "timelineEnd": 21131,
+      "timelineEnd": 17320,
       "bounds": [
         [
           47.05891,
@@ -140,7 +140,7 @@
         ],
         [
           47.16986,
-          -122.82806
+          -122.82829
         ]
       ],
       "riders": [
@@ -151,30 +151,30 @@
           "gear": "Windsurfer LT and Sailworks retro 9.0 sail",
           "approximate": false,
           "gpsHolds": 0,
-          "keptPoints": 542,
-          "rawPoints": 4156,
+          "keptPoints": 442,
+          "rawPoints": 3141,
           "startEpoch": 1784311790,
-          "endEpoch": 1784332407,
+          "endEpoch": 1784328596,
           "launchEpoch": 1784312511,
-          "durationSeconds": 20617,
-          "movingSeconds": 15965,
-          "distanceNm": 11.22,
-          "distanceKm": 20.78,
-          "avgSpeedKt": 2.0,
-          "movingAvgSpeedKt": 2.5,
+          "durationSeconds": 16806,
+          "movingSeconds": 14941,
+          "distanceNm": 10.78,
+          "distanceKm": 19.96,
+          "avgSpeedKt": 2.3,
+          "movingAvgSpeedKt": 2.6,
           "maxSpeedKt": 6.0,
           "hasHr": true,
-          "avgHr": 110,
+          "avgHr": 112,
           "maxHr": 160,
           "startCoord": [
             47.05896,
             -122.89719
           ],
           "endCoord": [
-            47.14243,
-            -122.8283
+            47.1425,
+            -122.82873
           ],
-          "destDistanceKm": 0.0,
+          "destDistanceKm": 0.03,
           "incompleteNote": null
         },
         {
@@ -252,8 +252,8 @@
       "bytes": 9468,
       "startEpoch": 1784395200,
       "endEpoch": 1784412297,
-      "timelineStart": 21131,
-      "timelineEnd": 38228,
+      "timelineStart": 17320,
+      "timelineEnd": 34417,
       "bounds": [
         [
           47.14247,
@@ -373,8 +373,8 @@
       "bytes": 17141,
       "startEpoch": 1784475601,
       "endEpoch": 1784501056,
-      "timelineStart": 38228,
-      "timelineEnd": 63683,
+      "timelineStart": 34417,
+      "timelineEnd": 59872,
       "bounds": [
         [
           47.18584,
@@ -494,8 +494,8 @@
       "bytes": 16956,
       "startEpoch": 1784565386,
       "endEpoch": 1784588403,
-      "timelineStart": 63683,
-      "timelineEnd": 86700,
+      "timelineStart": 59872,
+      "timelineEnd": 82889,
       "bounds": [
         [
           47.32572,
@@ -615,8 +615,8 @@
       "bytes": 19592,
       "startEpoch": 1784654569,
       "endEpoch": 1784690378,
-      "timelineStart": 86700,
-      "timelineEnd": 122509,
+      "timelineStart": 82889,
+      "timelineEnd": 118698,
       "bounds": [
         [
           47.54014,
@@ -705,8 +705,8 @@
       "bytes": 18174,
       "startEpoch": 1784736272,
       "endEpoch": 1784763945,
-      "timelineStart": 122509,
-      "timelineEnd": 150182,
+      "timelineStart": 118698,
+      "timelineEnd": 146371,
       "bounds": [
         [
           47.79343,
@@ -795,8 +795,8 @@
       "bytes": 7591,
       "startEpoch": 1784817037,
       "endEpoch": 1784830566,
-      "timelineStart": 150182,
-      "timelineEnd": 163711,
+      "timelineStart": 146371,
+      "timelineEnd": 159900,
       "bounds": [
         [
           47.92478,

@@ -338,7 +338,7 @@ function buildWorkingDeskGroup(ids, preset, accent) {
           <g class="cu-work-rig">
             <!-- Office button-up shirt & tie (always worn at work, even with Troy mode ON) -->
             <g class="cu-work-shirt">
-              <path d="M 27 104 Q 32 72 48 66 L 72 66 Q 88 72 93 104 Z" fill="#cddbe8" stroke="#182430" stroke-width="1.4"/>
+              <path d="M 33 104 Q 31 85 33 75 Q 37 67 49 66 L 71 66 Q 83 67 87 75 Q 89 85 87 104 Z" fill="#cddbe8" stroke="#182430" stroke-width="1.4"/>
               <path d="M 50 66 L 60 77 L 70 66" fill="none" stroke="#8aa0b5" stroke-width="1.2"/>
               <path d="M 58 74 L 62 74 L 63.5 96 L 60 100 L 56.5 96 Z" fill="#325270" stroke="#182430" stroke-width="0.9"/>
             </g>
@@ -502,14 +502,14 @@ function buildPortraitSvg(rider, index) {
             <rect x="49" y="102" width="22" height="5" rx="2" fill="#0f1820" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>
             <rect x="57" y="101" width="6" height="7" rx="1.2" fill="#344858"/>
           </g>
-          <!-- Troy mode: shirtless tanned shoulders, collarbones, and bare chest -->
+          <!-- Troy mode: shirtless tanned shoulders, collarbones, and athletic tapered bare chest -->
           <g class="cu-torso-shirtless">
-            <path d="M 16 126 Q 21 94 45 89 L 75 89 Q 99 94 104 126 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.5"/>
+            <path d="M 26 126 Q 22 110 23 100 Q 28 90 45 89 L 75 89 Q 92 90 97 100 Q 98 110 94 126 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.5"/>
             <path d="M 41 96 Q 51 99 58 98 M 79 96 Q 69 99 62 98" fill="none" stroke="${preset.skinShadow}" stroke-width="1.4" stroke-linecap="round" opacity="0.72"/>
-            <path d="M 31 113 Q 45 119 57 114 M 89 113 Q 75 119 63 114" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" opacity="0.62"/>
+            <path d="M 33 113 Q 46 118 57 114 M 87 113 Q 74 118 63 114" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" opacity="0.62"/>
             <line x1="60" y1="99" x2="60" y2="117" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.38" stroke-linecap="round"/>
-            <ellipse cx="44" cy="107" rx="10" ry="5" fill="#ffffff" opacity="0.12"/>
-            <ellipse cx="76" cy="107" rx="10" ry="5" fill="#ffffff" opacity="0.12"/>
+            <ellipse cx="45" cy="107" rx="9" ry="4.5" fill="#ffffff" opacity="0.12"/>
+            <ellipse cx="75" cy="107" rx="9" ry="4.5" fill="#ffffff" opacity="0.12"/>
           </g>
 
           <!-- Neck + chin shadow -->
@@ -781,11 +781,11 @@ function buildActionWindsurferSvg(rider, index) {
             <path d="M 71 84 L 77 63 L 91 65 L 89 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
           </g>
           <g class="cu-torso-shirtless">
-            <path d="M 68 89 Q 76 68 88 61 Q 99 66 95 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
-            <path d="M 74 72 Q 82 75 88 73" fill="none" stroke="${preset.skinShadow}" stroke-width="1.2" opacity="0.62" stroke-linecap="round"/>
-            <path d="M 72 80 Q 80 82 86 80" fill="none" stroke="${preset.skinShadow}" stroke-width="1" opacity="0.45" stroke-linecap="round"/>
+            <path d="M 71 89 Q 73 76 74 67 Q 84 60 94 66 Q 94 75 89 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+            <path d="M 76 72 Q 83 75 89 73" fill="none" stroke="${preset.skinShadow}" stroke-width="1.2" opacity="0.62" stroke-linecap="round"/>
+            <path d="M 75 79 Q 81 81 86 79" fill="none" stroke="${preset.skinShadow}" stroke-width="1" opacity="0.45" stroke-linecap="round"/>
             <!-- Waist harness belt -->
-            <path d="M 69 83 L 94 84 L 94 89 L 68 89 Z" fill="#18242e" stroke="#0b1319" stroke-width="1"/>
+            <path d="M 70.5 83.5 L 89.5 84 L 89 89 L 71 89 Z" fill="#18242e" stroke="#0b1319" stroke-width="1"/>
           </g>
           <!-- Harness line hooking sailor waist to centered boom -->
           <path d="M 55 65 Q 66 79 74 85" fill="none" stroke="#dbe7ee" stroke-width="1.3" opacity="0.82"/>
@@ -916,8 +916,8 @@ function buildActionWindsurferSvg(rider, index) {
               <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
             </g>
             <g class="cu-torso-shirtless">
-              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
-              <path d="M 49 71 Q 54 74 59 71 M 71 71 Q 66 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <path d="M 50 89 Q 48 76 46 66 Q 48 60 54 60 L 66 60 Q 72 60 74 66 Q 72 76 70 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 49.5 71 Q 54.5 74 59 71 M 70.5 71 Q 65.5 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
               <line x1="60" y1="65" x2="60" y2="83" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
               <circle cx="60" cy="84.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
             </g>
@@ -1070,8 +1070,8 @@ function buildActionWindsurferSvg(rider, index) {
               <rect x="54" y="81" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
             </g>
             <g class="cu-torso-shirtless">
-              <path d="M 46 95 Q 47 71 53 65 L 67 65 Q 73 71 74 95 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
-              <path d="M 50 76 Q 55 79 59 76 M 70 76 Q 65 79 61 76" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <path d="M 51 95 Q 49 82 48 71 Q 50 65 55 65 L 65 65 Q 70 65 72 71 Q 71 82 69 95 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 51 76 Q 55.5 79 59 76 M 69 76 Q 64.5 79 61 76" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
               <line x1="60" y1="70" x2="60" y2="88" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
               <circle cx="60" cy="89.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
             </g>
@@ -1150,8 +1150,8 @@ function buildActionWindsurferSvg(rider, index) {
               <rect x="54" y="75" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
             </g>
             <g class="cu-torso-shirtless">
-              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
-              <path d="M 49 71 Q 54 74 59 71 M 71 71 Q 66 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <path d="M 50 89 Q 48 76 46 66 Q 48 60 54 60 L 66 60 Q 72 60 74 66 Q 72 76 70 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 49.5 71 Q 54.5 74 59 71 M 70.5 71 Q 65.5 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
               <line x1="60" y1="65" x2="60" y2="83" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
               <circle cx="60" cy="84.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
             </g>

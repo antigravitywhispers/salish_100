@@ -645,10 +645,12 @@ def run_suite(base_url, shot_dir):
                     const dialRestored = !document.querySelector('#sun-dial').hidden;
                     const dialNeedleAfter = document.querySelector('#sun-dial-needle')?.getAttribute('transform');
 
-                    // Scrub to ~99% of Day 1 (~11% of All-Days timeline) and play across Day 1 -> Day 2 boundary
+                    // Scrub just before the Day 1 -> Day 2 chapter tick and play across the boundary
                     const track = document.querySelector('#scrubber-track');
                     const tr = track.getBoundingClientRect();
-                    const xEndD1 = tr.left + tr.width * 0.115;
+                    const firstTick = document.querySelector('#scrubber-chapters .scrubber-chapter-tick');
+                    const d1EndX = firstTick ? firstTick.getBoundingClientRect().left : (tr.left + tr.width * 0.1);
+                    const xEndD1 = Math.max(tr.left + 4, d1EndX - Math.max(6, tr.width * 0.012));
                     const yMid = tr.top + tr.height / 2;
                     track.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: xEndD1, clientY: yMid }));
                     track.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: xEndD1, clientY: yMid }));

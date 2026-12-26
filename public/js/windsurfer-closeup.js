@@ -118,6 +118,7 @@ export function computeCloseupState({
   finished = false,
   working = false,
   workMood = null,
+  forcedPaddling = false,
   bearingDeg = null,
   windFlowDeg = null,
 } = {}) {
@@ -157,22 +158,23 @@ export function computeCloseupState({
     !Number.isFinite(gapDurationSec) || gapDurationSec >= SUSTAINED_ANIMATION_MIN_SECONDS;
   const zen = Boolean(inGap && zenSustained);
   const celebrating = Boolean(!active && !inGap && finished);
+  const forcedPad = Boolean(forcedPaddling && active && !zen);
   const slowSpeed = Boolean(active && !inGap && isPaddlingSpeed(safeSpeed));
   const paddlingSustained =
     !Number.isFinite(paddlingDurationSec) ||
     paddlingDurationSec >= SUSTAINED_ANIMATION_MIN_SECONDS;
-  const paddling = Boolean(slowSpeed && !downwind && paddlingSustained);
-  const pumping = Boolean(slowSpeed && downwind);
+  const paddling = forcedPad || Boolean(slowSpeed && !downwind && paddlingSustained);
+  const pumping = !forcedPad && Boolean(slowSpeed && downwind);
   if (active && !inGap) {
     if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.happyMax) {
       mood = "stoked";
-      moodLabel = "Ripping!";
+      moodLabel = forcedPad ? "Paddling" : "Ripping!";
     } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.neutralMax) {
       mood = "happy";
-      moodLabel = "Sailing";
+      moodLabel = forcedPad ? "Paddling" : "Sailing";
     } else if (safeSpeed > CLOSEUP_SPEED_THRESHOLDS.annoyedMax) {
       mood = "chill";
-      moodLabel = "Cruising";
+      moodLabel = forcedPad ? "Paddling" : "Cruising";
     } else if (safeSpeed >= CLOSEUP_SPEED_THRESHOLDS.frustratedMax) {
       mood = "annoyed";
       moodLabel = paddling ? "Paddling" : pumping ? "Pumping" : "Drifting";
@@ -180,6 +182,9 @@ export function computeCloseupState({
       mood = "frustrated";
       moodLabel = paddling ? "Doldrums" : pumping ? "Pumping" : "Drifting";
     }
+  } else if (forcedPad) {
+    mood = "chill";
+    moodLabel = "Paddling";
   } else if (inGap) {
     mood = "chill";
     moodLabel = "Break";
@@ -1318,6 +1323,7 @@ export function renderWindsurferCloseups(
       finished: item.finished,
       working: Boolean(item.working),
       workMood: item.workMood,
+      forcedPaddling: Boolean(item.forcedPaddling),
       bearingDeg: item.bearingDeg,
       windFlowDeg: item.windFlowDeg,
     });

@@ -421,6 +421,32 @@ export const DOWNWIND_SAILING_HALF_ANGLE_DEG = 50;
 export const SUSTAINED_ANIMATION_MIN_SECONDS = 300; // Require >= 5 minutes before triggering paddling or zen animations
 export const TACK_HYSTERESIS_DEG = 10;
 
+/**
+ * Verified real-world segments where a sailor kept their sail rolled up and stand-up
+ * paddled even when tidal assist + strong paddling pushed GPS speed slightly above 2.5 mph.
+ * - Stewart_M on Day 3 (2026-07-19): paddled from Longbranch launch (08:40:01 PDT) until
+ *   landing at Gibson Point, Fox Island (11:18:25 PDT) to rig his Sailworks Retro 10.0.
+ */
+export const FORCED_PADDLING_SEGMENTS = Object.freeze([
+  Object.freeze({
+    dayId: "2026-07-19",
+    riderId: "Stewart_M",
+    startEpoch: 1784475601, // 2026-07-19 08:40:01 PDT (start of Day 3)
+    endEpoch: 1784485105, // 2026-07-19 11:18:25 PDT (landing at Fox Island beach)
+  }),
+]);
+
+export function isForcedPaddling(dayId, riderId, epochSeconds) {
+  if (!dayId || !riderId || !Number.isFinite(epochSeconds)) return false;
+  return FORCED_PADDLING_SEGMENTS.some(
+    (seg) =>
+      seg.dayId === dayId &&
+      seg.riderId === riderId &&
+      epochSeconds >= seg.startEpoch &&
+      epochSeconds <= seg.endEpoch,
+  );
+}
+
 export function signedAngleDiffDeg(aDeg, bDeg) {
   if (!Number.isFinite(aDeg) || !Number.isFinite(bDeg)) return Number.NaN;
   return ((((aDeg - bDeg) % 360) + 540) % 360) - 180;
@@ -456,7 +482,9 @@ export function isPaddlingState(
   windFlowDeg = null,
   minSeconds = SUSTAINED_ANIMATION_MIN_SECONDS,
 ) {
-  if (!trackState || !trackState.active || trackState.inGap) return false;
+  if (!trackState || !trackState.active) return false;
+  if (trackState.forcedPaddling && !isZenState(trackState, minSeconds)) return true;
+  if (trackState.inGap) return false;
   const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
   if (!isPaddlingSpeed(speed)) return false;
   if (isSailingDownwind(trackState.bearingDeg, windFlowDeg)) return false;
@@ -535,7 +563,7 @@ export function computePaddlingRunSeconds(
  * the rig to stand-up paddle.
  */
 export function isPumpingState(trackState, windFlowDeg = null) {
-  if (!trackState || !trackState.active || trackState.inGap) return false;
+  if (!trackState || !trackState.active || trackState.inGap || trackState.forcedPaddling) return false;
   const speed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
   if (!isPaddlingSpeed(speed)) return false;
   return isSailingDownwind(trackState.bearingDeg, windFlowDeg);

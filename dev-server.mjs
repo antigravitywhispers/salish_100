@@ -3,13 +3,14 @@
  * Zero-dependency static dev server mirroring Cloudflare Pages (`public/` + `_headers` + Brotli/gzip).
  */
 import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.join(ROOT, "public");
+const PUBLIC_DIR = process.env.PUBLIC_DIR ? path.resolve(process.env.PUBLIC_DIR) : path.join(ROOT, "public");
 const PORT = Number(process.env.PORT || 8788);
 const HOST = process.env.HOST || "127.0.0.1";
 
@@ -91,6 +92,14 @@ const server = http.createServer((req, res) => {
   applyCustomHeaders(pathname, headers);
 
   const body = fs.readFileSync(target);
+  const etag = `"${crypto.createHash("sha256").update(body).digest("hex").slice(0, 16)}"`;
+  headers.ETag = etag;
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+
   const acceptEnc = String(req.headers["accept-encoding"] || "");
   if (COMPRESSIBLE.has(ext) && body.length > 512) {
     if (acceptEnc.includes("br")) {

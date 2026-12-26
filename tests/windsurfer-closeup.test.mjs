@@ -174,3 +174,38 @@ test("computeCloseupState and pickWorkMood model working-at-computer absent-day 
   const samples = [0.05, 0.4, 0.5, 0.75, 0.95].map((v) => pickWorkMood(() => v));
   assert.deepEqual(samples, ["chill", "chill", "annoyed", "annoyed", "frustrated"]);
 });
+
+// Intent: verify forcedPaddling puts the closeup cam into SUP paddling mode regardless of speed or downwind angle (while yielding to >=5 min Zen breaks).
+test("computeCloseupState honors forcedPaddling override cleanly", () => {
+  const forcedFast = computeCloseupState({
+    speedKt: 3.4,
+    active: true,
+    bearingDeg: 180,
+    windFlowDeg: 180,
+    forcedPaddling: true,
+  });
+  assert.equal(forcedFast.paddling, true);
+  assert.equal(forcedFast.pumping, false);
+  assert.equal(forcedFast.moodLabel, "Paddling");
+
+  const forcedShortGap = computeCloseupState({
+    speedKt: 0,
+    active: true,
+    inGap: true,
+    gapDurationSec: 222,
+    forcedPaddling: true,
+  });
+  assert.equal(forcedShortGap.paddling, true);
+  assert.equal(forcedShortGap.zen, false);
+  assert.equal(forcedShortGap.moodLabel, "Paddling");
+
+  const longBreak = computeCloseupState({
+    speedKt: 0,
+    active: true,
+    inGap: true,
+    gapDurationSec: 1975,
+    forcedPaddling: true,
+  });
+  assert.equal(longBreak.zen, true);
+  assert.equal(longBreak.paddling, false);
+});

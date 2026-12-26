@@ -20,6 +20,7 @@ import {
   findTrackState,
   formatDuration,
   formatSpeedLabel,
+  isForcedPaddling,
   isSailingDownwind,
   isZenState,
   shouldShowPaddlingIcon,
@@ -374,5 +375,40 @@ test("computeSpeedAverageWindowSeconds and computeWindowAvgSpeedKt scale cleanly
   assert.ok(
     preGapState.avgSpeedKt > 18,
     `600s window before gap must clamp to non-gap block (~21.6 kt), got ${preGapState.avgSpeedKt}`,
+  );
+});
+
+// Intent: verify forced paddling segment keeps Stewart paddling from Day 3 start until Fox Island arrival (overriding speed/downwind) and releases for Fox Island break and sailing afterward.
+test("isForcedPaddling forces Stewart paddling on Day 3 until Fox Island", () => {
+  // Start of Day 3 (08:40:01 PDT) through landing on Fox Island (11:18:25 PDT)
+  assert.equal(isForcedPaddling("2026-07-19", "Stewart_M", 1784475601), true);
+  assert.equal(isForcedPaddling("2026-07-19", "Stewart_M", 1784481000), true);
+  assert.equal(isForcedPaddling("2026-07-19", "Stewart_M", 1784485105), true);
+  // After reaching Fox Island beach (rigging break + sailing onward): NOT forced
+  assert.equal(isForcedPaddling("2026-07-19", "Stewart_M", 1784485106), false);
+  assert.equal(isForcedPaddling("2026-07-19", "Stewart_M", 1784488000), false);
+  // Other riders or other days are unaffected
+  assert.equal(isForcedPaddling("2026-07-19", "Thomas_M", 1784481000), false);
+  assert.equal(isForcedPaddling("2026-07-19", "Troy_V", 1784481000), false);
+  assert.equal(isForcedPaddling("2026-07-18", "Stewart_M", 1784481000), false);
+
+  // Forced paddling activates paddling icon even at 3.2 kt downwind, and suppresses pumping
+  const forcedState = {
+    active: true,
+    inGap: false,
+    avgSpeedKt: 3.2,
+    bearingDeg: 180,
+    forcedPaddling: true,
+  };
+  assert.equal(shouldShowPaddlingIcon("lets-be-real", forcedState, 180), true);
+  assert.equal(shouldShowPumpingIcon("lets-be-real", forcedState, 180), false);
+  // Even a brief (<5 min) non-Zen gap at Day 3 launch stays paddling; >=5 min Zen break still takes precedence
+  assert.equal(
+    shouldShowPaddlingIcon("lets-be-real", { active: true, inGap: true, gapDurationSec: 220, forcedPaddling: true }),
+    true,
+  );
+  assert.equal(
+    shouldShowPaddlingIcon("lets-be-real", { active: true, inGap: true, gapDurationSec: 600, forcedPaddling: true }),
+    false,
   );
 });

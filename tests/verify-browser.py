@@ -8,6 +8,7 @@ import argparse
 import base64
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -816,8 +817,8 @@ def run_suite(base_url, shot_dir):
             client.screenshot(shot_dir / "desktop-day5-daylight.png")
             print(f"[PASS] 5000x containment ({day5_check['totalSamples']} samples, 0 offscreen), log slider ({day5_check['midSpeedLabel']}..{day5_check['maxSpeedLabel']}), SVG non-scaling-stroke ({day5_check['pathCount']} paths) verified")
 
-            # Reset theme back to dark for trip photo & mobile screenshots
-            client.eval("localStorage.setItem('salish-playback-theme', 'dark');")
+            # Reset theme & icon type back to defaults for trip photo, Day 3 paddling, & mobile checks
+            client.eval("localStorage.setItem('salish-playback-theme', 'dark'); localStorage.setItem('salish-icon-type', 'lets-be-real');")
             client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19"})
             wait_for_app_ready(client)
             time.sleep(0.5)
@@ -914,7 +915,7 @@ def run_suite(base_url, shot_dir):
                         if (all.length >= 7 && popped === all.length && loaded) break;
                         await new Promise(r => setTimeout(r, 120));
                     }
-                    await new Promise(r => setTimeout(r, 380));
+                    await new Promise(r => setTimeout(r, 560));
                     const innerR = document.querySelector('.title-card-inner').getBoundingClientRect();
                     const cardR = document.querySelector('#day-title-card').getBoundingClientRect();
                     const polaroids = [...document.querySelectorAll('.camp-polaroid')];
@@ -956,19 +957,38 @@ def run_suite(base_url, shot_dir):
             client.eval("document.querySelector('#day-title-card').click();")
             print(f"[PASS] Desktop Trip Photos: underway toast (0 overlaps) + Lightbox + Day 5 camp collage ({camp_card['totalPolaroids']} Polaroids, 0 center overlaps) verified")
 
-            # Deep link & Legacy ?date= URL verification
+            # Deep link & Legacy ?date= URL verification + Stewart Day 3 forced paddling until Fox Island
             client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19&t=7200&basemap=nautical"})
             wait_for_app_ready(client)
             deep = client.eval("""
+                const stCam = document.querySelector('.closeup-card[data-rider-id="Stewart_M"]');
+                const stPin = [...document.querySelectorAll('.rider-marker-icon')].find(el => (el.textContent || '').includes('Stewart'));
                 return {
                     day: document.querySelector('#day-select').value,
                     basemap: document.querySelector('#basemap-select').value,
                     ariaNow: Number(document.querySelector('#scrubber-track').getAttribute('aria-valuenow')),
+                    stewartCamPaddling: stCam?.dataset.paddling,
+                    stewartPinPaddling: Boolean(stPin?.querySelector('.rider-pin-surfer.is-paddling')),
                 };
             """)
             assert deep["day"] == "2026-07-19"
             assert deep["basemap"] == "nautical"
             assert abs(deep["ariaNow"] - 7200) <= 5, f"Deep link timestamp mismatch: {deep['ariaNow']}"
+            assert deep["stewartCamPaddling"] == "1" and deep["stewartPinPaddling"] is True, f"Stewart must be forced paddling on Day 3 before Fox Island: {deep}"
+            client.screenshot(shot_dir / "desktop-day3-stewart-paddling.png")
+
+            # After Fox Island break (12:10 PM PDT = t+12600), Stewart switches cleanly to sailing!
+            client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?day=2026-07-19&t=12600"})
+            wait_for_app_ready(client)
+            after_fox = client.eval("""
+                const stCam = document.querySelector('.closeup-card[data-rider-id="Stewart_M"]');
+                const stPin = [...document.querySelectorAll('.rider-marker-icon')].find(el => (el.textContent || '').includes('Stewart'));
+                return {
+                    stewartCamPaddling: stCam?.dataset.paddling,
+                    stewartPinPaddling: Boolean(stPin?.querySelector('.rider-pin-surfer.is-paddling')),
+                };
+            """)
+            assert after_fox["stewartCamPaddling"] == "0" and after_fox["stewartPinPaddling"] is False, f"Stewart should sail after Fox Island: {after_fox}"
 
             client.cmd("WebDriver:Navigate", {"url": f"{base_url}/?date=2026-07-23&mode=relative"})
             wait_for_app_ready(client)
@@ -1355,6 +1375,131 @@ def run_suite(base_url, shot_dir):
                 ff.kill()
 
 
+def verify_manifest_reload_freshness():
+    """
+    Intent: prove a returning browser with disk cache enabled immediately picks up a mutated
+    unhashed catalog.json and fetches the newly referenced content-hashed day bundle on its very
+    first return navigation (without a hard refresh).
+    """
+    with tempfile.TemporaryDirectory(prefix="salish-stage-") as stage_str:
+        stage_dir = Path(stage_str)
+        pub_dir = ROOT / "public"
+        for item in pub_dir.iterdir():
+            if item.name == "data":
+                continue
+            os.symlink(item, stage_dir / item.name)
+        stage_data = stage_dir / "data"
+        stage_days = stage_data / "days"
+        stage_days.mkdir(parents=True)
+        for item in (pub_dir / "data").iterdir():
+            if item.name == "days":
+                continue
+            if item.name == "catalog.json":
+                shutil.copy2(item, stage_data / "catalog.json")
+            else:
+                os.symlink(item, stage_data / item.name)
+        for item in (pub_dir / "data" / "days").iterdir():
+            os.symlink(item, stage_days / item.name)
+
+        port = find_free_port()
+        env = os.environ.copy()
+        env["PORT"] = str(port)
+        env["HOST"] = "127.0.0.1"
+        env["PUBLIC_DIR"] = str(stage_dir)
+        srv = subprocess.Popen(
+            ["node", str(ROOT / "dev-server.mjs")],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        base_url = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base_url}/data/catalog.json", timeout=2) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("Staging dev-server.mjs failed to start")
+
+            m_port = find_free_port()
+            with tempfile.TemporaryDirectory(prefix="salish-ff-cache-") as profile:
+                (Path(profile) / "user.js").write_text(
+                    f'user_pref("marionette.port", {m_port});\n'
+                    'user_pref("browser.cache.disk.enable", true);\n',
+                    encoding="utf-8",
+                )
+                ff_env = os.environ.copy()
+                ff_env["MOZ_DISABLE_CONTENT_SANDBOX"] = "1"
+                ff = subprocess.Popen(
+                    ["firefox", "--headless", "--marionette", "--profile", profile, "--no-remote"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=ff_env,
+                )
+                client = MarionetteClient(m_port)
+                try:
+                    client.cmd("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {"pageLoadStrategy": "eager"}}})
+                    client.cmd("WebDriver:SetWindowRect", {"width": 1280, "height": 800})
+                    target_url = f"{base_url}/?day=2026-07-17"
+
+                    # 1. Initial load caches v1 catalog.json + v1 Day 1 bundle in Firefox disk cache
+                    client.cmd("WebDriver:Navigate", {"url": target_url})
+                    wait_for_app_ready(client)
+                    v1 = client.eval("""
+                        const thStats = document.querySelector('.rider-card[data-rider-id="Thomas_M"] .rider-stats')?.textContent?.trim() || '';
+                        const dayFiles = performance.getEntriesByType('resource')
+                            .map(r => r.name)
+                            .filter(n => n.includes('/data/days/2026-07-17'));
+                        return { thStats, dayFiles };
+                    """)
+                    assert "4h 40m" in v1["thStats"], f"Unexpected v1 Day 1 stats: {v1}"
+
+                    # 2. Mutate staged catalog.json to point Day 1 at a new content-hashed v2 bundle
+                    cat_path = stage_data / "catalog.json"
+                    cat = json.loads(cat_path.read_text(encoding="utf-8"))
+                    orig_day1_file = cat["days"][0]["file"]
+                    v2_rel = "days/2026-07-17.v2reload.json"
+                    shutil.copy2(pub_dir / "data" / orig_day1_file, stage_data / v2_rel)
+                    cat["days"][0]["file"] = v2_rel
+                    for r in cat["days"][0]["riders"]:
+                        if r["riderId"] == "Thomas_M":
+                            r["durationSeconds"] = 12300  # 3h 25m sentinel
+                    cat_path.write_text(json.dumps(cat), encoding="utf-8")
+
+                    # 3. Simulate a returning visitor navigating back (NOT a hard refresh!)
+                    client.cmd("WebDriver:Navigate", {"url": "about:blank"})
+                    client.cmd("WebDriver:Navigate", {"url": target_url})
+                    wait_for_app_ready(client)
+                    v2 = client.eval("""
+                        const thStats = document.querySelector('.rider-card[data-rider-id="Thomas_M"] .rider-stats')?.textContent?.trim() || '';
+                        const dayFiles = performance.getEntriesByType('resource')
+                            .map(r => r.name)
+                            .filter(n => n.includes('/data/days/2026-07-17'));
+                        return { thStats, dayFiles };
+                    """)
+                    assert any("2026-07-17.v2reload.json" in u for u in v2["dayFiles"]), (
+                        f"Returning navigation served stale v1 catalog instead of v2 bundle: {v2}"
+                    )
+                    assert "3h 25m" in v2["thStats"], f"DOM did not reflect mutated v2 manifest on first return load: {v2}"
+                    print("[PASS] Returning-browser reload-after-manifest-mutation: v1 -> mutated v2 loaded on first return navigation")
+                finally:
+                    client.close()
+                    ff.terminate()
+                    try:
+                        ff.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        ff.kill()
+        finally:
+            srv.terminate()
+            try:
+                srv.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                srv.kill()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=None, help="Verify an already-running server URL (otherwise starts dev-server.mjs locally)")
@@ -1388,6 +1533,8 @@ def main():
                 raise RuntimeError("dev-server.mjs failed to start")
 
         run_suite(base_url, args.screenshots)
+        if not args.url:
+            verify_manifest_reload_freshness()
         print("\nALL BROWSER UI/UX AND PERFORMANCE CHECKS PASSED.")
         return 0
     finally:

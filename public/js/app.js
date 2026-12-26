@@ -20,6 +20,7 @@ import { sampleFleetCurrent } from "./tide-engine.js";
 import { sampleFleetWind } from "./wind-engine.js";
 import {
   SPEED_SLIDER_MAX,
+  SUSTAINED_ANIMATION_MIN_SECONDS,
   buildAllDaysChapters,
   computeDayTimelineBounds,
   computeDefaultPlaybackSpeed,
@@ -32,6 +33,7 @@ import {
   formatPacificClock,
   formatSignedDuration,
   formatSpeedLabel,
+  isForcedPaddling,
   isPaddlingState,
   sliderValueToSpeed,
   speedToSliderValue,
@@ -1415,9 +1417,12 @@ function renderFrame(
           ? sampleWindFlowForPoint(epochSeconds, trackState.lat, trackState.lon)
           : null;
         if (trackState) {
-          trackState.paddlingDurationSec = isPaddlingState(trackState, windFlowDeg)
-            ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg, undefined, speedWindowSeconds)
-            : 0;
+          trackState.forcedPaddling = isForcedPaddling(chapter.id, rider.id, epochSeconds);
+          trackState.paddlingDurationSec = trackState.forcedPaddling
+            ? SUSTAINED_ANIMATION_MIN_SECONDS
+            : isPaddlingState(trackState, windFlowDeg)
+              ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg, undefined, speedWindowSeconds)
+              : 0;
         }
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
@@ -1458,6 +1463,7 @@ function renderFrame(
               inGap: trackState.inGap,
               gapDurationSec: trackState.gapDurationSec,
               paddlingDurationSec: trackState.paddlingDurationSec,
+              forcedPaddling: Boolean(trackState.forcedPaddling),
               finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,
@@ -1515,9 +1521,12 @@ function renderFrame(
           ? sampleWindFlowForPoint(targetEpoch, trackState.lat, trackState.lon)
           : null;
         if (trackState) {
-          trackState.paddlingDurationSec = isPaddlingState(trackState, windFlowDeg)
-            ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg, undefined, speedWindowSeconds)
-            : 0;
+          trackState.forcedPaddling = isForcedPaddling(state.activeDay, rider.id, targetEpoch);
+          trackState.paddlingDurationSec = trackState.forcedPaddling
+            ? SUSTAINED_ANIMATION_MIN_SECONDS
+            : isPaddlingState(trackState, windFlowDeg)
+              ? computePaddlingRunSeconds(decoded, trackState, windFlowDeg, undefined, speedWindowSeconds)
+              : 0;
         }
         renderer.updateActiveRiderFrame(rider, decoded, trackState, { visible: true, windFlowDeg });
         if (trackState) {
@@ -1558,6 +1567,7 @@ function renderFrame(
               inGap: trackState.inGap,
               gapDurationSec: trackState.gapDurationSec,
               paddlingDurationSec: trackState.paddlingDurationSec,
+              forcedPaddling: Boolean(trackState.forcedPaddling),
               finished: trackState.finished,
               bearingDeg: trackState.bearingDeg,
               windFlowDeg,

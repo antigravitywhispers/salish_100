@@ -80,6 +80,8 @@ export function decodeDeltaTrack(raw) {
   const cumDistM = new Float64Array(count);
   const speedsKt = new Float32Array(count);
   const avgSpeedsKt = new Float32Array(count);
+  const blockStartIdx = new Int32Array(count);
+  const blockEndIdx = new Int32Array(count);
   const coords = new Array(count);
   const hasRawHr = Array.isArray(raw.hr) && raw.hr.length === count;
   const heartRates = hasRawHr ? new Uint8Array(count) : null;
@@ -135,7 +137,18 @@ export function decodeDeltaTrack(raw) {
     speedsKt[0] = speedsKt[1];
   }
 
-  // Compute a ~40-second centered rolling average speed (respecting GPS gaps) for steady on-map labels
+  // Index contiguous non-gap blocks so dynamic rolling speed windows never span across GPS breaks
+  let blkStart = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (i > 0 && times[i] - times[i - 1] > GAP_THRESHOLD_SECONDS) {
+      for (let k = blkStart; k < i; k += 1) blockEndIdx[k] = i - 1;
+      blkStart = i;
+    }
+    blockStartIdx[i] = blkStart;
+  }
+  for (let k = blkStart; k < count; k += 1) blockEndIdx[k] = count - 1;
+
+  // Compute a ~40-second centered rolling average speed (respecting GPS gaps) as the default fallback
   let winLeft = 0;
   let winRight = 0;
   const halfWin = ROLLING_SPEED_WINDOW_SECONDS * 0.5;
@@ -176,6 +189,8 @@ export function decodeDeltaTrack(raw) {
     cumDistM,
     speedsKt,
     avgSpeedsKt,
+    blockStartIdx,
+    blockEndIdx,
     heartRates,
     hasHr: Boolean(heartRates),
     coords,

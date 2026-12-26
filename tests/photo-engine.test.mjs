@@ -4,12 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeDeltaTrack, distanceMeters } from "../public/js/track-codec.js";
+import { computeLegProgress, findTrackState } from "../public/js/timeline-engine.js";
 import {
   CAMP_PHOTO_CATEGORIES,
   FINISH_GRACE_SECONDS,
   PHOTO_BUCKET_GAP_SECONDS,
   PHOTO_BUCKET_MERGE_METERS,
   PHOTO_TRIGGER_RADIUS_METERS,
+  PHOTO_TRIGGER_TIME_WINDOW_SECONDS,
   buildPhotoTimeline,
   computeCampPolaroidCapacity,
   computePhotoToastLayout,
@@ -19,6 +21,7 @@ import {
   findTriggeredPhotoMatch,
   findUpcomingPhotoBuckets,
   isPhotoEligibleForRider,
+  isWithinPhotoTimeWindow,
   markBucketWitnessedByNearbyRiders,
   partitionCampPhotos,
   pickRandomPhotoFromBucket,
@@ -139,38 +142,81 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
     [buckets[1].id],
   );
 
-  // First-sailor proximity trigger fires as soon as ANY active sailor enters 450 m of the marker;
-  // later, when a further-behind sailor arrives with no photo active, another UNSHOWN photo from
-  // the cluster triggers (never repeating already-shown photos or interrupting an active toast).
+  // Spatial + temporal gating: an underway photo only triggers when the sailor has reached
+  // (or passed) the photo spot AND playback is within ±60 s (1 minute) of that photo's time!
+  assert.equal(PHOTO_TRIGGER_TIME_WINDOW_SECONDS, 60);
+  assert.equal(isWithinPhotoTimeWindow(2000, 1850, 1930), false);
+  assert.equal(isWithinPhotoTimeWindow(2000, 1930, 1945), true);
+  assert.equal(isWithinPhotoTimeWindow(2000, 1910, 2090), true); // high-speed step spans window
+  assert.equal(isWithinPhotoTimeWindow(2000, 2065, 2090), false);
+
   const proxBuckets = new Set();
   const proxPhotos = new Set();
   const riderWitness = new Set();
+  const reachedPhotos = new Set();
   const leadRiders = [
     { riderId: "Stewart_M", lat: 47.01, lon: -122.95 }, // far behind
     { riderId: "Thomas_M", lat: buckets[0].lat + 0.001, lon: buckets[0].lon }, // lead ~111 m away
   ];
-  const earlyNearHit = findTriggeredPhotoBucket(buckets, {
+  // 1. Inside 450 m, but 480 s EARLY (outside ±60 s): MUST NOT trigger (yet records spatial arrival!)
+  assert.equal(
+    findTriggeredPhotoBucket(buckets, {
+      activeRiders: leadRiders,
+      prevEpoch: 1500,
+      nextEpoch: 1520,
+      shownBucketIds: proxBuckets,
+      shownPhotoIds: proxPhotos,
+      triggeredRiderBuckets: riderWitness,
+      reachedRiderPhotos: reachedPhotos,
+      toastActive: false,
+      triggerRadiusMeters: PHOTO_TRIGGER_RADIUS_METERS,
+    }),
+    null,
+  );
+  // 2. Within ±60 s of p1 (2000), but ONLY far-away sailor present (not yet at/past spot): MUST NOT trigger!
+  assert.equal(
+    findTriggeredPhotoBucket(buckets, {
+      activeRiders: [{ riderId: "Stewart_M", lat: 47.01, lon: -122.95 }],
+      prevEpoch: 1950,
+      nextEpoch: 1970,
+      shownBucketIds: proxBuckets,
+      shownPhotoIds: proxPhotos,
+      triggeredRiderBuckets: riderWitness,
+      toastActive: false,
+      triggerRadiusMeters: PHOTO_TRIGGER_RADIUS_METERS,
+    }),
+    null,
+  );
+  // 3. Within ±60 s of p1 (2000) AND Thomas is within 450 m: triggers bucket 0 and ONLY selects time-matched p1!
+  const matchA = findTriggeredPhotoMatch(buckets, {
     activeRiders: leadRiders,
-    prevEpoch: 1500,
-    nextEpoch: 1520,
+    prevEpoch: 1950,
+    nextEpoch: 1970,
     shownBucketIds: proxBuckets,
     shownPhotoIds: proxPhotos,
     triggeredRiderBuckets: riderWitness,
+    reachedRiderPhotos: reachedPhotos,
     toastActive: false,
     triggerRadiusMeters: PHOTO_TRIGGER_RADIUS_METERS,
   });
-  assert.equal(earlyNearHit?.id, buckets[0].id);
-  const pickA = pickRandomPhotoFromBucket(earlyNearHit, () => 0.0, { excludePhotoIds: proxPhotos });
-  proxBuckets.add(earlyNearHit.id);
+  assert.equal(matchA?.bucket.id, buckets[0].id);
+  const pickA = pickRandomPhotoFromBucket(matchA.bucket, () => 0.99, {
+    excludePhotoIds: proxPhotos,
+    eligiblePhotoIds: matchA.eligiblePhotoIds,
+  });
+  assert.equal(pickA.photo.id, "p1", "must only pick photos within ±60 s (not p4b from 4400)");
+  proxBuckets.add(matchA.bucket.id);
   proxPhotos.add(pickA.photo.id);
-  markBucketWitnessedByNearbyRiders(earlyNearHit, leadRiders, riderWitness);
+  markBucketWitnessedByNearbyRiders(matchA.bucket, leadRiders, riderWitness, undefined, {
+    matchedRiderId: matchA.rider.riderId,
+  });
 
   // While Thomas is still near bucket 0, he does NOT re-trigger bucket 0
   assert.equal(
     findTriggeredPhotoBucket(buckets, {
       activeRiders: leadRiders,
-      prevEpoch: 1520,
-      nextEpoch: 1540,
+      prevEpoch: 2080,
+      nextEpoch: 2110,
       shownBucketIds: proxBuckets,
       shownPhotoIds: proxPhotos,
       triggeredRiderBuckets: riderWitness,
@@ -179,7 +225,7 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
     null,
   );
 
-  // Later: Stewart (further behind) arrives near bucket 0 while a photo IS active -> waits!
+  // Later: Stewart (further behind) arrives near bucket 0 within ±60 s of p2 (2120) while a photo IS active -> waits!
   const trailingRiders = [
     { riderId: "Thomas_M", lat: 47.15, lon: -122.80 },
     { riderId: "Stewart_M", lat: buckets[0].lat + 0.001, lon: buckets[0].lon },
@@ -187,8 +233,8 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
   assert.equal(
     findTriggeredPhotoBucket(buckets, {
       activeRiders: trailingRiders,
-      prevEpoch: 2500,
-      nextEpoch: 2520,
+      prevEpoch: 2090,
+      nextEpoch: 2110,
       shownBucketIds: proxBuckets,
       shownPhotoIds: proxPhotos,
       triggeredRiderBuckets: riderWitness,
@@ -197,21 +243,52 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
     null,
   );
 
-  // Once NO photo is active, trailing Stewart triggers an UNSHOWN photo from bucket 0!
-  const trailingHit = findTriggeredPhotoBucket(buckets, {
+  // Once NO photo is active, trailing Stewart triggers an UNSHOWN photo from bucket 0 within ±60 s!
+  const trailingMatch = findTriggeredPhotoMatch(buckets, {
     activeRiders: trailingRiders,
-    prevEpoch: 2520,
-    nextEpoch: 2540,
+    prevEpoch: 2110,
+    nextEpoch: 2130,
     shownBucketIds: proxBuckets,
     shownPhotoIds: proxPhotos,
     triggeredRiderBuckets: riderWitness,
     toastActive: false,
   });
-  assert.equal(trailingHit?.id, buckets[0].id);
-  const pickB = pickRandomPhotoFromBucket(trailingHit, () => 0.0, { excludePhotoIds: proxPhotos });
+  assert.equal(trailingMatch?.bucket.id, buckets[0].id);
+  const pickB = pickRandomPhotoFromBucket(trailingMatch.bucket, () => 0.0, {
+    excludePhotoIds: proxPhotos,
+    eligiblePhotoIds: trailingMatch.eligiblePhotoIds,
+  });
   assert.notEqual(pickB.photo.id, pickA.photo.id, "trailing sailor must get a fresh unshown photo");
   proxPhotos.add(pickB.photo.id);
-  markBucketWitnessedByNearbyRiders(trailingHit, trailingRiders, riderWitness);
+  markBucketWitnessedByNearbyRiders(trailingMatch.bucket, trailingRiders, riderWitness, undefined, {
+    matchedRiderId: trailingMatch.rider.riderId,
+  });
+
+  // 4. "Or past it": Thomas passed p4 early (recorded in reachedRiderPhotos) OR is past p4 along legBounds ->
+  //    triggers cleanly once playback enters ±60 s of p4 (4200), even when >450 m beyond p4!
+  const legBounds = {
+    fromStop: { lat: 47.06, lon: -122.90 },
+    toStop: { lat: 47.16, lon: -122.80 },
+  };
+  const pastHit = findTriggeredPhotoMatch(buckets, {
+    activeRiders: [
+      {
+        riderId: "Thomas_M",
+        lat: 47.145, // ~1.7 km past p4 (47.13, -122.83) toward finish
+        lon: -122.815,
+        started: true,
+        finished: false,
+      },
+    ],
+    prevEpoch: 4170,
+    nextEpoch: 4190,
+    shownBucketIds: proxBuckets,
+    shownPhotoIds: proxPhotos,
+    triggeredRiderBuckets: riderWitness,
+    legBounds,
+    toastActive: false,
+  });
+  assert.equal(pastHit?.bucket.id, buckets[1].id, "rider already past spot within ±60 s must trigger");
 
   // Single-photo bucket 1: once shown, a trailing sailor does NOT repeat the already-shown photo!
   proxBuckets.add(buckets[1].id);
@@ -219,8 +296,8 @@ test("pickRandomPhotoFromBucket, findCrossedPhotoBucket, and findUpcomingPhotoBu
   assert.equal(
     findTriggeredPhotoBucket(buckets, {
       activeRiders: [{ riderId: "Stewart_M", lat: buckets[1].lat, lon: buckets[1].lon }],
-      prevEpoch: 4500,
-      nextEpoch: 4520,
+      prevEpoch: 4190,
+      nextEpoch: 4210,
       shownBucketIds: proxBuckets,
       shownPhotoIds: proxPhotos,
       triggeredRiderBuckets: riderWitness,
@@ -558,15 +635,31 @@ test("first-name photo owner matching restricts triggers to the photographer's r
     null,
   );
 
-  // 2. Stewart sails within 450 m of s1: triggers immediately and picks s1
+  // 2. Stewart sails within 450 m of s1, but 100 s LATE (outside ±60 s): MUST NOT trigger!
+  assert.equal(
+    findTriggeredPhotoMatch(buckets, {
+      activeRiders: [
+        { riderId: "Thomas_M", name: "Thomas M", lat: 47.15, lon: -122.90 },
+        { riderId: "Stewart_M", name: "Stewart M", lat: 47.1005, lon: -122.90 },
+      ],
+      knownRiderNames,
+      prevEpoch: 1600,
+      nextEpoch: 1620,
+      shownBucketIds: shownBuckets,
+      shownPhotoIds: shownPhotos,
+      triggeredRiderBuckets: witnessed,
+    }),
+    null,
+  );
+  // Stewart within 450 m of s1 AND within ±60 s (1530..1550): triggers immediately and picks s1!
   const mStewart = findTriggeredPhotoMatch(buckets, {
     activeRiders: [
       { riderId: "Thomas_M", name: "Thomas M", lat: 47.15, lon: -122.90 },
       { riderId: "Stewart_M", name: "Stewart M", lat: 47.1005, lon: -122.90 },
     ],
     knownRiderNames,
-    prevEpoch: 1600,
-    nextEpoch: 1620,
+    prevEpoch: 1530,
+    nextEpoch: 1550,
     shownBucketIds: shownBuckets,
     shownPhotoIds: shownPhotos,
     triggeredRiderBuckets: witnessed,
@@ -689,4 +782,106 @@ test("first-name photo owner matching restricts triggers to the photographer's r
   };
   const sepBuckets = buildPhotoTimeline(sepRaw, SAMPLE_DAYS).underwayBucketsByDay.get("2026-07-17");
   assert.equal(sepBuckets.length, 2, "different owners >900m apart must stay in distinct buckets");
+
+  // 6. Real-data 7-day playback invariant: simulating 300x and 5000x across all 7 compiled days triggers
+  //    every single underway bucket for its exact photographer strictly within ±60 s + 1 frame step!
+  const catalog = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "public", "data", "catalog.json"), "utf8"),
+  );
+  const realRaw = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "public", "data", catalog.photosFile), "utf8"),
+  );
+  const realTimeline = buildPhotoTimeline(realRaw, catalog.days);
+  const stopsById = new Map(catalog.stops.map((s) => [s.id, s]));
+  const ridersById = new Map(catalog.riders.map((r) => [r.id, r]));
+  const allRiderNames = catalog.riders.map((r) => r.name);
+
+  for (const speed of [300, 5000]) {
+    const stepSec = Math.max(1, Math.round(speed * 0.01667));
+    for (const day of catalog.days) {
+      const dayData = JSON.parse(
+        fs.readFileSync(path.join(ROOT, "public", "data", day.file), "utf8"),
+      );
+      const decodedList = dayData.tracks.map((tr) => decodeDeltaTrack(tr));
+      const fromStop = stopsById.get(day.fromStop);
+      const toStop = stopsById.get(day.toStop);
+      const dayBuckets = realTimeline.underwayBucketsByDay.get(day.id) ?? [];
+
+      const simShownBuckets = new Set();
+      const simShownPhotos = new Set();
+      const simWitnessed = new Set();
+      const simReached = new Set();
+      const lastPos = new Map();
+      let prevEp = day.startEpoch;
+
+      for (let ep = day.startEpoch; ep <= day.endEpoch + stepSec; ep += stepSec) {
+        const curEp = Math.min(day.endEpoch, ep);
+        const photoRiders = [];
+        for (const tr of decodedList) {
+          const rider = ridersById.get(tr.riderId);
+          const st = findTrackState(tr, curEp);
+          const prev = lastPos.get(tr.riderId);
+          photoRiders.push({
+            riderId: tr.riderId,
+            name: rider?.name ?? tr.riderId,
+            lat: st.lat,
+            lon: st.lon,
+            prevLat: prev?.lat ?? null,
+            prevLon: prev?.lon ?? null,
+            epoch: curEp,
+            prevEpoch: prev?.epoch ?? null,
+            started: st.started,
+            finished: st.finished,
+            legProgress: computeLegProgress(st.lat, st.lon, fromStop, toStop),
+          });
+          lastPos.set(tr.riderId, { lat: st.lat, lon: st.lon, epoch: curEp });
+        }
+        if (curEp > prevEp) {
+          let m;
+          while (
+            (m = findTriggeredPhotoMatch(dayBuckets, {
+              activeRiders: photoRiders,
+              knownRiderNames: allRiderNames,
+              prevEpoch: prevEp,
+              nextEpoch: curEp,
+              shownBucketIds: simShownBuckets,
+              shownPhotoIds: simShownPhotos,
+              triggeredRiderBuckets: simWitnessed,
+              reachedRiderPhotos: simReached,
+              legBounds: { fromStop, toStop },
+              toastActive: false,
+            }))
+          ) {
+            const p = pickRandomPhotoFromBucket(m.bucket, () => 0, {
+              excludePhotoIds: simShownPhotos,
+              eligiblePhotoIds: m.eligiblePhotoIds,
+              riderFirstName: m.riderFirstName,
+              knownRiderFirstNames: m.knownRiderFirstNames,
+            });
+            assert.ok(p, `Expected eligible pick for ${m.bucket.id} at ${speed}x`);
+            assert.equal(p.photo.owner, m.riderFirstName, `Owner mismatch on ${p.photo.id}`);
+            assert.ok(
+              Math.abs(curEp - p.photo.triggerEpoch) <= PHOTO_TRIGGER_TIME_WINDOW_SECONDS + stepSec,
+              `Photo ${p.photo.id} fired outside ±60s window at ${speed}x`,
+            );
+            simShownBuckets.add(m.bucket.id);
+            simShownPhotos.add(p.photo.id);
+            markBucketWitnessedByNearbyRiders(m.bucket, photoRiders, simWitnessed, undefined, {
+              matchedRiderId: m.rider?.riderId ?? null,
+              matchedRiderFirstName: m.riderFirstName,
+              shownPhotoIds: simShownPhotos,
+              knownRiderFirstNames: m.knownRiderFirstNames,
+            });
+          }
+        }
+        prevEp = curEp;
+        if (curEp >= day.endEpoch) break;
+      }
+      assert.equal(
+        simShownBuckets.size,
+        dayBuckets.length,
+        `Day ${day.dayNumber} missed underway buckets at ${speed}x (${simShownBuckets.size}/${dayBuckets.length})`,
+      );
+    }
+  }
 });

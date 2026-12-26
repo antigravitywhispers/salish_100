@@ -10,11 +10,13 @@
  */
 
 import { distanceMeters } from "./track-codec.js";
+import { computeLegProgress } from "./timeline-engine.js";
 
 export const PHOTO_BUCKET_GAP_SECONDS = 900; // 15-minute underway clustering window
 export const PHOTO_BUCKET_MERGE_METERS = 900; // Also merge same-day underway photos within 900 m (~0.5 nm)
 export const FINISH_GRACE_SECONDS = 600; // Treat final-day finish celebration shots <=10m after finish as underway/finish
-export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo as soon as a sailor comes within 450 m of marker
+export const PHOTO_TRIGGER_RADIUS_METERS = 450; // Trigger underway photo when photographer is within 450 m of spot (or past it)
+export const PHOTO_TRIGGER_TIME_WINDOW_SECONDS = 60; // Require playback time to be within ±1 minute of the photo timestamp
 export const CAMP_PHOTO_CATEGORIES = Object.freeze(["participants", "gear", "camp", "other"]);
 
 /**
@@ -52,6 +54,57 @@ export function isPhotoEligibleForRider(photo, riderFirstName, knownRiderFirstNa
   const effectiveOwner = resolveEffectivePhotoOwner(photo, knownRiderFirstNames);
   if (!effectiveOwner) return true;
   return Boolean(riderFirstName && effectiveOwner === riderFirstName);
+}
+
+/**
+ * Determine whether playback time `[prevEpoch, nextEpoch]` (or instantaneous `nextEpoch`)
+ * overlaps within `±windowSeconds` (default ±60 s / 1 minute) of `photoEpoch`.
+ * Checking interval overlap guarantees high playback speeds (300x-5000x) never skip a 2-minute window.
+ */
+export function isWithinPhotoTimeWindow(
+  photoEpoch,
+  prevEpoch,
+  nextEpoch,
+  windowSeconds = PHOTO_TRIGGER_TIME_WINDOW_SECONDS,
+) {
+  if (!Number.isFinite(photoEpoch) || !Number.isFinite(windowSeconds) || windowSeconds < 0) {
+    return false;
+  }
+  const targetLo = photoEpoch - windowSeconds;
+  const targetHi = photoEpoch + windowSeconds;
+  if (Number.isFinite(prevEpoch) && Number.isFinite(nextEpoch)) {
+    const stepLo = Math.min(prevEpoch, nextEpoch);
+    const stepHi = Math.max(prevEpoch, nextEpoch);
+    return stepHi >= targetLo && stepLo <= targetHi;
+  }
+  if (Number.isFinite(nextEpoch)) {
+    return Math.abs(nextEpoch - photoEpoch) <= windowSeconds;
+  }
+  return false;
+}
+
+function distancePointToSegmentMeters(lat, lon, latA, lonA, latB, lonB) {
+  if (!Number.isFinite(latA) || !Number.isFinite(lonA)) {
+    return distanceMeters(lat, lon, latB, lonB);
+  }
+  const dB = distanceMeters(lat, lon, latB, lonB);
+  const dA = distanceMeters(lat, lon, latA, lonA);
+  if (latA === latB && lonA === lonB) return dB;
+  const cosLat = Math.cos(((lat + latA + latB) / 3) * (Math.PI / 180));
+  const mPerDegLat = 111_320;
+  const mPerDegLon = 111_320 * cosLat;
+  const ax = (lonA - lon) * mPerDegLon;
+  const ay = (latA - lat) * mPerDegLat;
+  const bx = (lonB - lon) * mPerDegLon;
+  const by = (latB - lat) * mPerDegLat;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-6) return Math.min(dA, dB);
+  const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq));
+  const px = ax + t * dx;
+  const py = ay + t * dy;
+  return Math.min(dA, dB, Math.hypot(px, py));
 }
 
 /**
@@ -359,12 +412,18 @@ export function partitionCampPhotos(photos) {
 
 /**
  * Randomly pick a single representative photo from an underway cluster, optionally excluding
- * photo IDs that have already been displayed and filtering to photos owned by `riderFirstName`.
+ * photo IDs that have already been displayed, restricting to `eligiblePhotoIds` (e.g., those
+ * matching the active ±1 min window + spatial gate), and filtering to photos owned by `riderFirstName`.
  */
 export function pickRandomPhotoFromBucket(
   bucket,
   rng = Math.random,
-  { excludePhotoIds = null, riderFirstName = null, knownRiderFirstNames = null } = {},
+  {
+    excludePhotoIds = null,
+    eligiblePhotoIds = null,
+    riderFirstName = null,
+    knownRiderFirstNames = null,
+  } = {},
 ) {
   if (!bucket || !Array.isArray(bucket.photos) || bucket.photos.length === 0) return null;
   const unshown = excludePhotoIds
@@ -372,10 +431,14 @@ export function pickRandomPhotoFromBucket(
     : bucket.photos;
   if (unshown.length === 0) return null;
 
+  let available = eligiblePhotoIds
+    ? unshown.filter((p) => eligiblePhotoIds.has(p.id))
+    : unshown;
+  if (available.length === 0) return null;
+
   const normRider = extractFirstName(riderFirstName);
-  let available = unshown;
   if (normRider || (knownRiderFirstNames && knownRiderFirstNames.size > 0)) {
-    available = unshown.filter((p) => isPhotoEligibleForRider(p, normRider, knownRiderFirstNames));
+    available = available.filter((p) => isPhotoEligibleForRider(p, normRider, knownRiderFirstNames));
     if (available.length === 0) return null;
     if (normRider) {
       const ownedByRider = available.filter(
@@ -399,22 +462,39 @@ export function pickRandomPhotoFromBucket(
 }
 
 /**
- * Mark active sailors currently within `triggerRadiusMeters` of `bucket` as having witnessed
- * this cluster trigger so side-by-side sailors do not double-fire unattributed photos, while
- * preserving unshown photos owned by a different sailor who has not yet triggered their own shots.
+ * Mark the triggering sailor and any nearby sailors within `triggerRadiusMeters` of `bucket`
+ * as having witnessed this cluster trigger so side-by-side sailors do not double-fire unattributed
+ * photos, while preserving unshown photos owned by a different sailor who has not yet triggered theirs.
  */
 export function markBucketWitnessedByNearbyRiders(
   bucket,
   activeRiders = [],
   triggeredRiderBuckets = null,
   triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
-  { matchedRiderFirstName = null, shownPhotoIds = null, knownRiderFirstNames = null } = {},
+  {
+    matchedRiderId = null,
+    matchedRiderFirstName = null,
+    shownPhotoIds = null,
+    knownRiderFirstNames = null,
+  } = {},
 ) {
-  if (!bucket || !triggeredRiderBuckets || !Array.isArray(activeRiders)) return;
+  if (!bucket || !triggeredRiderBuckets) return;
+  if (matchedRiderId) {
+    triggeredRiderBuckets.add(`${bucket.id}:${matchedRiderId}`);
+  }
+  if (!Array.isArray(activeRiders)) return;
   const normMatched = extractFirstName(matchedRiderFirstName);
   for (const r of activeRiders) {
     if (!r || !r.riderId || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) continue;
-    if (distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon) > triggerRadiusMeters) continue;
+    let bestDist = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
+    if (bestDist > triggerRadiusMeters && Array.isArray(bucket.photos)) {
+      for (const p of bucket.photos) {
+        if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+        const d = distanceMeters(r.lat, r.lon, p.lat, p.lon);
+        if (d < bestDist) bestDist = d;
+      }
+    }
+    if (r.riderId !== matchedRiderId && bestDist > triggerRadiusMeters) continue;
     const riderFirst = extractFirstName(r.name || r.riderId);
     if (
       normMatched &&
@@ -451,14 +531,17 @@ export function findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucke
 }
 
 /**
- * Find the triggered underway photo bucket AND the matched sailor (if matched by proximity):
- * 1. An active sailor comes within `triggerRadiusMeters` of an untouched cluster containing
- *    at least one unshown photo eligible for that sailor (first-name owner match when present);
- * 2. When NO photo is currently active (`!toastActive`), a sailor who has not yet witnessed
- *    an already-visited cluster passes within `triggerRadiusMeters` AND that cluster still
- *    contains an unshown photo eligible for that sailor; or
- * 3. Forward timestamp crossing reaches an untouched cluster (only for unattributed photos,
- *    or when the owning sailor is actively on the water).
+ * Find the triggered underway photo bucket AND the matched photographer:
+ * Every triggered photo must satisfy ALL of:
+ *   1. Photographer match (first-name owner match when present; unshown photo);
+ *   2. Spatial gate: the photographer has gotten within `triggerRadiusMeters` (450 m) of the
+ *      photo spot (currently, during this frame step, or earlier in the leg via `reachedRiderPhotos`)
+ *      OR has already passed it (finished the leg or passed its route progress along `legBounds`);
+ *   3. Temporal gate: playback time is within `±timeWindowSeconds` (default ±60 s / 1 minute) of
+ *      that photo's capture/trigger timestamp (`photo.triggerEpoch`).
+ *
+ * Pass 1 triggers untouched clusters; Pass 2 allows a second/trailing photographer with unshown
+ * photos in an already-visited cluster to trigger once no photo toast is currently active.
  */
 export function findTriggeredPhotoMatch(
   buckets,
@@ -471,8 +554,11 @@ export function findTriggeredPhotoMatch(
     shownBucketIds = null,
     shownPhotoIds = null,
     triggeredRiderBuckets = null,
+    reachedRiderPhotos = null,
+    legBounds = null,
     toastActive = false,
     triggerRadiusMeters = PHOTO_TRIGGER_RADIUS_METERS,
+    timeWindowSeconds = PHOTO_TRIGGER_TIME_WINDOW_SECONDS,
   } = {},
 ) {
   if (!Array.isArray(buckets) || buckets.length === 0) return null;
@@ -485,6 +571,8 @@ export function findTriggeredPhotoMatch(
         .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
         .map((p, idx) => ({ riderId: `pos-${idx}`, lat: p[0], lon: p[1], firstName: null }));
 
+  if (riders.length === 0 || triggerRadiusMeters <= 0) return null;
+
   const knownRiderFirstNames = new Set();
   if (Array.isArray(knownRiderNames)) {
     for (const nm of knownRiderNames) {
@@ -496,75 +584,165 @@ export function findTriggeredPhotoMatch(
     if (r.firstName) knownRiderFirstNames.add(r.firstName);
   }
 
-  const hasEligibleUnshown = (bucket, riderFirstName) => {
-    if (!Array.isArray(bucket.photos) || bucket.photos.length === 0) return false;
-    return bucket.photos.some(
-      (p) =>
-        (!shownPhotoIds || !shownPhotoIds.has(p.id)) &&
-        isPhotoEligibleForRider(p, riderFirstName, knownRiderFirstNames),
-    );
-  };
+  const getPhotoCoords = (bucket, photo) => ({
+    lat: Number.isFinite(photo.lat) ? photo.lat : bucket.lat,
+    lon: Number.isFinite(photo.lon) ? photo.lon : bucket.lon,
+  });
 
-  const distanceToEligiblePhotos = (bucket, r) => {
-    let best = distanceMeters(r.lat, r.lon, bucket.lat, bucket.lon);
-    for (const p of bucket.photos) {
-      if (shownPhotoIds && shownPhotoIds.has(p.id)) continue;
-      if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames)) continue;
-      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
-      const d = distanceMeters(r.lat, r.lon, p.lat, p.lon);
-      if (d < best) best = d;
-    }
-    return best;
-  };
-
-  if (riders.length > 0 && triggerRadiusMeters > 0) {
-    // Pass 1: Untouched cluster reached by an eligible sailor
-    let bestFresh = null;
-    let bestFreshDist = Number.POSITIVE_INFINITY;
+  // Record spatial arrival whenever a photographer reaches within `triggerRadiusMeters` of one
+  // of their photos (even before the ±1 minute time window opens), so passing early still counts
+  // as "has gotten within the right spot or past it" when the photo timestamp arrives.
+  if (reachedRiderPhotos) {
     for (const bucket of buckets) {
-      if (shownBucketIds?.has(bucket.id)) continue;
-      if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
-      for (const r of riders) {
-        if (!hasEligibleUnshown(bucket, r.firstName)) continue;
-        const d = distanceToEligiblePhotos(bucket, r);
-        if (d <= triggerRadiusMeters && d < bestFreshDist) {
-          bestFreshDist = d;
-          bestFresh = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
-        }
-      }
-    }
-    if (bestFresh) return bestFresh;
-
-    // Pass 2: Further-behind (or second owning) sailor passes a previously visited cluster
-    // while no photo is active and the cluster still has an unshown photo eligible for them
-    if (!toastActive && shownPhotoIds) {
-      let bestTrailing = null;
-      let bestTrailingDist = Number.POSITIVE_INFINITY;
-      for (const bucket of buckets) {
-        if (!shownBucketIds?.has(bucket.id)) continue;
-        if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+      if (!Array.isArray(bucket.photos)) continue;
+      for (const p of bucket.photos) {
+        const { lat: pLat, lon: pLon } = getPhotoCoords(bucket, p);
+        if (!Number.isFinite(pLat) || !Number.isFinite(pLon)) continue;
         for (const r of riders) {
-          if (triggeredRiderBuckets?.has(`${bucket.id}:${r.riderId}`)) continue;
-          if (!hasEligibleUnshown(bucket, r.firstName)) continue;
-          const d = distanceToEligiblePhotos(bucket, r);
-          if (d <= triggerRadiusMeters && d < bestTrailingDist) {
-            bestTrailingDist = d;
-            bestTrailing = { bucket, rider: r, riderFirstName: r.firstName, knownRiderFirstNames };
+          if (!r.riderId) continue;
+          if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames)) continue;
+          const stepDist = distancePointToSegmentMeters(
+            pLat,
+            pLon,
+            r.prevLat,
+            r.prevLon,
+            r.lat,
+            r.lon,
+          );
+          if (stepDist <= triggerRadiusMeters) {
+            reachedRiderPhotos.add(`${r.riderId}:${p.id}`);
           }
         }
       }
-      if (bestTrailing) return bestTrailing;
     }
   }
 
-  // Pass 3: Timestamp fallback for untouched clusters without a strict owner constraint
-  const crossed = findCrossedPhotoBucket(buckets, prevEpoch, nextEpoch, shownBucketIds);
-  if (!crossed) return null;
-  const unshownCrossed = crossed.photos.filter((p) => !shownPhotoIds || !shownPhotoIds.has(p.id));
-  if (unshownCrossed.length === 0) return null;
-  const hasUnowned = unshownCrossed.some((p) => !resolveEffectivePhotoOwner(p, knownRiderFirstNames));
-  if (!hasUnowned) return null;
-  return { bucket: crossed, rider: null, riderFirstName: null, knownRiderFirstNames };
+  const hasReachedOrPassedSpot = (bucket, photo, r) => {
+    const { lat: pLat, lon: pLon } = getPhotoCoords(bucket, photo);
+    if (!Number.isFinite(pLat) || !Number.isFinite(pLon)) {
+      return { ok: false, dist: Number.POSITIVE_INFINITY };
+    }
+    const curDist = distanceMeters(r.lat, r.lon, pLat, pLon);
+    const stepDist = distancePointToSegmentMeters(
+      pLat,
+      pLon,
+      r.prevLat,
+      r.prevLon,
+      r.lat,
+      r.lon,
+    );
+    const bestDist = Math.min(curDist, stepDist);
+    if (stepDist <= triggerRadiusMeters) {
+      return { ok: true, dist: bestDist };
+    }
+    if (reachedRiderPhotos && r.riderId && reachedRiderPhotos.has(`${r.riderId}:${photo.id}`)) {
+      return { ok: true, dist: bestDist };
+    }
+    if (r.finished) {
+      return { ok: true, dist: bestDist };
+    }
+    if (r.started !== false) {
+      const rProg = Number.isFinite(r.legProgress)
+        ? r.legProgress
+        : legBounds?.fromStop && legBounds?.toStop
+          ? computeLegProgress(r.lat, r.lon, legBounds.fromStop, legBounds.toStop)
+          : null;
+      const pProg = Number.isFinite(photo.legProgress)
+        ? photo.legProgress
+        : legBounds?.fromStop && legBounds?.toStop
+          ? computeLegProgress(pLat, pLon, legBounds.fromStop, legBounds.toStop)
+          : null;
+      if (Number.isFinite(rProg) && Number.isFinite(pProg) && rProg >= pProg) {
+        return { ok: true, dist: bestDist };
+      }
+    }
+    return { ok: false, dist: bestDist };
+  };
+
+  const getReadyPhotosForRider = (bucket, r) => {
+    if (!Array.isArray(bucket.photos) || bucket.photos.length === 0) return null;
+    const rPrevEpoch = Number.isFinite(r.prevEpoch) ? r.prevEpoch : prevEpoch;
+    const rNextEpoch = Number.isFinite(r.epoch) ? r.epoch : nextEpoch;
+    const ready = [];
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const p of bucket.photos) {
+      if (shownPhotoIds && shownPhotoIds.has(p.id)) continue;
+      if (!isPhotoEligibleForRider(p, r.firstName, knownRiderFirstNames)) continue;
+      if (!isWithinPhotoTimeWindow(p.triggerEpoch, rPrevEpoch, rNextEpoch, timeWindowSeconds)) {
+        continue;
+      }
+      const spatial = hasReachedOrPassedSpot(bucket, p, r);
+      if (!spatial.ok) continue;
+      ready.push(p);
+      if (spatial.dist < bestDist) bestDist = spatial.dist;
+    }
+    if (ready.length === 0) return null;
+    if (r.firstName) {
+      const owned = ready.filter(
+        (p) => resolveEffectivePhotoOwner(p, knownRiderFirstNames) === r.firstName,
+      );
+      if (owned.length > 0) {
+        return {
+          eligiblePhotoIds: new Set(owned.map((p) => p.id)),
+          bestDist,
+        };
+      }
+    }
+    return {
+      eligiblePhotoIds: new Set(ready.map((p) => p.id)),
+      bestDist,
+    };
+  };
+
+  // Pass 1: Untouched cluster where an eligible photographer is at/past the spot AND within ±1 min
+  let bestFresh = null;
+  let bestFreshDist = Number.POSITIVE_INFINITY;
+  for (const bucket of buckets) {
+    if (shownBucketIds?.has(bucket.id)) continue;
+    if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+    for (const r of riders) {
+      const ready = getReadyPhotosForRider(bucket, r);
+      if (ready && ready.bestDist < bestFreshDist) {
+        bestFreshDist = ready.bestDist;
+        bestFresh = {
+          bucket,
+          rider: r,
+          riderFirstName: r.firstName,
+          knownRiderFirstNames,
+          eligiblePhotoIds: ready.eligiblePhotoIds,
+        };
+      }
+    }
+  }
+  if (bestFresh) return bestFresh;
+
+  // Pass 2: Second/trailing photographer reaches/passes an already-visited cluster within ±1 min
+  // of their own unshown photo while no photo toast is currently active
+  if (!toastActive && shownPhotoIds) {
+    let bestTrailing = null;
+    let bestTrailingDist = Number.POSITIVE_INFINITY;
+    for (const bucket of buckets) {
+      if (!shownBucketIds?.has(bucket.id)) continue;
+      if (!Number.isFinite(bucket.lat) || !Number.isFinite(bucket.lon)) continue;
+      for (const r of riders) {
+        if (triggeredRiderBuckets?.has(`${bucket.id}:${r.riderId}`)) continue;
+        const ready = getReadyPhotosForRider(bucket, r);
+        if (ready && ready.bestDist < bestTrailingDist) {
+          bestTrailingDist = ready.bestDist;
+          bestTrailing = {
+            bucket,
+            rider: r,
+            riderFirstName: r.firstName,
+            knownRiderFirstNames,
+            eligiblePhotoIds: ready.eligiblePhotoIds,
+          };
+        }
+      }
+    }
+    if (bestTrailing) return bestTrailing;
+  }
+
+  return null;
 }
 
 /**

@@ -5,6 +5,7 @@
 import {
   GAP_THRESHOLD_SECONDS,
   METERS_PER_NM,
+  MPS_TO_KNOTS,
   bearingDegrees,
   distanceMeters,
 } from "./track-codec.js";
@@ -14,6 +15,7 @@ export const DEFAULT_PLAYBACK_SPEED = 300;
 export const MIN_PLAYBACK_SPEED = 1;
 export const MAX_PLAYBACK_SPEED = 5000;
 export const SPEED_SLIDER_MAX = 1000;
+export const SPEED_AVG_PLAYBACK_SECONDS = 2; // Speed average spans 2 real playback seconds (e.g., 600 s at 300x)
 
 /**
  * Convert a [0..SPEED_SLIDER_MAX] linear slider position into a smooth logarithmic speed [1..5000].
@@ -177,9 +179,92 @@ export function findChapterAtTime(chapters, timelineTime) {
 }
 
 /**
- * Binary-search a decoded track for the rider's exact interpolated state at targetEpoch.
+ * Compute the rolling average speed window (in track seconds) corresponding to
+ * `SPEED_AVG_PLAYBACK_SECONDS` (2 s) of real-time playback at `playbackSpeed`
+ * (e.g., 300x playback -> 600 s track-time rolling average).
  */
-export function findTrackState(decoded, targetEpoch) {
+export function computeSpeedAverageWindowSeconds(playbackSpeed = DEFAULT_PLAYBACK_SPEED) {
+  const safeSpeed =
+    Number.isFinite(playbackSpeed) && playbackSpeed > 0 ? playbackSpeed : DEFAULT_PLAYBACK_SPEED;
+  return SPEED_AVG_PLAYBACK_SECONDS * safeSpeed;
+}
+
+function interpolateCumDistInBlock(times, cumDistM, bStart, bEnd, targetEpoch) {
+  if (targetEpoch <= times[bStart]) return cumDistM[bStart];
+  if (targetEpoch >= times[bEnd]) return cumDistM[bEnd];
+  let lo = bStart;
+  let hi = bEnd;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= targetEpoch) lo = mid;
+    else hi = mid;
+  }
+  const segDt = times[hi] - times[lo];
+  const frac = segDt > 0 ? (targetEpoch - times[lo]) / segDt : 0;
+  return cumDistM[lo] + (cumDistM[hi] - cumDistM[lo]) * frac;
+}
+
+/**
+ * Compute a centered rolling average speed (in knots) over `windowSeconds` of track time
+ * around `targetEpoch`, clamped cleanly to the contiguous non-gap track block.
+ */
+export function computeWindowAvgSpeedKt(decoded, targetEpoch, windowSeconds, anchorIndex = null) {
+  if (
+    !decoded ||
+    !decoded.count ||
+    decoded.count < 2 ||
+    !Number.isFinite(targetEpoch) ||
+    !Number.isFinite(windowSeconds) ||
+    windowSeconds <= 0
+  ) {
+    return null;
+  }
+  const { count, times, cumDistM, speedsKt, blockStartIdx, blockEndIdx } = decoded;
+  const last = count - 1;
+  if (targetEpoch < times[0] || targetEpoch >= times[last]) return 0;
+
+  let low = anchorIndex;
+  if (!Number.isInteger(low) || low < 0 || low >= last) {
+    low = 0;
+    let high = last;
+    while (low + 1 < high) {
+      const mid = (low + high) >> 1;
+      if (times[mid] <= targetEpoch) low = mid;
+      else high = mid;
+    }
+  }
+
+  if (times[low + 1] - times[low] > GAP_THRESHOLD_SECONDS) return 0;
+
+  let bStart;
+  let bEnd;
+  if (blockStartIdx && blockEndIdx) {
+    bStart = blockStartIdx[low];
+    bEnd = blockEndIdx[low];
+  } else {
+    bStart = low;
+    while (bStart > 0 && times[bStart] - times[bStart - 1] <= GAP_THRESHOLD_SECONDS) bStart -= 1;
+    bEnd = low + 1;
+    while (bEnd < last && times[bEnd + 1] - times[bEnd] <= GAP_THRESHOLD_SECONDS) bEnd += 1;
+  }
+
+  const halfWin = windowSeconds * 0.5;
+  const tLo = Math.max(times[bStart], targetEpoch - halfWin);
+  const tHi = Math.min(times[bEnd], targetEpoch + halfWin);
+  const spanDt = tHi - tLo;
+  if (spanDt <= 1e-6) return speedsKt[low] ?? 0;
+
+  const distLo = interpolateCumDistInBlock(times, cumDistM, bStart, bEnd, tLo);
+  const distHi = interpolateCumDistInBlock(times, cumDistM, bStart, bEnd, tHi);
+  return Math.min(45, (Math.max(0, distHi - distLo) / spanDt) * MPS_TO_KNOTS);
+}
+
+/**
+ * Binary-search a decoded track for the rider's exact interpolated state at targetEpoch.
+ * When `speedWindowSeconds` is provided, `avgSpeedKt` is averaged over a centered window of
+ * that duration (clamped to contiguous non-gap segments) instead of the static 40 s fallback.
+ */
+export function findTrackState(decoded, targetEpoch, { speedWindowSeconds = null } = {}) {
   const { count, lats, lons, times, cumDistM, speedsKt, avgSpeedsKt, heartRates } = decoded;
   if (count === 0) return null;
 
@@ -241,7 +326,15 @@ export function findTrackState(decoded, targetEpoch) {
   const distM = cumDistM[low] + segM * frac;
   const speedKt = inGap ? 0 : speedsKt[low] + (speedsKt[high] - speedsKt[low]) * frac;
   const avgSrc = avgSpeedsKt ?? speedsKt;
-  const avgSpeedKt = inGap ? 0 : avgSrc[low] + (avgSrc[high] - avgSrc[low]) * frac;
+  const dynamicAvg =
+    !inGap && Number.isFinite(speedWindowSeconds) && speedWindowSeconds > 0
+      ? computeWindowAvgSpeedKt(decoded, targetEpoch, speedWindowSeconds, low)
+      : null;
+  const avgSpeedKt = inGap
+    ? 0
+    : dynamicAvg !== null
+      ? dynamicAvg
+      : avgSrc[low] + (avgSrc[high] - avgSrc[low]) * frac;
   let hrBpm = null;
   if (heartRates && !inGap) {
     const hr1 = heartRates[low];
@@ -384,6 +477,7 @@ export function computePaddlingRunSeconds(
   trackState,
   windFlowDeg = null,
   maxNeedSec = SUSTAINED_ANIMATION_MIN_SECONDS,
+  speedWindowSeconds = null,
 ) {
   if (!decoded || !trackState || !trackState.active || trackState.inGap) return 0;
   const curSpeed = Number.isFinite(trackState.avgSpeedKt) ? trackState.avgSpeedKt : trackState.speedKt;
@@ -394,12 +488,20 @@ export function computePaddlingRunSeconds(
   const { count, lats, lons, times, cumDistM, speedsKt, avgSpeedsKt } = decoded;
   if (!count || count < 2) return 0;
   const avgSrc = avgSpeedsKt ?? speedsKt;
+  const useDynamicWin = Number.isFinite(speedWindowSeconds) && speedWindowSeconds > 0;
   const baseIdx = Math.max(0, Math.min(count - 2, trackState.index ?? 0));
 
   const isSegPaddling = (segIdx) => {
     const dt = times[segIdx + 1] - times[segIdx];
     if (dt <= 0 || dt > GAP_THRESHOLD_SECONDS) return false;
-    const segSpeed = 0.5 * (avgSrc[segIdx] + avgSrc[segIdx + 1]);
+    const segSpeed = useDynamicWin
+      ? computeWindowAvgSpeedKt(
+          decoded,
+          0.5 * (times[segIdx] + times[segIdx + 1]),
+          speedWindowSeconds,
+          segIdx,
+        )
+      : 0.5 * (avgSrc[segIdx] + avgSrc[segIdx + 1]);
     if (!isPaddlingSpeed(segSpeed)) return false;
     if (Number.isFinite(windFlowDeg)) {
       const segM = cumDistM[segIdx + 1] - cumDistM[segIdx];

@@ -4,6 +4,7 @@ import { decodeDeltaTrack } from "../public/js/track-codec.js";
 import {
   MAX_PLAYBACK_SPEED,
   MIN_PLAYBACK_SPEED,
+  SPEED_AVG_PLAYBACK_SECONDS,
   SPEED_SLIDER_MAX,
   SUSTAINED_ANIMATION_MIN_SECONDS,
   angularDifferenceDeg,
@@ -13,6 +14,8 @@ import {
   computeLegProgress,
   computePaddlingRunSeconds,
   computeSailFlipForTack,
+  computeSpeedAverageWindowSeconds,
+  computeWindowAvgSpeedKt,
   findChapterAtTime,
   findTrackState,
   formatDuration,
@@ -311,4 +314,65 @@ test("paddling and zen animations require >= 5 minutes sustained duration", () =
     // Same track with Northbound wind (flowDeg = 0° -> dead downwind): never paddles!
     assert.equal(computePaddlingRunSeconds(padTrack, sustainedSlow, 0), 0);
   }
+});
+
+// Intent: verify rolling speed average scales to 2 real playback seconds (e.g., 600 s at 300x), stays smooth across brief gusts, handles 60 s GPS spacing at 1x, and never spans GPS gaps.
+test("computeSpeedAverageWindowSeconds and computeWindowAvgSpeedKt scale cleanly to 2s of playback time", () => {
+  assert.equal(SPEED_AVG_PLAYBACK_SECONDS, 2);
+  assert.equal(computeSpeedAverageWindowSeconds(1), 2);
+  assert.equal(computeSpeedAverageWindowSeconds(60), 120);
+  assert.equal(computeSpeedAverageWindowSeconds(300), 600);
+  assert.equal(computeSpeedAverageWindowSeconds(1200), 2400);
+
+  // Build a 1200 s track (30 s steps): steady ~4 kt with a single 30 s gust to ~12 kt at t=600..630
+  // 4 kt = 2.0578 m/s -> 61.73 m per 30 s -> ~55.5 scale units lat; 12 kt -> ~166.5 scale units lat
+  const dLat = [4_700_000];
+  const dLon = [-12_290_000];
+  const dt = [0];
+  for (let i = 0; i < 40; i += 1) {
+    dLat.push(i === 20 ? 167 : 56);
+    dLon.push(0);
+    dt.push(30);
+  }
+  const gustTrack = decodeDeltaTrack({
+    riderId: "Thomas_M",
+    scale: 100_000,
+    t0: 10_000,
+    lat: dLat,
+    lon: dLon,
+    dt,
+  });
+
+  // At t=10_615 (midpoint of the 30 s gust):
+  // - 1x playback (2 s window) reflects the live ~12 kt gust
+  // - 300x playback (600 s window) smooths the 30 s gust down to ~4.4 kt instead of spiking!
+  const at1x = findTrackState(gustTrack, 10_615, {
+    speedWindowSeconds: computeSpeedAverageWindowSeconds(1),
+  });
+  const at300x = findTrackState(gustTrack, 10_615, {
+    speedWindowSeconds: computeSpeedAverageWindowSeconds(300),
+  });
+  assert.ok(at1x.avgSpeedKt >= 11.0 && at1x.avgSpeedKt <= 13.0, `expected ~12 kt at 1x, got ${at1x.avgSpeedKt}`);
+  assert.ok(at300x.avgSpeedKt >= 4.0 && at300x.avgSpeedKt <= 4.9, `expected ~4.4 kt smoothed at 300x (600s), got ${at300x.avgSpeedKt}`);
+
+  // Coarse 60 s GPS track (like Strava) at 1x playback (2 s window < 60 s interval) still yields exact segment speed
+  const coarseTrack = decodeDeltaTrack({
+    riderId: "Troy_V",
+    scale: 100_000,
+    t0: 20_000,
+    lat: [4_700_000, 167, 167],
+    lon: [-12_290_000, 0, 0],
+    dt: [0, 60, 60], // 185.7 m / 60 s = ~6.0 kt
+  });
+  const coarse1x = computeWindowAvgSpeedKt(coarseTrack, 20_030, 2);
+  assert.ok(coarse1x >= 5.7 && coarse1x <= 6.3, `expected ~6.0 kt on 60s track with 2s window, got ${coarse1x}`);
+
+  // Rolling 600 s window clamps to contiguous non-gap block and never mixes a >120 s break into active sailing
+  const preGapState = findTrackState(SAMPLE_DECODED, 1050, { speedWindowSeconds: 600 });
+  const inGapState = findTrackState(SAMPLE_DECODED, 1400, { speedWindowSeconds: 600 });
+  assert.equal(inGapState.avgSpeedKt, 0, "avgSpeedKt inside >120s gap must be 0");
+  assert.ok(
+    preGapState.avgSpeedKt > 18,
+    `600s window before gap must clamp to non-gap block (~21.6 kt), got ${preGapState.avgSpeedKt}`,
+  );
 });

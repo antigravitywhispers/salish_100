@@ -464,7 +464,10 @@ export function renderVoyageHud(listEl, emptyEl, entries) {
     } else if (item.state.inGap) {
       metrics.textContent = `Stopped · ${pct}%`;
     } else {
-      metrics.textContent = `${item.state.speedKt.toFixed(1)} kt · ${pct}%`;
+      const dispSpeed = Number.isFinite(item.state.avgSpeedKt)
+        ? item.state.avgSpeedKt
+        : item.state.speedKt;
+      metrics.textContent = `${dispSpeed.toFixed(1)} kt · ${pct}%`;
     }
 
     li.append(dot, name, metrics);

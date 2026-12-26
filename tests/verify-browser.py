@@ -696,11 +696,14 @@ def run_suite(base_url, shot_dir):
                     const noteText = [...document.querySelectorAll('.rider-note')].map(el => el.textContent).join(' | ');
                     const hudRows = [...document.querySelectorAll('.hud-row')].map(el => el.textContent);
                     const troyDay5CamEl = document.querySelector('.closeup-card[data-rider-id="Troy_V"]');
+                    const troyWorkShirtBox = troyDay5CamEl?.querySelector('.cu-work-shirt')?.getBoundingClientRect();
                     const troyDay5WorkCam = troyDay5CamEl ? {
                         working: troyDay5CamEl.dataset.working,
                         shirtless: troyDay5CamEl.dataset.shirtless,
                         mood: troyDay5CamEl.dataset.mood,
                         tel: troyDay5CamEl.querySelector('.closeup-telemetry')?.textContent?.trim(),
+                        hasShirt: Boolean(troyWorkShirtBox && troyWorkShirtBox.width > 10 && troyWorkShirtBox.height > 8),
+                        troyModeChecked: document.querySelector('#opt-troy-mode')?.checked,
                     } : null;
                     const theme = document.documentElement.dataset.theme;
                     const fetchesBeforeRevisit = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/days/2026-07-21')).length;
@@ -799,7 +802,7 @@ def run_suite(base_url, shot_dir):
             assert "2026-07-21" in day5_check["day5Url"], f"SPA pushState URL missing day: {day5_check['day5Url']}"
             assert "Kingston" in day5_check["noteText"], f"Expected Day 5 incomplete note, got: {day5_check['noteText']}"
             assert len(day5_check["hudRows"]) == 2, f"Expected 2 HUD rows, got: {day5_check['hudRows']}"
-            assert day5_check["troyDay5WorkCam"] and day5_check["troyDay5WorkCam"]["working"] == "1" and day5_check["troyDay5WorkCam"]["shirtless"] == "1" and day5_check["troyDay5WorkCam"]["tel"] == "At work" and day5_check["troyDay5WorkCam"]["mood"] in ("chill", "annoyed", "frustrated"), f"Troy Day 5 working-at-computer cam failed: {day5_check['troyDay5WorkCam']}"
+            assert day5_check["troyDay5WorkCam"] and day5_check["troyDay5WorkCam"]["working"] == "1" and day5_check["troyDay5WorkCam"]["shirtless"] == "0" and day5_check["troyDay5WorkCam"]["hasShirt"] is True and day5_check["troyDay5WorkCam"]["troyModeChecked"] is True and day5_check["troyDay5WorkCam"]["tel"] == "At work" and day5_check["troyDay5WorkCam"]["mood"] in ("chill", "annoyed", "frustrated"), f"Troy Day 5 working-at-computer cam (shirted even with Troy mode) failed: {day5_check['troyDay5WorkCam']}"
             assert day5_check["theme"] == "light"
             assert day5_check["fetchesAfterRevisit"] == day5_check["fetchesBeforeRevisit"], "Revisiting cached Day 5 triggered redundant network fetch!"
             assert day5_check["labelsVisibleWhenDisabled"] == 0, f"Pin-names off did not persist across day switch: {day5_check['labelsVisibleWhenDisabled']}"

@@ -336,18 +336,11 @@ function buildWorkingDeskGroup(ids, preset, accent) {
 
           <!-- Sailor hunched at desk -->
           <g class="cu-work-rig">
-            <!-- Clothed office button-up shirt & tie (when Troy mode is OFF) -->
-            <g class="cu-torso-clothed">
+            <!-- Office button-up shirt & tie (always worn at work, even with Troy mode ON) -->
+            <g class="cu-work-shirt">
               <path d="M 27 104 Q 32 72 48 66 L 72 66 Q 88 72 93 104 Z" fill="#cddbe8" stroke="#182430" stroke-width="1.4"/>
               <path d="M 50 66 L 60 77 L 70 66" fill="none" stroke="#8aa0b5" stroke-width="1.2"/>
               <path d="M 58 74 L 62 74 L 63.5 96 L 60 100 L 56.5 96 Z" fill="#325270" stroke="#182430" stroke-width="0.9"/>
-            </g>
-            <!-- Shirtless at desk (when Troy mode is ON!) -->
-            <g class="cu-torso-shirtless">
-              <path d="M 27 104 Q 32 72 48 66 L 72 66 Q 88 72 93 104 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.4"/>
-              <path d="M 45 74 Q 53 77 58 75 M 75 74 Q 67 77 62 75" fill="none" stroke="${preset.skinShadow}" stroke-width="1.25" opacity="0.7" stroke-linecap="round"/>
-              <path d="M 41 87 Q 51 91 58 87 M 79 87 Q 69 91 62 87" fill="none" stroke="${preset.skinShadow}" stroke-width="1.2" opacity="0.58" stroke-linecap="round"/>
-              <line x1="60" y1="77" x2="60" y2="94" stroke="${preset.skinShadow}" stroke-width="0.95" opacity="0.35" stroke-linecap="round"/>
             </g>
 
             <!-- Neck -->
@@ -1334,7 +1327,7 @@ export function renderWindsurferCloseups(
     const isCelebrating = !isWorking && !isZen && moodState.celebrating;
     const isPaddling = !isWorking && !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.paddling;
     const isPumping = !isWorking && !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.pumping;
-    const isShirtless = Boolean(troyMode && item.rider.id === "Troy_V");
+    const isShirtless = Boolean(troyMode && item.rider.id === "Troy_V" && !isWorking);
     if (card.dataset.shirtless !== (isShirtless ? "1" : "0")) {
       card.dataset.shirtless = isShirtless ? "1" : "0";
     }

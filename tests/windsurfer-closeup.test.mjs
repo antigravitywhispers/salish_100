@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeCloseupState } from "../public/js/windsurfer-closeup.js";
+import { computeCloseupState, pickWorkMood } from "../public/js/windsurfer-closeup.js";
 
 // Intent: verify Windsurfer Closeup maps <=2.5 mph to paddling/unhappy, 3 knots to neutral (neither happy nor unhappy), and fast speeds to happy/stoked.
 test("computeCloseupState maps sailing speed cleanly to facial mood, paddling flag, and spray intensity", () => {
@@ -152,4 +152,25 @@ test("computeCloseupState activates beer-cheering celebration when a sailor fini
   assert.equal(done.mood, "stoked");
   assert.equal(done.moodLabel, "Cheers!");
   assert.equal(done.sprayOpacity, 0);
+});
+
+// Intent: verify absent-day desk-working state maps cleanly to "At work" with neutral or upset moods only.
+test("computeCloseupState and pickWorkMood model working-at-computer absent-day state", () => {
+  const neutralDesk = computeCloseupState({ working: true, workMood: "chill" });
+  assert.equal(neutralDesk.working, true);
+  assert.equal(neutralDesk.mood, "chill");
+  assert.equal(neutralDesk.moodLabel, "At work");
+  assert.equal(neutralDesk.zen, false);
+  assert.equal(neutralDesk.celebrating, false);
+  assert.equal(neutralDesk.paddling, false);
+  assert.equal(neutralDesk.sprayOpacity, 0);
+
+  const upsetDesk = computeCloseupState({ working: true, workMood: "frustrated" });
+  assert.equal(upsetDesk.working, true);
+  assert.equal(upsetDesk.mood, "frustrated");
+  assert.equal(upsetDesk.moodLabel, "At work");
+
+  // pickWorkMood yields only neutral (chill) or upset (annoyed / frustrated) across [0, 1)
+  const samples = [0.05, 0.4, 0.5, 0.75, 0.95].map((v) => pickWorkMood(() => v));
+  assert.deepEqual(samples, ["chill", "chill", "annoyed", "annoyed", "frustrated"]);
 });

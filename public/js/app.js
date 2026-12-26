@@ -8,7 +8,6 @@ import { createMapRenderer } from "./map-renderer.js";
 import {
   computeCampPolaroidCapacity,
   computePhotoToastLayout,
-  extractFirstName,
   findTriggeredPhotoMatch,
   findUpcomingPhotoBuckets,
   markBucketWitnessedByNearbyRiders,
@@ -46,7 +45,7 @@ import {
   renderVoyageHud,
 } from "./ui-controls.js";
 import { buildShareUrl, parseUrlState } from "./url-state.js";
-import { renderWindsurferCloseups } from "./windsurfer-closeup.js";
+import { pickWorkMood, renderWindsurferCloseups } from "./windsurfer-closeup.js";
 
 const MAX_FRAME_DELTA_SECONDS = 0.1;
 const THEME_STORAGE_KEY = "salish-playback-theme";
@@ -59,6 +58,7 @@ const WIND_OVERLAY_STORAGE_KEY = "salish-wind-overlay";
 const TIDE_OVERLAY_STORAGE_KEY = "salish-tide-overlay";
 const CLOSEUP_STORAGE_KEY = "salish-windsurfer-closeup";
 const CLOSEUP_STYLE_STORAGE_KEY = "salish-closeup-style";
+const TROY_MODE_STORAGE_KEY = "salish-troy-mode";
 const ICON_TYPE_STORAGE_KEY = "salish-icon-type";
 const FULL_ROUTE_STORAGE_KEY = "salish-full-route";
 const PIN_NAMES_STORAGE_KEY = "salish-pin-names";
@@ -167,6 +167,8 @@ const dom = {
   optCloseup: document.querySelector("#opt-closeup"),
   closeupStyleRow: document.querySelector("#closeup-style-row"),
   closeupStyleSelect: document.querySelector("#closeup-style-select"),
+  troyModeRow: document.querySelector("#troy-mode-row"),
+  optTroyMode: document.querySelector("#opt-troy-mode"),
   speedSlider: document.querySelector("#speed-slider"),
   speedReadout: document.querySelector("#speed-readout"),
 };
@@ -197,6 +199,10 @@ const state = {
   photosEnabled: true,
   closeupEnabled: true,
   closeupStyle: "action-real",
+  troyMode: true,
+  troyWorkMood: pickWorkMood(),
+  troyWorkMoodNextAt: 0,
+  workMoodTimer: 0,
   lastSunPhase: "morning",
   lastTargetPositions: [],
   windBundle: null,
@@ -467,10 +473,37 @@ function updateSunDial(epochSeconds, dayNumber) {
   if (dom.sunDialPhase) dom.sunDialPhase.textContent = dial.phaseLabel;
 }
 
+function getTroyWorkMood(now = performance.now()) {
+  if (now >= state.troyWorkMoodNextAt) {
+    state.troyWorkMood = pickWorkMood();
+    state.troyWorkMoodNextAt = now + 2400 + Math.random() * 2600;
+  }
+  return state.troyWorkMood;
+}
+
+function syncWorkMoodTimer(hasWorkingEntry) {
+  if (hasWorkingEntry && state.closeupEnabled) {
+    if (!state.workMoodTimer) {
+      state.workMoodTimer = setInterval(() => {
+        if (!state.closeupEnabled) return;
+        state.troyWorkMood = pickWorkMood();
+        state.troyWorkMoodNextAt = performance.now() + 2600;
+        if (!state.playing) {
+          renderFrame(performance.now(), { forceHud: false });
+        }
+      }, 2800);
+    }
+  } else if (state.workMoodTimer) {
+    clearInterval(state.workMoodTimer);
+    state.workMoodTimer = 0;
+  }
+}
+
 function setCloseupEnabled(enabled, { persist = true } = {}) {
   state.closeupEnabled = Boolean(enabled);
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
+  if (dom.troyModeRow) dom.troyModeRow.hidden = !state.closeupEnabled;
   if (persist) {
     try {
       localStorage.setItem(CLOSEUP_STORAGE_KEY, state.closeupEnabled ? "1" : "0");
@@ -502,6 +535,21 @@ function setCloseupStyle(nextStyle, { persist = true } = {}) {
   }
 }
 
+function setTroyMode(enabled, { persist = true } = {}) {
+  state.troyMode = Boolean(enabled);
+  if (dom.optTroyMode) dom.optTroyMode.checked = state.troyMode;
+  if (persist) {
+    try {
+      localStorage.setItem(TROY_MODE_STORAGE_KEY, state.troyMode ? "1" : "0");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  if (state.closeupEnabled) {
+    renderFrame(performance.now(), { forceHud: false });
+  }
+}
+
 function syncControlsFromState() {
   if (dom.optFullRoute) dom.optFullRoute.checked = state.fullRouteEnabled;
   if (dom.optPinNames) dom.optPinNames.checked = state.pinNamesEnabled;
@@ -516,6 +564,8 @@ function syncControlsFromState() {
   if (dom.optCloseup) dom.optCloseup.checked = state.closeupEnabled;
   if (dom.closeupStyleRow) dom.closeupStyleRow.hidden = !state.closeupEnabled;
   if (dom.closeupStyleSelect) dom.closeupStyleSelect.value = state.closeupStyle;
+  if (dom.troyModeRow) dom.troyModeRow.hidden = !state.closeupEnabled;
+  if (dom.optTroyMode) dom.optTroyMode.checked = state.troyMode;
   if (dom.iconTypeSelect) dom.iconTypeSelect.value = state.iconType;
   if (dom.basemapSelect) dom.basemapSelect.value = state.basemap;
 }
@@ -839,22 +889,10 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
   if (prevDayId !== dayId || !Number.isFinite(prevEpoch) || epochSeconds < prevEpoch) return;
 
   const toastActive = Boolean(dom.photoToast && !dom.photoToast.hidden);
-  const dayMeta = state.catalog?.days?.find((d) => d.id === dayId);
-  const dayRiders = dayMeta?.riders || [];
-  const knownRiderNames = dayRiders.length > 0
-    ? dayRiders.map((r) => r.name)
-    : (state.catalog?.riders || []).map((r) => r.name);
-  const riderTrackRanges = new Map();
-  for (const dr of dayRiders) {
-    const first = extractFirstName(dr.name || dr.riderId);
-    if (first && Number.isFinite(dr.startEpoch) && Number.isFinite(dr.endEpoch)) {
-      riderTrackRanges.set(first, { startEpoch: dr.startEpoch, endEpoch: dr.endEpoch });
-    }
-  }
+  const knownRiderNames = (state.catalog?.riders || []).map((r) => r.name);
   const match = findTriggeredPhotoMatch(buckets, {
     activeRiders,
     knownRiderNames,
-    riderTrackRanges: riderTrackRanges.size > 0 ? riderTrackRanges : null,
     prevEpoch,
     nextEpoch: epochSeconds,
     shownBucketIds: state.shownPhotoBuckets,
@@ -874,7 +912,6 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
     excludePhotoIds: state.shownPhotoIds,
     riderFirstName: match.riderFirstName,
     knownRiderFirstNames: match.knownRiderFirstNames,
-    riderTrackRanges: match.riderTrackRanges,
   });
   if (!pick) return;
 
@@ -889,7 +926,6 @@ function maybeTriggerUnderwayPhoto(dayId, epochSeconds, activeRiders = []) {
       matchedRiderFirstName: match.riderFirstName,
       shownPhotoIds: state.shownPhotoIds,
       knownRiderFirstNames: match.knownRiderFirstNames,
-      riderTrackRanges: match.riderTrackRanges,
     },
   );
   showUnderwayPhotoToast(triggered, pick);
@@ -1316,6 +1352,13 @@ function renderFrame(
         const isVisible = state.visibleRiders.has(rider.id);
         if (!decoded || !isVisible) {
           renderer.hideRider(rider.id);
+          if (!decoded && isVisible && state.closeupEnabled && rider.id === "Troy_V") {
+            closeupEntries.push({
+              rider,
+              working: true,
+              workMood: getTroyWorkMood(now),
+            });
+          }
           continue;
         }
         const trackState = findTrackState(decoded, epochSeconds);
@@ -1398,6 +1441,13 @@ function renderFrame(
         const isVisible = state.visibleRiders.has(rider.id);
         if (!decoded || !isVisible) {
           renderer.hideRider(rider.id);
+          if (!decoded && isVisible && state.closeupEnabled && rider.id === "Troy_V") {
+            closeupEntries.push({
+              rider,
+              working: true,
+              workMood: getTroyWorkMood(now),
+            });
+          }
           continue;
         }
         const summary = getRiderSummaryForDay(state.activeDay, rider.id);
@@ -1498,10 +1548,13 @@ function renderFrame(
 
   // Update per-racer heart rate gauges and Windsurfer Closeup portraits before Follow measures safe insets
   renderHeartRateGauges(dom.hrPanel, hrEntries);
-  renderWindsurferCloseups(dom.closeupDock, state.closeupEnabled ? closeupEntries : [], {
+  const activeCloseups = state.closeupEnabled ? closeupEntries : [];
+  renderWindsurferCloseups(dom.closeupDock, activeCloseups, {
     skyPhase: state.lastSunPhase,
     style: state.closeupStyle,
+    troyMode: state.troyMode,
   });
+  syncWorkMoodTimer(activeCloseups.some((e) => e.working));
 
   // Throttle DOM updates for the collapsible HUD when playing at 60fps
   if (!dom.hudBody.hidden && (forceHud || now - state.lastHudUpdateAt >= 200)) {
@@ -1967,6 +2020,10 @@ function bindEvents() {
     setCloseupStyle(dom.closeupStyleSelect.value);
   });
 
+  dom.optTroyMode?.addEventListener("change", () => {
+    setTroyMode(dom.optTroyMode.checked);
+  });
+
   dom.hudToggle.addEventListener("click", () => {
     const open = dom.hudBody.hidden;
     dom.hudBody.hidden = !open;
@@ -2020,6 +2077,8 @@ async function init() {
     ) {
       state.closeupStyle = savedCloseupStyle;
     }
+    const savedTroyMode = localStorage.getItem(TROY_MODE_STORAGE_KEY);
+    if (savedTroyMode === "0") state.troyMode = false;
     const savedIcon = localStorage.getItem(ICON_TYPE_STORAGE_KEY);
     if (savedIcon === "dot" || savedIcon === "windsurfer" || savedIcon === "lets-be-real") {
       state.iconType = savedIcon;

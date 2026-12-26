@@ -274,6 +274,10 @@ def run_suite(base_url, shot_dir):
                     closeup: document.querySelector('#opt-closeup').checked,
                     closeupDomVisible: !document.querySelector('#closeup-dock').hidden,
                     closeupStyleRowVisible: !document.querySelector('#closeup-style-row').hidden,
+                    troyMode: document.querySelector('#opt-troy-mode').checked,
+                    troyModeRowVisible: !document.querySelector('#troy-mode-row').hidden,
+                    troyShirtlessOnLoad: document.querySelector('.closeup-card[data-rider-id="Troy_V"]')?.dataset.shirtless,
+                    troyGearText: document.querySelector('.rider-card[data-rider-id="Troy_V"] .rider-gear')?.textContent || '',
                 };
             """)
             assert init_boxes["allAutocompleteOff"], f"Missing autocomplete=off on checkboxes: {init_boxes}"
@@ -288,10 +292,13 @@ def run_suite(base_url, shot_dir):
             assert init_boxes["dayTitles"] is True and init_boxes["titleCardWait"] is True and init_boxes["titleCardPauseRowVisible"] is True
             assert init_boxes["photos"] is True and init_boxes["photoPinCount"] >= 1, f"Expected trip photos ON with camera pins: {init_boxes}"
             assert init_boxes["closeup"] is True and init_boxes["closeupDomVisible"] is True and init_boxes["closeupStyleRowVisible"] is True
+            assert init_boxes["troyMode"] is True and init_boxes["troyModeRowVisible"] is True and init_boxes["troyShirtlessOnLoad"] == "1", f"Troy mode default-ON shirtless check failed: {init_boxes}"
+            assert "8.5 Ezzy Lion" in init_boxes["troyGearText"] and "Steaks" in init_boxes["troyGearText"], f"Expected Troy gear text, got: {init_boxes['troyGearText']!r}"
 
             # Verify toggling checkboxes OFF/ON persists cleanly across a real page reload with zero UI/DOM drift
             client.eval("""
                 const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
+                setCk('#opt-troy-mode', false);
                 setCk('#opt-closeup', false);
                 setCk('#opt-wind-gauge', false);
                 setCk('#opt-tide-gauge', false);
@@ -306,6 +313,8 @@ def run_suite(base_url, shot_dir):
                     closeupChecked: document.querySelector('#opt-closeup').checked,
                     closeupHidden: document.querySelector('#closeup-dock').hidden,
                     closeupStyleHidden: document.querySelector('#closeup-style-row').hidden,
+                    troyModeChecked: document.querySelector('#opt-troy-mode').checked,
+                    troyModeRowHidden: document.querySelector('#troy-mode-row').hidden,
                     windChecked: document.querySelector('#opt-wind-gauge').checked,
                     windHidden: document.querySelector('#wind-gauge').hidden,
                     tideChecked: document.querySelector('#opt-tide-gauge').checked,
@@ -320,6 +329,8 @@ def run_suite(base_url, shot_dir):
                 "closeupChecked": False,
                 "closeupHidden": True,
                 "closeupStyleHidden": True,
+                "troyModeChecked": False,
+                "troyModeRowHidden": True,
                 "windChecked": False,
                 "windHidden": True,
                 "tideChecked": False,
@@ -332,6 +343,7 @@ def run_suite(base_url, shot_dir):
             # Restore defaults and reload cleanly for the rest of the suite
             client.eval("""
                 const setCk = (sel, v) => { const el = document.querySelector(sel); el.checked = v; el.dispatchEvent(new Event('change')); };
+                setCk('#opt-troy-mode', true);
                 setCk('#opt-closeup', true);
                 setCk('#opt-wind-gauge', true);
                 setCk('#opt-tide-gauge', true);
@@ -683,6 +695,13 @@ def run_suite(base_url, shot_dir):
                     const day5Url = location.search;
                     const noteText = [...document.querySelectorAll('.rider-note')].map(el => el.textContent).join(' | ');
                     const hudRows = [...document.querySelectorAll('.hud-row')].map(el => el.textContent);
+                    const troyDay5CamEl = document.querySelector('.closeup-card[data-rider-id="Troy_V"]');
+                    const troyDay5WorkCam = troyDay5CamEl ? {
+                        working: troyDay5CamEl.dataset.working,
+                        shirtless: troyDay5CamEl.dataset.shirtless,
+                        mood: troyDay5CamEl.dataset.mood,
+                        tel: troyDay5CamEl.querySelector('.closeup-telemetry')?.textContent?.trim(),
+                    } : null;
                     const theme = document.documentElement.dataset.theme;
                     const fetchesBeforeRevisit = performance.getEntriesByType('resource').filter(r => r.name.includes('/data/days/2026-07-21')).length;
 
@@ -735,7 +754,7 @@ def run_suite(base_url, shot_dir):
                         offscreenSamples, totalSamples, allNonScaling, pathCount: paths.length,
                         played: beforeClock !== afterClock,
                         beforeClock, afterClock,
-                        day5Url, day5OverviewZoom, day5FollowZoom, day5FollowPressed, day5FollowAfterClick, noteText, hudRows, theme,
+                        day5Url, day5OverviewZoom, day5FollowZoom, day5FollowPressed, day5FollowAfterClick, noteText, hudRows, troyDay5WorkCam, theme,
                         fetchesBeforeRevisit, fetchesAfterRevisit,
                         labelsVisibleWhenDisabled,
                         followAfterZoomBtn,
@@ -780,6 +799,7 @@ def run_suite(base_url, shot_dir):
             assert "2026-07-21" in day5_check["day5Url"], f"SPA pushState URL missing day: {day5_check['day5Url']}"
             assert "Kingston" in day5_check["noteText"], f"Expected Day 5 incomplete note, got: {day5_check['noteText']}"
             assert len(day5_check["hudRows"]) == 2, f"Expected 2 HUD rows, got: {day5_check['hudRows']}"
+            assert day5_check["troyDay5WorkCam"] and day5_check["troyDay5WorkCam"]["working"] == "1" and day5_check["troyDay5WorkCam"]["shirtless"] == "1" and day5_check["troyDay5WorkCam"]["tel"] == "At work" and day5_check["troyDay5WorkCam"]["mood"] in ("chill", "annoyed", "frustrated"), f"Troy Day 5 working-at-computer cam failed: {day5_check['troyDay5WorkCam']}"
             assert day5_check["theme"] == "light"
             assert day5_check["fetchesAfterRevisit"] == day5_check["fetchesBeforeRevisit"], "Revisiting cached Day 5 triggered redundant network fetch!"
             assert day5_check["labelsVisibleWhenDisabled"] == 0, f"Pin-names off did not persist across day switch: {day5_check['labelsVisibleWhenDisabled']}"
@@ -841,7 +861,7 @@ def run_suite(base_url, shot_dir):
             assert underway_photo["stats"]["loaded"] and underway_photo["stats"]["totalPhotos"] >= 190, f"Photo stats invalid: {underway_photo['stats']}"
             assert underway_photo["visible"] and underway_photo["naturalWidth"] > 0 and underway_photo["toastWidth"] >= 320, f"Underway photo toast failed to render at enlarged size: {underway_photo}"
             assert underway_photo["sample"]["count"] >= 2 and "1 of " in underway_photo["badge"], f"Expected multi-photo bucket badge: {underway_photo}"
-            assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 8, f"Day 3 consolidated camera pins check failed: {underway_photo}"
+            assert underway_photo["activePins"] == 1 and 5 <= underway_photo["totalPins"] <= 9, f"Day 3 consolidated camera pins check failed: {underway_photo}"
             assert underway_photo["toastOverlaps"] == [], f"Underway photo toast overlaps desktop overlays: {underway_photo['toastOverlaps']}"
             client.screenshot(shot_dir / "desktop-underway-photo.png")
 

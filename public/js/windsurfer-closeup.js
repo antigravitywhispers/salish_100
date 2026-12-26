@@ -53,15 +53,15 @@ const CHARACTER_PRESETS = [
     hasGlasses: true,
   },
   {
-    skinLight: "#fae0c8",
-    skinMid: "#eab994",
-    skinShadow: "#c78d66",
-    hairDark: "#6a341e",
-    hairMid: "#9c5231",
-    hairLight: "#c87a4e",
-    iris: "#3b7652",
-    stubbleOpacity: 0.08,
-    hairStyle: "tufted",
+    skinLight: "#f7d1b2",
+    skinMid: "#e3ae84",
+    skinShadow: "#bd8159",
+    hairDark: "#3c291b",
+    hairMid: "#5b412c",
+    hairLight: "#7e5d42",
+    iris: "#3f654d",
+    stubbleOpacity: 0.34,
+    hairStyle: "short",
     hasGlasses: false,
   },
   {
@@ -95,6 +95,17 @@ function getCharacterPreset(riderId, index) {
 }
 
 /**
+ * Randomly pick a realistic desk-bound mood for an absent sailor working at a computer
+ * while friends are out windsurfing: neutral ("chill") vs upset ("annoyed" / "frustrated").
+ */
+export function pickWorkMood(rng = Math.random) {
+  const r = typeof rng === "function" ? rng() : Math.random();
+  if (r < 0.45) return "chill";
+  if (r < 0.78) return "annoyed";
+  return "frustrated";
+}
+
+/**
  * Pure telemetry -> facial mood & physical exertion state mapper.
  */
 export function computeCloseupState({
@@ -105,9 +116,36 @@ export function computeCloseupState({
   gapDurationSec = null,
   paddlingDurationSec = null,
   finished = false,
+  working = false,
+  workMood = null,
   bearingDeg = null,
   windFlowDeg = null,
 } = {}) {
+  if (working) {
+    const deskMood =
+      workMood === "chill" || workMood === "annoyed" || workMood === "frustrated"
+        ? workMood
+        : "annoyed";
+    return {
+      mood: deskMood,
+      moodLabel: "At work",
+      working: true,
+      zen: false,
+      celebrating: false,
+      paddling: false,
+      pumping: false,
+      exertion: "calm",
+      sweatDrops: 0,
+      flushOpacity: 0,
+      breathSec: deskMood === "frustrated" ? 1.45 : 2.3,
+      hairFlutterSec: 2.6,
+      waveSpeedSec: 3.0,
+      sprayOpacity: 0,
+      speedKt: 0,
+      hrBpm: null,
+    };
+  }
+
   const safeSpeed = Number.isFinite(speedKt) && speedKt > 0 ? speedKt : 0;
   const hasHr = Number.isFinite(hrBpm) && hrBpm > 0;
   const safeHr = hasHr ? hrBpm : null;
@@ -185,6 +223,7 @@ export function computeCloseupState({
   return {
     mood,
     moodLabel,
+    working: false,
     zen,
     celebrating,
     paddling,
@@ -202,6 +241,15 @@ export function computeCloseupState({
 }
 
 function buildHairPaths(style, ids, preset) {
+  if (style === "short") {
+    return `
+      <path class="cu-hair-back" d="M 36.5 47 Q 36 30 47 23 Q 60 19 73 23 Q 84 30 83.5 47 Q 76 38 60 37 Q 44 38 36.5 47 Z" fill="${preset.hairDark}"/>
+      <g class="cu-hair-top">
+        <path d="M 37.5 43 Q 38 26 51 22 Q 60 20 69 22 Q 82 26 82.5 43 Q 75 33 60 32 Q 45 33 37.5 43 Z" fill="url(#${ids.hair})"/>
+        <path d="M 46 26 Q 60 22 74 26 Q 64 27.5 54 28 Z" fill="${preset.hairLight}" opacity="0.62"/>
+      </g>
+    `;
+  }
   if (style === "swept") {
     return `
       <path class="cu-hair-back" d="M 33 52 Q 29 31 44 21 Q 61 13 78 22 Q 91 31 87 52 Q 80 41 60 39 Q 40 41 33 52 Z" fill="${preset.hairDark}"/>
@@ -236,6 +284,9 @@ function buildHairPaths(style, ids, preset) {
 
 function buildHeadOverlayHair(style, ids, preset) {
   // Soft top-only hair sweep rendered in front of the top crown of the face (strictly above y=36 so forehead stays completely clear)
+  if (style === "short") {
+    return `<path class="cu-hair-front" d="M 39.5 38 Q 46 26.5 60 26 Q 74 26.5 80.5 38 Q 73 32 60 31.5 Q 47 32 39.5 38 Z" fill="url(#${ids.hair})"/>`;
+  }
   if (style === "swept") {
     return `<path class="cu-hair-front" d="M 39 39 Q 47 24 66 23 Q 79 24 83 37 Q 75 29 61 29 Q 48 29 39 39 Z" fill="url(#${ids.hair})"/>`;
   }
@@ -256,6 +307,127 @@ function buildGlassesMarkup(preset) {
       <path d="M 43.2 50.2 Q 45.2 47.9 48.2 48.3" fill="none" stroke="rgba(255, 255, 255, 0.72)" stroke-width="1.3" stroke-linecap="round"/>
       <path d="M 65.6 50.2 Q 67.6 47.9 70.6 48.3" fill="none" stroke="rgba(255, 255, 255, 0.72)" stroke-width="1.3" stroke-linecap="round"/>
     </g>
+  `;
+}
+
+function buildWorkingDeskGroup(ids, preset, accent) {
+  return `
+        <!-- Absent-day office desk cam: stuck working at a computer while friends are sailing -->
+        <g class="cu-action-working">
+          <!-- Indoor office wall & cool fluorescent ceiling wash -->
+          <rect x="0" y="0" width="120" height="124" fill="#2b3744"/>
+          <rect x="0" y="0" width="120" height="22" fill="rgba(218, 238, 255, 0.14)"/>
+          <rect x="34" y="3" width="52" height="4" rx="2" fill="#e8f5ff" opacity="0.72"/>
+          <!-- Framed Puget Sound windsurfing poster on office wall behind him -->
+          <g transform="translate(8 14)">
+            <rect x="0" y="0" width="26" height="20" rx="1.8" fill="#18222c" stroke="#53687b" stroke-width="1.2"/>
+            <rect x="2" y="2" width="22" height="9" fill="#5da6d6"/>
+            <rect x="2" y="11" width="22" height="7" fill="#1b5878"/>
+            <path d="M 12 13 L 12 4 Q 18 6 17 13 Z" fill="${accent}"/>
+            <line x1="8" y1="14" x2="18" y2="14" stroke="#edf4f7" stroke-width="1.2" stroke-linecap="round"/>
+          </g>
+          <!-- Mini sticky notes on cubicle wall (right side) -->
+          <rect x="92" y="17" width="11" height="11" rx="1" fill="#fde68a" opacity="0.88" transform="rotate(4 97 22)"/>
+          <rect x="102" y="26" width="10" height="10" rx="1" fill="#93c5fd" opacity="0.82" transform="rotate(-5 107 31)"/>
+
+          <!-- High-back mesh office chair behind shoulders -->
+          <path d="M 30 98 Q 29 52 44 46 L 76 46 Q 91 52 90 98 Z" fill="#161f28" stroke="#0c1218" stroke-width="1.5"/>
+          <path d="M 36 56 L 84 56 M 35 66 L 85 66 M 34 76 L 86 76" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+          <!-- Sailor hunched at desk -->
+          <g class="cu-work-rig">
+            <!-- Clothed office button-up shirt & tie (when Troy mode is OFF) -->
+            <g class="cu-torso-clothed">
+              <path d="M 27 104 Q 32 72 48 66 L 72 66 Q 88 72 93 104 Z" fill="#cddbe8" stroke="#182430" stroke-width="1.4"/>
+              <path d="M 50 66 L 60 77 L 70 66" fill="none" stroke="#8aa0b5" stroke-width="1.2"/>
+              <path d="M 58 74 L 62 74 L 63.5 96 L 60 100 L 56.5 96 Z" fill="#325270" stroke="#182430" stroke-width="0.9"/>
+            </g>
+            <!-- Shirtless at desk (when Troy mode is ON!) -->
+            <g class="cu-torso-shirtless">
+              <path d="M 27 104 Q 32 72 48 66 L 72 66 Q 88 72 93 104 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.4"/>
+              <path d="M 45 74 Q 53 77 58 75 M 75 74 Q 67 77 62 75" fill="none" stroke="${preset.skinShadow}" stroke-width="1.25" opacity="0.7" stroke-linecap="round"/>
+              <path d="M 41 87 Q 51 91 58 87 M 79 87 Q 69 91 62 87" fill="none" stroke="${preset.skinShadow}" stroke-width="1.2" opacity="0.58" stroke-linecap="round"/>
+              <line x1="60" y1="77" x2="60" y2="94" stroke="${preset.skinShadow}" stroke-width="0.95" opacity="0.35" stroke-linecap="round"/>
+            </g>
+
+            <!-- Neck -->
+            <path d="M 52 57 L 52 70 Q 60 74 68 70 L 68 57 Z" fill="${preset.skinShadow}"/>
+
+            <!-- Expressive head looking down/forward at screen (switches between neutral & upset!) -->
+            <g transform="translate(17 3) scale(0.72)">
+              <g class="cu-head">
+                <ellipse cx="35" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                <ellipse cx="85" cy="59" rx="4.4" ry="6.6" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+                ${buildHairPaths(preset.hairStyle, ids, preset)}
+                <path d="M 37 52 C 37 33 46 26 60 26 C 74 26 83 33 83 52 C 83 68 74 83 60 84 C 46 83 37 68 37 52 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.2"/>
+                <!-- Cool blue computer monitor glow across lower face -->
+                <ellipse class="cu-work-screen-glow" cx="60" cy="60" rx="22" ry="20" fill="#7dd3fc" opacity="0.22"/>
+                <path d="M 41 65 Q 60 87 79 65 Q 74 82 60 84 Q 46 82 41 65 Z" fill="#4f3728" opacity="${preset.stubbleOpacity}"/>
+                <g class="cu-eyes">
+                  <g class="cu-eye cu-eye-left">
+                    <ellipse class="cu-sclera" cx="49.5" cy="54" rx="5.3" ry="4.4" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                    <circle class="cu-iris" cx="49.8" cy="55.0" r="2.6" fill="${preset.iris}"/>
+                    <circle class="cu-pupil" cx="49.8" cy="55.0" r="1.4" fill="#10151a"/>
+                    <circle cx="51.0" cy="53.6" r="1.0" fill="#ffffff"/>
+                    <rect class="cu-eyelid" x="43.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+                  </g>
+                  <g class="cu-eye cu-eye-right">
+                    <ellipse class="cu-sclera" cx="70.5" cy="54" rx="5.3" ry="4.4" fill="#ffffff" stroke="#3a271c" stroke-width="1"/>
+                    <circle class="cu-iris" cx="70.2" cy="55.0" r="2.6" fill="${preset.iris}"/>
+                    <circle class="cu-pupil" cx="70.2" cy="55.0" r="1.4" fill="#10151a"/>
+                    <circle cx="71.4" cy="53.6" r="1.0" fill="#ffffff"/>
+                    <rect class="cu-eyelid" x="64.5" y="48.5" width="12" height="11" rx="5" fill="${preset.skinMid}"/>
+                  </g>
+                </g>
+                <path class="cu-brow cu-brow-left" d="M 43 46.5 Q 49.5 44.2 55.5 46.2" fill="none" stroke="${preset.hairDark}" stroke-width="2.5" stroke-linecap="round"/>
+                <path class="cu-brow cu-brow-right" d="M 64.5 46.2 Q 70.5 44.2 77 46.5" fill="none" stroke="${preset.hairDark}" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M 60 53 L 58.6 62.2 Q 60.4 64 62.6 62.4" fill="none" stroke="${preset.skinShadow}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                ${buildGlassesMarkup(preset)}
+                <g class="cu-mouth cu-mouth-chill">
+                  <path d="M 53.5 72 Q 60 72.3 66.5 72" fill="none" stroke="#4a261d" stroke-width="2" stroke-linecap="round"/>
+                </g>
+                <g class="cu-mouth cu-mouth-annoyed">
+                  <path d="M 51.5 74.2 Q 60 69.8 68.5 74.4" fill="none" stroke="#4a261d" stroke-width="2.2" stroke-linecap="round"/>
+                </g>
+                <g class="cu-mouth cu-mouth-frustrated">
+                  <rect x="50.5" y="69.5" width="19" height="6.2" rx="2.6" fill="#ffffff" stroke="#3b1f1a" stroke-width="1.4"/>
+                  <line x1="51" y1="72.6" x2="69" y2="72.6" stroke="#3b1f1a" stroke-width="1"/>
+                  <line x1="56.5" y1="69.8" x2="56.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+                  <line x1="63.5" y1="69.8" x2="63.5" y2="75.4" stroke="#3b1f1a" stroke-width="0.9"/>
+                </g>
+                ${buildHeadOverlayHair(preset.hairStyle, ids, preset)}
+                <g class="cu-puff">
+                  <path d="M 78 71 Q 87 69 91 65" fill="none" stroke="rgba(255,255,255,0.78)" stroke-width="1.8" stroke-linecap="round"/>
+                  <circle cx="94" cy="64" r="2.2" fill="rgba(255,255,255,0.62)"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- Typing hands tapping keyboard behind the laptop lid -->
+            <circle class="cu-work-hand-l" cx="42" cy="97" r="4.2" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+            <circle class="cu-work-hand-r" cx="78" cy="97" r="4.2" fill="${preset.skinMid}" stroke="${preset.skinShadow}" stroke-width="1"/>
+          </g>
+
+          <!-- Desk surface -->
+          <rect x="0" y="99" width="120" height="25" fill="#4b3a2e" stroke="#241a13" stroke-width="1.3"/>
+          <line x1="0" y1="101" x2="120" y2="101" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+
+          <!-- Coffee mug with rising steam on right of desk -->
+          <g transform="translate(94 86)">
+            <path class="cu-work-steam" d="M 5 -1 Q 3 -5 6 -8 M 10 0 Q 12 -4 9 -7" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M 14 5 Q 19 5 19 9 Q 19 13 14 13" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+            <rect x="2" y="2" width="12" height="14" rx="2.2" fill="#f1f5f9" stroke="#1e293b" stroke-width="1.1"/>
+            <rect x="4" y="6" width="8" height="4" rx="1" fill="${accent}" opacity="0.85"/>
+          </g>
+
+          <!-- Silver laptop lid & screen glow facing Troy in foreground -->
+          <path class="cu-work-screen-glow" d="M 27 84 L 93 84 L 84 62 L 36 62 Z" fill="#7dd3fc" opacity="0.16"/>
+          <path d="M 26 118 L 30 85 Q 31 82 34 82 L 86 82 Q 89 82 90 85 L 94 118 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M 32 86 L 88 86 L 91 115 L 29 115 Z" fill="#94a3b8"/>
+          <!-- Glowing emblem on back of laptop lid -->
+          <circle cx="60" cy="100" r="4.2" fill="#e0f2fe" opacity="0.85"/>
+          <rect x="18" y="117" width="84" height="5" rx="2" fill="#64748b" stroke="#0f172a" stroke-width="1.2"/>
+        </g>
   `;
 }
 
@@ -305,6 +477,7 @@ function buildPortraitSvg(rider, index) {
       </defs>
 
       <g clip-path="url(#${ids.clip})">
+        <g class="cu-portrait-scene">
         <!-- Live Puget Sound sky, Olympic ridges, sail corner, and moving water -->
         <rect x="0" y="0" width="120" height="124" fill="url(#${ids.sky})"/>
         <g class="cu-horizon">
@@ -328,12 +501,23 @@ function buildPortraitSvg(rider, index) {
 
         <!-- Animated sailor rig (bobbing with swell + breathing heave from HR) -->
         <g class="cu-rig">
-          <!-- Neoprene wetsuit shoulders + PFD vest in sailor track color -->
-          <path d="M 16 126 Q 21 95 45 89 L 75 89 Q 99 95 104 126 Z" fill="#1b2630" stroke="#0c141b" stroke-width="1.6"/>
-          <path d="M 32 126 L 37 92 L 50 90 L 53 126 Z" fill="${accent}" opacity="0.92" stroke="#0c141b" stroke-width="1.2"/>
-          <path d="M 88 126 L 83 92 L 70 90 L 67 126 Z" fill="${accent}" opacity="0.92" stroke="#0c141b" stroke-width="1.2"/>
-          <rect x="49" y="102" width="22" height="5" rx="2" fill="#0f1820" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>
-          <rect x="57" y="101" width="6" height="7" rx="1.2" fill="#344858"/>
+          <!-- Clothed neoprene wetsuit shoulders + PFD vest in sailor track color -->
+          <g class="cu-torso-clothed">
+            <path d="M 16 126 Q 21 95 45 89 L 75 89 Q 99 95 104 126 Z" fill="#1b2630" stroke="#0c141b" stroke-width="1.6"/>
+            <path d="M 32 126 L 37 92 L 50 90 L 53 126 Z" fill="${accent}" opacity="0.92" stroke="#0c141b" stroke-width="1.2"/>
+            <path d="M 88 126 L 83 92 L 70 90 L 67 126 Z" fill="${accent}" opacity="0.92" stroke="#0c141b" stroke-width="1.2"/>
+            <rect x="49" y="102" width="22" height="5" rx="2" fill="#0f1820" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>
+            <rect x="57" y="101" width="6" height="7" rx="1.2" fill="#344858"/>
+          </g>
+          <!-- Troy mode: shirtless tanned shoulders, collarbones, and bare chest -->
+          <g class="cu-torso-shirtless">
+            <path d="M 16 126 Q 21 94 45 89 L 75 89 Q 99 94 104 126 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.5"/>
+            <path d="M 41 96 Q 51 99 58 98 M 79 96 Q 69 99 62 98" fill="none" stroke="${preset.skinShadow}" stroke-width="1.4" stroke-linecap="round" opacity="0.72"/>
+            <path d="M 31 113 Q 45 119 57 114 M 89 113 Q 75 119 63 114" fill="none" stroke="${preset.skinShadow}" stroke-width="1.45" stroke-linecap="round" opacity="0.62"/>
+            <line x1="60" y1="99" x2="60" y2="117" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.38" stroke-linecap="round"/>
+            <ellipse cx="44" cy="107" rx="10" ry="5" fill="#ffffff" opacity="0.12"/>
+            <ellipse cx="76" cy="107" rx="10" ry="5" fill="#ffffff" opacity="0.12"/>
+          </g>
 
           <!-- Neck + chin shadow -->
           <path d="M 50 76 L 50 92 Q 60 97 70 92 L 70 76 Z" fill="${preset.skinShadow}"/>
@@ -479,6 +663,9 @@ function buildPortraitSvg(rider, index) {
           <circle cx="106" cy="84" r="2.1" fill="rgba(210,246,255,0.75)"/>
           <circle cx="16" cy="96" r="1.4" fill="rgba(255,255,255,0.72)"/>
         </g>
+        </g>
+
+        ${buildWorkingDeskGroup(ids, preset, accent)}
 
         <!-- Subtle Kerbal-style cockpit cam vignette & corner reticle ticks -->
         <rect x="0" y="0" width="120" height="124" rx="7" fill="none" stroke="rgba(0,0,0,0.42)" stroke-width="6"/>
@@ -595,9 +782,18 @@ function buildActionWindsurferSvg(rider, index) {
           <!-- Front foot near centerline behind mast base & back leg braced aft on deck -->
           <path d="M 59 115 L 70 86 L 86 88 L 80 115 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
           <!-- Sideways angled torso leaning slightly out to starboard (right) counterbalancing sail -->
-          <path d="M 68 89 Q 76 68 88 61 Q 99 66 95 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
-          <!-- Side-profile PFD life vest panel in sailor's color -->
-          <path d="M 71 84 L 77 63 L 91 65 L 89 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
+          <g class="cu-torso-clothed">
+            <path d="M 68 89 Q 76 68 88 61 Q 99 66 95 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+            <!-- Side-profile PFD life vest panel in sailor's color -->
+            <path d="M 71 84 L 77 63 L 91 65 L 89 85 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1.1"/>
+          </g>
+          <g class="cu-torso-shirtless">
+            <path d="M 68 89 Q 76 68 88 61 Q 99 66 95 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+            <path d="M 74 72 Q 82 75 88 73" fill="none" stroke="${preset.skinShadow}" stroke-width="1.2" opacity="0.62" stroke-linecap="round"/>
+            <path d="M 72 80 Q 80 82 86 80" fill="none" stroke="${preset.skinShadow}" stroke-width="1" opacity="0.45" stroke-linecap="round"/>
+            <!-- Waist harness belt -->
+            <path d="M 69 83 L 94 84 L 94 89 L 68 89 Z" fill="#18242e" stroke="#0b1319" stroke-width="1"/>
+          </g>
           <!-- Harness line hooking sailor waist to centered boom -->
           <path d="M 55 65 Q 66 79 74 85" fill="none" stroke="#dbe7ee" stroke-width="1.3" opacity="0.82"/>
 
@@ -606,8 +802,16 @@ function buildActionWindsurferSvg(rider, index) {
           <path d="M 50 64 Q 58 65 72 69" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-linecap="round"/>
 
           <!-- Front & back arms reaching forward from sideways torso to grip the boom -->
-          <path d="M 81 67 Q 68 69 55 65" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
-          <path d="M 91 70 Q 81 74 68 69" fill="none" stroke="#223340" stroke-width="4.8" stroke-linecap="round"/>
+          <g class="cu-torso-clothed">
+            <path d="M 81 67 Q 68 69 55 65" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 91 70 Q 81 74 68 69" fill="none" stroke="#223340" stroke-width="4.8" stroke-linecap="round"/>
+          </g>
+          <g class="cu-torso-shirtless">
+            <path d="M 81 67 Q 68 69 55 65" fill="none" stroke="${preset.skinShadow}" stroke-width="6.1" stroke-linecap="round"/>
+            <path d="M 81 67 Q 68 69 55 65" fill="none" stroke="${preset.skinMid}" stroke-width="4.4" stroke-linecap="round"/>
+            <path d="M 91 70 Q 81 74 68 69" fill="none" stroke="${preset.skinShadow}" stroke-width="5.8" stroke-linecap="round"/>
+            <path d="M 91 70 Q 81 74 68 69" fill="none" stroke="${preset.skinLight}" stroke-width="4.1" stroke-linecap="round"/>
+          </g>
           <circle cx="55" cy="65" r="3" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
           <circle cx="68" cy="69" r="3" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
 
@@ -713,9 +917,17 @@ function buildActionWindsurferSvg(rider, index) {
             <!-- Legs planted squarely on centered deck -->
             <path d="M 46 116 L 51 87 L 69 87 L 74 116 L 64 116 L 60 97 L 56 116 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
             <!-- Upright torso + PFD life vest facing forward -->
-            <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
-            <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
-            <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            <g class="cu-torso-clothed">
+              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+              <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+              <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+            </g>
+            <g class="cu-torso-shirtless">
+              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 49 71 Q 54 74 59 71 M 71 71 Q 66 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <line x1="60" y1="65" x2="60" y2="83" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
+              <circle cx="60" cy="84.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
+            </g>
             <!-- Neck -->
             <path d="M 55 54 L 55 63 Q 60 66 65 63 L 65 54 Z" fill="${preset.skinShadow}"/>
 
@@ -796,8 +1008,16 @@ function buildActionWindsurferSvg(rider, index) {
             <!-- Animated Stand-Up Paddle (SUP) shaft, arms, and dipping blade (clears chin cleanly) -->
             <g class="cu-sup-paddle-group">
               <!-- Upper arm reaching across chest to T-grip, lower arm gripping mid-shaft -->
-              <path d="M 72 67 Q 60 63 46 61" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
-              <path d="M 47 68 Q 37 76 32 84" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+              <g class="cu-torso-clothed">
+                <path d="M 72 67 Q 60 63 46 61" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+                <path d="M 47 68 Q 37 76 32 84" fill="none" stroke="#1c2a35" stroke-width="5" stroke-linecap="round"/>
+              </g>
+              <g class="cu-torso-shirtless">
+                <path d="M 72 67 Q 60 63 46 61" fill="none" stroke="${preset.skinShadow}" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 72 67 Q 60 63 46 61" fill="none" stroke="${preset.skinMid}" stroke-width="4.2" stroke-linecap="round"/>
+                <path d="M 47 68 Q 37 76 32 84" fill="none" stroke="${preset.skinShadow}" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 47 68 Q 37 76 32 84" fill="none" stroke="${preset.skinMid}" stroke-width="4.2" stroke-linecap="round"/>
+              </g>
               <!-- SUP shaft from T-grip down into water on port side -->
               <line x1="43" y1="59" x2="49" y2="62" stroke="#101b24" stroke-width="3.6" stroke-linecap="round"/>
               <line x1="46" y1="61" x2="20" y2="105" stroke="#0f1a22" stroke-width="4.2" stroke-linecap="round"/>
@@ -850,14 +1070,30 @@ function buildActionWindsurferSvg(rider, index) {
             <ellipse cx="76" cy="107" rx="4.2" ry="2.4" fill="#2c3f4f" stroke="#0b1319" stroke-width="1"/>
 
             <!-- Upright relaxed wetsuit torso + colored PFD life vest -->
-            <path d="M 46 95 Q 47 71 53 65 L 67 65 Q 73 71 74 95 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
-            <path d="M 49 93 L 51 67 L 58.5 66 L 58.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
-            <path d="M 71 93 L 69 67 L 61.5 66 L 61.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
-            <rect x="54" y="81" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+            <g class="cu-torso-clothed">
+              <path d="M 46 95 Q 47 71 53 65 L 67 65 Q 73 71 74 95 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+              <path d="M 49 93 L 51 67 L 58.5 66 L 58.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+              <path d="M 71 93 L 69 67 L 61.5 66 L 61.5 93 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+              <rect x="54" y="81" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+            </g>
+            <g class="cu-torso-shirtless">
+              <path d="M 46 95 Q 47 71 53 65 L 67 65 Q 73 71 74 95 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 50 76 Q 55 79 59 76 M 70 76 Q 65 79 61 76" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <line x1="60" y1="70" x2="60" y2="88" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
+              <circle cx="60" cy="89.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
+            </g>
 
             <!-- Relaxed arms draping outward to knees with palm-up meditation mudra hands -->
-            <path d="M 48 70 Q 35 83 37 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
-            <path d="M 72 70 Q 85 83 83 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+            <g class="cu-torso-clothed">
+              <path d="M 48 70 Q 35 83 37 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              <path d="M 72 70 Q 85 83 83 98" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+            </g>
+            <g class="cu-torso-shirtless">
+              <path d="M 48 70 Q 35 83 37 98" fill="none" stroke="${preset.skinShadow}" stroke-width="6.2" stroke-linecap="round"/>
+              <path d="M 48 70 Q 35 83 37 98" fill="none" stroke="${preset.skinMid}" stroke-width="4.4" stroke-linecap="round"/>
+              <path d="M 72 70 Q 85 83 83 98" fill="none" stroke="${preset.skinShadow}" stroke-width="6.2" stroke-linecap="round"/>
+              <path d="M 72 70 Q 85 83 83 98" fill="none" stroke="${preset.skinMid}" stroke-width="4.4" stroke-linecap="round"/>
+            </g>
             <circle cx="37" cy="98" r="3.2" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
             <circle cx="34.2" cy="96.3" r="1.45" fill="none" stroke="${preset.skinLight}" stroke-width="1.1"/>
             <circle cx="83" cy="98" r="3.2" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1"/>
@@ -914,14 +1150,28 @@ function buildActionWindsurferSvg(rider, index) {
             <!-- Legs -->
             <path d="M 46 116 L 51 87 L 69 87 L 74 116 L 64 116 L 60 97 L 56 116 Z" fill="#18242e" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"/>
             <!-- Torso + colored PFD life vest -->
-            <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
-            <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
-            <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
-            <rect x="54" y="75" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+            <g class="cu-torso-clothed">
+              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="#1c2a35" stroke="#0b1319" stroke-width="1.4"/>
+              <path d="M 47 87 L 50 62 L 58 61 L 58 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+              <path d="M 73 87 L 70 62 L 62 61 L 62 87 Z" fill="${accent}" opacity="0.92" stroke="#0b1319" stroke-width="1"/>
+              <rect x="54" y="75" width="12" height="4" rx="1.5" fill="#0f1820" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
+            </g>
+            <g class="cu-torso-shirtless">
+              <path d="M 44 89 Q 46 65 53 60 L 67 60 Q 74 65 76 89 Z" fill="url(#${ids.skin})" stroke="${preset.skinShadow}" stroke-width="1.35"/>
+              <path d="M 49 71 Q 54 74 59 71 M 71 71 Q 66 74 61 71" fill="none" stroke="${preset.skinShadow}" stroke-width="1.15" opacity="0.65" stroke-linecap="round"/>
+              <line x1="60" y1="65" x2="60" y2="83" stroke="${preset.skinShadow}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
+              <circle cx="60" cy="84.5" r="0.95" fill="${preset.skinShadow}" opacity="0.6"/>
+            </g>
 
             <!-- Raised victory cheering arm pumping overhead (right side) -->
             <g class="cu-cheers-wave">
-              <path d="M 72 66 Q 88 55 95 36" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              <g class="cu-torso-clothed">
+                <path d="M 72 66 Q 88 55 95 36" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              </g>
+              <g class="cu-torso-shirtless">
+                <path d="M 72 66 Q 88 55 95 36" fill="none" stroke="${preset.skinShadow}" stroke-width="6.2" stroke-linecap="round"/>
+                <path d="M 72 66 Q 88 55 95 36" fill="none" stroke="${preset.skinMid}" stroke-width="4.4" stroke-linecap="round"/>
+              </g>
               <circle cx="96" cy="34" r="3.8" fill="${preset.skinMid}" stroke="#0d171f" stroke-width="1.1"/>
             </g>
 
@@ -955,7 +1205,13 @@ function buildActionWindsurferSvg(rider, index) {
 
             <!-- Toasting arm & frosty golden beer pint mug raised up to drink & cheer (left side) -->
             <g class="cu-cheers-mug">
-              <path d="M 48 67 Q 36 72 34 61" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              <g class="cu-torso-clothed">
+                <path d="M 48 67 Q 36 72 34 61" fill="none" stroke="#1c2a35" stroke-width="5.2" stroke-linecap="round"/>
+              </g>
+              <g class="cu-torso-shirtless">
+                <path d="M 48 67 Q 36 72 34 61" fill="none" stroke="${preset.skinShadow}" stroke-width="6.2" stroke-linecap="round"/>
+                <path d="M 48 67 Q 36 72 34 61" fill="none" stroke="${preset.skinMid}" stroke-width="4.4" stroke-linecap="round"/>
+              </g>
               <!-- Mug handle -->
               <path d="M 21 51 Q 13 51 13 59 Q 13 67 21 67" fill="none" stroke="#dceaf2" stroke-width="3" stroke-linecap="round"/>
               <path d="M 21 51 Q 13 51 13 59 Q 13 67 21 67" fill="none" stroke="#14222c" stroke-width="1" stroke-linecap="round"/>
@@ -983,6 +1239,8 @@ function buildActionWindsurferSvg(rider, index) {
           <circle cx="108" cy="102" r="2.1" fill="rgba(210,246,255,0.78)"/>
         </g>
 
+        ${buildWorkingDeskGroup(ids, preset, accent)}
+
         <rect x="0" y="0" width="120" height="124" rx="7" fill="none" stroke="rgba(0,0,0,0.42)" stroke-width="6"/>
         <path d="M 6 14 L 6 6 L 14 6 M 106 6 L 114 6 L 114 14" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1"/>
       </g>
@@ -996,7 +1254,7 @@ function buildActionWindsurferSvg(rider, index) {
 export function renderWindsurferCloseups(
   containerEl,
   entries,
-  { skyPhase = "morning", style = "portrait" } = {},
+  { skyPhase = "morning", style = "portrait", troyMode = true } = {},
 ) {
   if (!containerEl) return;
   if (!entries || entries.length === 0) {
@@ -1065,14 +1323,24 @@ export function renderWindsurferCloseups(
       gapDurationSec: item.gapDurationSec,
       paddlingDurationSec: item.paddlingDurationSec,
       finished: item.finished,
+      working: Boolean(item.working),
+      workMood: item.workMood,
       bearingDeg: item.bearingDeg,
       windFlowDeg: item.windFlowDeg,
     });
 
-    const isZen = moodState.zen;
-    const isCelebrating = !isZen && moodState.celebrating;
-    const isPaddling = !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.paddling;
-    const isPumping = !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.pumping;
+    const isWorking = Boolean(moodState.working);
+    const isZen = !isWorking && moodState.zen;
+    const isCelebrating = !isWorking && !isZen && moodState.celebrating;
+    const isPaddling = !isWorking && !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.paddling;
+    const isPumping = !isWorking && !isZen && !isCelebrating && normalizedStyle === "action-real" && moodState.pumping;
+    const isShirtless = Boolean(troyMode && item.rider.id === "Troy_V");
+    if (card.dataset.shirtless !== (isShirtless ? "1" : "0")) {
+      card.dataset.shirtless = isShirtless ? "1" : "0";
+    }
+    if (card.dataset.working !== (isWorking ? "1" : "0")) {
+      card.dataset.working = isWorking ? "1" : "0";
+    }
     if (card.dataset.style !== normalizedStyle) card.dataset.style = normalizedStyle;
     if (card.dataset.zen !== (isZen ? "1" : "0")) {
       card.dataset.zen = isZen ? "1" : "0";

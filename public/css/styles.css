@@ -1327,6 +1327,11 @@ button:disabled {
   width: 84px;
 }
 
+.closeup-card[data-shirtless="1"] .cu-torso-clothed,
+.closeup-card:not([data-shirtless="1"]) .cu-torso-shirtless {
+  display: none;
+}
+
 :root[data-theme="light"] .closeup-card {
   background: rgba(248, 250, 252, 0.94);
   border-color: rgba(20, 46, 60, 0.25);
@@ -1590,11 +1595,62 @@ button:disabled {
   animation: cu-pump-whoosh 0.52s ease-in-out infinite alternate;
 }
 
-/* Toggle between Windsurfing, Stand-Up Paddling (SUP), Cross-Legged Zen Break, and Post-Finish Beer Cheers inside Board-Bow views */
+/* Toggle between Windsurfing, Stand-Up Paddling (SUP), Cross-Legged Zen Break, Post-Finish Beer Cheers, and Absent-Day Desk Working */
 .closeup-card .cu-action-sup,
 .closeup-card .cu-action-zen,
-.closeup-card .cu-action-cheers {
+.closeup-card .cu-action-cheers,
+.closeup-card .cu-action-working {
   display: none;
+}
+
+.closeup-card[data-working="1"] .cu-action-sailing,
+.closeup-card[data-working="1"] .cu-action-sup,
+.closeup-card[data-working="1"] .cu-action-zen,
+.closeup-card[data-working="1"] .cu-action-cheers,
+.closeup-card[data-working="1"] .cu-portrait-scene,
+.closeup-card[data-working="1"] .cu-face-cheers,
+.closeup-card[data-working="1"] .cu-spray {
+  display: none;
+}
+
+.closeup-card[data-working="1"] .cu-action-working {
+  display: inline;
+}
+
+.closeup-card[data-working="1"] .cu-work-hand-l {
+  animation: cu-type-l 0.42s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-working="1"] .cu-work-hand-r {
+  animation: cu-type-r 0.42s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-working="1"] .cu-work-screen-glow {
+  animation: cu-screen-pulse 2.2s ease-in-out infinite alternate;
+}
+
+.closeup-card[data-working="1"] .cu-work-steam {
+  animation: cu-steam-rise 2.4s ease-in-out infinite;
+}
+
+@keyframes cu-type-l {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2.4px); }
+}
+
+@keyframes cu-type-r {
+  from { transform: translateY(-2.4px); }
+  to { transform: translateY(0); }
+}
+
+@keyframes cu-screen-pulse {
+  from { opacity: 0.16; }
+  to { opacity: 0.30; }
+}
+
+@keyframes cu-steam-rise {
+  0%, 100% { transform: translateY(0); opacity: 0.32; }
+  50% { transform: translateY(-2.2px); opacity: 0.65; }
 }
 
 .closeup-card[data-paddling="1"]:not([data-zen="1"]):not([data-celebrating="1"]) .cu-action-sailing {

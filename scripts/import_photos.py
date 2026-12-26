@@ -172,16 +172,14 @@ def interpolate_track_pos(pts, target_epoch):
     return (lat0 + (lat1 - lat0) * frac, lon0 + (lon1 - lon0) * frac, 0)
 
 
-def resolve_fleet_track_pos(day_info, epoch_sec, owner_first_name=None, max_owner_edge_gap_s=1200):
+def resolve_fleet_track_pos(day_info, epoch_sec, owner_first_name=None):
     owner_key = owner_first_name.lower() if isinstance(owner_first_name, str) and owner_first_name else None
     if owner_key:
         for tr in day_info["tracks"]:
             r_first = extract_first_name(tr["riderId"])
             if r_first and r_first.lower() == owner_key:
                 res = interpolate_track_pos(tr["pts"], epoch_sec)
-                # Use the owner's track when the photo falls inside or within 20 min of their recording;
-                # if their tracker hadn't started yet (e.g., 68 min late), fall back to the active fleet.
-                if res and res[2] <= max_owner_edge_gap_s:
+                if res:
                     return (round(res[0], 5), round(res[1], 5))
     coords = []
     for tr in day_info["tracks"]:

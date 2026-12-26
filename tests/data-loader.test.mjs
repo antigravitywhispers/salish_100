@@ -10,8 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = path.join(ROOT, "public", "data");
 
 function makeLocalFetch(counter) {
-  return async (url) => {
+  return async (url, init = undefined) => {
     counter.calls.push(url);
+    if (counter.inits) counter.inits.push(init ?? null);
     const rel = url.replace(/^\.\/data\//, "");
     const target = path.join(DATA_DIR, rel);
     if (!fs.existsSync(target)) {
@@ -29,12 +30,17 @@ function makeLocalFetch(counter) {
 
 // Intent: verify lazy data-loader caches and deduplicates requests across repeated day loads.
 test("createDataLoader deduplicates concurrent requests and caches decoded days", async () => {
-  const counter = { calls: [] };
+  const counter = { calls: [], inits: [] };
   const loader = createDataLoader({ fetchFn: makeLocalFetch(counter), baseUrl: "./data/" });
 
   const [c1, c2] = await Promise.all([loader.loadCatalog(), loader.loadCatalog()]);
   assert.equal(c1, c2);
   assert.equal(counter.calls.length, 1);
+  assert.deepEqual(
+    counter.inits[0],
+    { cache: "no-cache" },
+    "unhashed catalog.json must force conditional revalidation (cache: no-cache)",
+  );
 
   const [d1a, d1b] = await Promise.all([
     loader.loadDay(c1, "2026-07-17"),
@@ -42,6 +48,7 @@ test("createDataLoader deduplicates concurrent requests and caches decoded days"
   ]);
   assert.equal(d1a, d1b);
   assert.equal(counter.calls.length, 2, "concurrent loadDay must share one fetch");
+  assert.equal(counter.inits[1], null, "content-hashed immutable day bundle should use default browser caching");
 
   await loader.loadDay(c1, "2026-07-17");
   assert.equal(counter.calls.length, 2, "cached day must trigger zero additional fetches");

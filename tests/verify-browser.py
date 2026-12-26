@@ -97,7 +97,9 @@ def check_http_headers_and_compression(base_url):
     with urllib.request.urlopen(catalog_req, timeout=10) as resp:
         assert resp.status == 200
         assert resp.headers.get("Content-Encoding") == "br", f"Expected br on catalog, got {resp.headers.get('Content-Encoding')}"
-        assert "stale-while-revalidate" in (resp.headers.get("Cache-Control") or "")
+        catalog_cc = resp.headers.get("Cache-Control") or ""
+        assert "max-age=0" in catalog_cc and "must-revalidate" in catalog_cc, f"Unhashed catalog.json must revalidate immediately, got: {catalog_cc}"
+        assert "stale-while-revalidate" not in catalog_cc, f"Unhashed catalog.json must not serve stale manifests via stale-while-revalidate: {catalog_cc}"
         assert resp.headers.get("X-Content-Type-Options") == "nosniff"
         catalog_br_bytes = len(resp.read())
 

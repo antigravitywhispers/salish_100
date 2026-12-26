@@ -30,9 +30,9 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
     return `${cleanBase}${relativePath}`;
   }
 
-  async function fetchJson(relativePath) {
+  async function fetchJson(relativePath, fetchOptions = undefined) {
     const url = resolveDataUrl(relativePath);
-    const response = await fetchFn(url);
+    const response = fetchOptions ? await fetchFn(url, fetchOptions) : await fetchFn(url);
     if (!response.ok) {
       throw new Error(`Failed to fetch ${relativePath} (${response.status} ${response.statusText})`);
     }
@@ -42,7 +42,9 @@ export function createDataLoader({ fetchFn = globalThis.fetch.bind(globalThis), 
   async function loadCatalog() {
     if (catalogCache) return catalogCache;
     if (!catalogPromise) {
-      catalogPromise = fetchJson("catalog.json")
+      // Force conditional ETag revalidation on the unhashed root manifest so returning browsers
+      // never serve a stale catalog pointing to superseded content-hashed bundles.
+      catalogPromise = fetchJson("catalog.json", { cache: "no-cache" })
         .then((data) => {
           catalogCache = data;
           return data;
